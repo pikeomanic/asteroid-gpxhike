@@ -50,10 +50,11 @@ cd ~/asteroidos/asteroid-build
 bitbake asteroid-gpxhike qtpositioning qtpositioning-geoclue geoclue geoclue-provider-hybris-hal
 
 scp build/tmp/deploy/ipk/armv7vehf-neon/qtpositioning_*.ipk \
+    build/tmp/deploy/ipk/armv7vehf-neon/qtpositioning-qmlplugins_*.ipk \
     build/tmp/deploy/ipk/armv7vehf-neon/qtpositioning-geoclue_*.ipk \
     build/tmp/deploy/ipk/armv7vehf-neon/geoclue_*.ipk \
     build/tmp/deploy/ipk/armv7vehf-neon/geoclue-provider-hybris-hal_*.ipk \
-    build/tmp/deploy/ipk/armv7vehf-neon/asteroid-gpxhike_*.ipk \
+    build/tmp/deploy/ipk/armv7vehf-neon/asteroid-gpxhike_1*.ipk \
     root@<uhr-ip>:/tmp/
 ssh root@<uhr-ip> 'cd /tmp && ipkg install *.ipk'
 ```
