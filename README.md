@@ -78,6 +78,13 @@ bitbake asteroid-gpxhike
 # → build/tmp/deploy/ipk/armv7vehf-neon/asteroid-gpxhike_*.ipk
 ```
 
+Hinweis zum externalsrc-Build: Änderungen an QML/C++/JS-Dateien werden
+automatisch erkannt (Bitbake hasht den Quellbaum für `do_compile`).
+Änderungen **nur** an `asteroid-gpxhike.desktop.template` oder in `i18n/`
+lösen kein erneutes `do_configure` aus — dann vorher
+`bitbake -c clean asteroid-gpxhike` ausführen (die Desktop-Datei und die
+Übersetzungen werden erst zur Configure-Zeit erzeugt).
+
 ## Bedienung
 
 1. App „GPX Wanderung“ im Launcher starten → Trackliste.
