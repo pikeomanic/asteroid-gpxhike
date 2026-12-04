@@ -16,6 +16,7 @@
  */
 
 #include <QGuiApplication>
+#include <QQmlContext>
 #include <QQuickView>
 #include <QScopedPointer>
 #include <QScreen>
