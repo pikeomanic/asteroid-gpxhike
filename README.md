@@ -1,0 +1,106 @@
+# asteroid-gpxhike
+
+Wander-Navigation entlang eines GPX-Tracks für **AsteroidOS** (Qt6-Nightlies,
+getestet für Polar M600 / „pike").
+
+## Funktionsumfang
+
+* Listet alle `.gpx`-Dateien aus `/home/ceres/gpx` (bzw. `$HOME/gpx` und
+  `/home/defaultuser/gpx` als Fallback) und zeigt ein Auswahlmenü.
+* Nach der Auswahl: Start der Navigation über die Play-Taste — jederzeit
+  pausierbar (GPS wird dann komplett abgeschaltet → Akku sparen) und
+  fortsetzbar.
+* Der Track wird als Linienzug relativ zur eigenen GPS-Position gezeichnet,
+  **die eigene Position steht immer in der Bildschirmmitte** (grüner Punkt).
+* **Automatische Skalierung**: Der sichtbare Radius (unten links ablesbar)
+  folgt dem aktuellen Abstand zum Track — man entfernt sich, zoomt die Karte
+  raus; man läuft auf dem Track, zoomt sie rein (mit Hysterese gegen
+  Zappeln). So bleibt immer mindestens ein Teil des Tracks sichtbar.
+* Der **Abstand zum nächstgelegenen Punkt auf dem Track** wird unten rechts
+  in kleiner Schrift angezeigt (Punkt-auf-Linie-Distanz, nicht nur
+  Punkt-zu-Punkt).
+* Vor dem ersten GPS-Fix wird eine Vorschau des gesamten Tracks angezeigt
+  („Warte auf GPS“). Liegt der nächstgelegene Trackpunkt außerhalb des
+  Bildschirms, zeigt ein gelber Pfeil am Rand in seine Richtung.
+
+## GPX-Dateien auf die Uhr bringen
+
+Die Tracks liegen einfach im Ordner `gpx` im Home-Verzeichnis des App-Users
+(`ceres` auf aktuellen Nightlies):
+
+```bash
+adb shell mkdir -p /home/ceres/gpx
+adb push meine-wanderung.gpx /home/ceres/gpx/
+```
+
+Unterstützt werden `<trkpt>` (in `<trkseg>`-Segmenten), `<rtept>`-Routen und
+`<wpt>`-Wegpunkte; mehrere Segmente werden als getrennte Linien gezeichnet.
+
+## Wichtig: GPS-Voraussetzungen
+
+Das offizielle pike-Nightly enthält die GPS-Kette **nicht** im Image
+(`geoclue`, `geoclue-provider-hybris-hal`, `qtpositioning`,
+`qtpositioning-geoclue`). Die App zieht sie als RDEPENDS, d. h. beim
+Installieren werden sie automatisch mit installiert, **sofern verfügbar**.
+Manuell geht das so (im eigenen Build-Baum):
+
+```bash
+cd ~/asteroidos/asteroid-build
+. src/oe-core/oe-init-build-env build
+bitbake asteroid-gpxhike qtpositioning qtpositioning-geoclue geoclue geoclue-provider-hybris-hal
+
+scp build/tmp/deploy/ipk/armv7vehf-neon/qtpositioning_*.ipk \
+    build/tmp/deploy/ipk/armv7vehf-neon/qtpositioning-geoclue_*.ipk \
+    build/tmp/deploy/ipk/armv7vehf-neon/geoclue_*.ipk \
+    build/tmp/deploy/ipk/armv7vehf-neon/geoclue-provider-hybris-hal_*.ipk \
+    build/tmp/deploy/ipk/armv7vehf-neon/asteroid-gpxhike_*.ipk \
+    root@<uhr-ip>:/tmp/
+ssh root@<uhr-ip> 'cd /tmp && ipkg install *.ipk'
+```
+
+Danach einmal die Uhr neu starten (Dienste von geoclue/hybris). Alternativ
+die Pakete in `local.conf` per `IMAGE_INSTALL:append` ins eigene Image
+aufnehmen.
+
+## Bauen (Bitbake, empfohlen)
+
+Das Rezept liegt im Workspace-Layer und baut direkt aus diesem Quellordner
+(devtool-/externalsrc-Stil):
+
+```
+build/workspace/recipes/asteroid-gpxhike/asteroid-gpxhike_git.bb
+```
+
+```bash
+cd ~/asteroidos/asteroid-build
+. src/oe-core/oe-init-build-env build
+bitbake asteroid-gpxhike
+# → build/tmp/deploy/ipk/armv7vehf-neon/asteroid-gpxhike_*.ipk
+```
+
+## Bedienung
+
+1. App „GPX Wanderung“ im Launcher starten → Trackliste.
+2. Track antippen → Kartenvorschau.
+3. Play (unten) → GPS wird aktiv, nach dem Fix zentriert die Karte auf die
+   eigene Position und skaliert automatisch.
+4. Pause (unten) → GPS aus. Play → weiter.
+5. Pfeil oben links oder Wischen vom linken Rand → zurück zur Trackliste
+   (GPS wird dabei automatisch gestoppt).
+
+## Design-Hinweise / Grenzen
+
+* Die Karte ist **nordausgerichtet** (keine Kompassrotation) — bewusst
+  einfach gehalten; das GPS-Heading beim Wandern ist zu unzuverlässig.
+* Projektion: lokale equirectangular-Näherung um den Kartenmittelpunkt
+  (für Wanderdistanzen mehr als genau genug).
+* Batterie: GPS mit 1 Hz. Im Pause-Modus ist das GPS komplett aus; die
+  App hält dann den letzten Kartenstand eingefroren.
+* Bei sehr langen Tracks (> ~10.000 Punkte) dauert eine Neuberechnung der
+  Distanz je GPS-Update ein paar Millisekunden — unkritisch.
+
+## Lizenz
+
+GPL-3.0-or-later, siehe `LICENSE`. Basiert auf dem
+[asteroid-helloworld](https://github.com/AsteroidOS/asteroid-helloworld)
+-Template und den qml-asteroid-Komponenten.

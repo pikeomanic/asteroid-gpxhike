@@ -1,0 +1,183 @@
+/*
+ * Copyright (C) 2026
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <http://www.gnu.org/licenses/>.
+ */
+
+import QtQuick
+import QtPositioning
+import org.asteroid.controls
+
+import "gpx.js" as GPXJS
+
+Application {
+    id: app
+
+    centerColor: "#0e4a52"
+    outerColor: "#031b20"
+
+    // ---------- state ----------
+
+    property var track: null
+    property var overview: null        // { center, radius } before the first GPS fix
+    property var position: null        // { lat, lon, accuracy }
+    property bool hasFix: false
+    property bool navigating: false
+    property real distanceToTrack: NaN
+    property var nearestPoint: null    // geo position on the track closest to us
+    property real viewRadius: 1000     // meters from view center to the screen edge
+    property string gpsError: ""
+    property string loadError: ""
+
+    // Map center: own position once a fix is available,
+    // otherwise the middle of the track overview.
+    readonly property var viewCenter: hasFix && position ? position : (overview ? overview.center : null)
+
+    Behavior on viewRadius {
+        NumberAnimation { duration: 700; easing.type: Easing.OutQuint }
+    }
+
+    PositionSource {
+        id: positionSource
+        // beroset's qtpositioning-geoclue plugin (geoclue 0.12 + hybris GNSS)
+        name: "geoclue"
+        updateInterval: 1000
+        active: app.navigating
+        preferredPositioningMethods: PositionSource.SatellitePositioningMethods
+
+        onValidChanged: app.updateGpsError()
+
+        onPositionChanged: {
+            var c = positionSource.position.coordinate
+            if (!c.isValid || !isFinite(c.latitude) || !isFinite(c.longitude))
+                return
+            app.gpsError = ""
+            app.hasFix = true
+            app.position = {
+                "lat": c.latitude,
+                "lon": c.longitude,
+                "accuracy": positionSource.position.horizontalAccuracy
+            }
+            app.onNewPosition()
+        }
+    }
+
+    // ---------- logic ----------
+
+    function updateGpsError() {
+        gpsError = (navigating && !positionSource.valid) ? qsTrId("id-gps-error") : ""
+    }
+
+    function onNewPosition() {
+        if (!track || !position)
+            return
+        var res = GPXJS.nearestOnTrack(track.segments, position.lat, position.lon)
+        if (!res)
+            return
+        distanceToTrack = res.dist
+        nearestPoint = res.point
+        updateScale(res.dist)
+    }
+
+    // Automatic zoom: the view radius follows the current distance to the
+    // track so that at least a part of it stays visible. Hysteresis avoids
+    // constant zoom jitter.
+    function updateScale(d) {
+        var minR = 25
+        var maxR = 20000
+        if (d > 0.85 * viewRadius)
+            viewRadius = Math.min(maxR, Math.max(d / 0.7, minR))
+        else if (viewRadius > minR && d < 0.35 * viewRadius)
+            viewRadius = Math.max(minR, d / 0.7)
+    }
+
+    function selectTrack(file) {
+        loadError = ""
+        var text = gpxFiles.readTextFile(file.path)
+        var t = text ? GPXJS.parseGpx(text) : null
+        if (!t) {
+            loadError = qsTrId("id-load-error")
+            return
+        }
+        t.fileName = file.name
+        track = t
+        overview = GPXJS.trackOverview(t)
+        hasFix = false
+        position = null
+        navigating = false
+        distanceToTrack = NaN
+        nearestPoint = null
+        viewRadius = overview.radius
+        layerStack.push(navLayer)
+    }
+
+    function startNavigation() {
+        gpsError = ""
+        navigating = true
+        updateGpsError()
+    }
+
+    function pauseNavigation() {
+        navigating = false
+    }
+
+    // Called when the navigation page is popped (back swipe or arrow)
+    function leaveNavPage() {
+        navigating = false
+        track = null
+        overview = null
+        position = null
+        hasFix = false
+        nearestPoint = null
+        distanceToTrack = NaN
+        gpxFiles.rescan()
+    }
+
+    // ---------- pages ----------
+
+    LayerStack {
+        id: layerStack
+        firstPage: selectLayer
+
+        onCurrentLayerChanged: {
+            if (currentLayer === null)
+                app.leaveNavPage()
+        }
+    }
+
+    Component {
+        id: selectLayer
+        SelectPage {
+            loadErrorText: app.loadError
+            onSelectRequested: (file) => app.selectTrack(file)
+            onDismissError: app.loadError = ""
+        }
+    }
+
+    Component {
+        id: navLayer
+        NavPage {
+            track: app.track
+            viewCenter: app.viewCenter
+            viewRadius: app.viewRadius
+            hasFix: app.hasFix
+            navigating: app.navigating
+            distanceToTrack: app.distanceToTrack
+            nearestPoint: app.hasFix ? app.nearestPoint : null
+            gpsErrorText: app.gpsError
+            onStartRequested: app.startNavigation()
+            onPauseRequested: app.pauseNavigation()
+        }
+    }
+}

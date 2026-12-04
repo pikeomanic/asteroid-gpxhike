@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Categories=Applications;
+Exec=asteroid-gpxhike
+Icon=ios-navigate-outline
+X-Asteroid-Center-Color=#0e4a52
+X-Asteroid-Outer-Color=#031b20

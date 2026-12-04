@@ -1,0 +1,103 @@
+/*
+ * Copyright (C) 2026
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <http://www.gnu.org/licenses/>.
+ */
+
+#include "gpxfilelist.h"
+
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QSet>
+
+#include <algorithm>
+
+GpxFileList::GpxFileList(QObject *parent)
+    : QObject(parent)
+{
+    QStringList candidates;
+    const QString home = qEnvironmentVariable("HOME");
+    if (!home.isEmpty())
+        candidates.append(QDir(home).filePath(QStringLiteral("gpx")));
+    candidates.append(QStringLiteral("/home/ceres/gpx"));
+    candidates.append(QStringLiteral("/home/defaultuser/gpx"));
+
+    for (const QString &candidate : candidates) {
+        if (!m_directories.contains(candidate))
+            m_directories.append(candidate);
+    }
+    m_hint = m_directories.join(QStringLiteral(", "));
+
+    rescan();
+}
+
+void GpxFileList::rescan()
+{
+    QSet<QString> seen;
+    QList<QPair<QString, QVariantMap>> entries;
+
+    for (const QString &dirPath : std::as_const(m_directories)) {
+        const QDir dir(dirPath);
+        if (!dir.exists())
+            continue;
+
+        const QFileInfoList infos = dir.entryInfoList(
+                QStringList() << QStringLiteral("*.gpx") << QStringLiteral("*.GPX"),
+                QDir::Files, QDir::Name);
+
+        for (const QFileInfo &info : infos) {
+            const QString absolute = info.absoluteFilePath();
+            if (seen.contains(absolute))
+                continue;
+            seen.insert(absolute);
+
+            QVariantMap entry;
+            entry.insert(QStringLiteral("name"), info.completeBaseName());
+            entry.insert(QStringLiteral("path"), absolute);
+            entry.insert(QStringLiteral("size"), info.size());
+            entries.append(qMakePair(info.completeBaseName(), entry));
+        }
+    }
+
+    std::sort(entries.begin(), entries.end(),
+              [](const QPair<QString, QVariantMap> &a, const QPair<QString, QVariantMap> &b) {
+                  return a.first.compare(b.first, Qt::CaseInsensitive) < 0;
+              });
+
+    QVariantList files;
+    files.reserve(entries.size());
+    for (const auto &entry : std::as_const(entries))
+        files.append(entry.second);
+
+    if (files == m_files)
+        return;
+
+    m_files = files;
+    emit filesChanged();
+}
+
+QString GpxFileList::readTextFile(const QString &path) const
+{
+    if (path.isEmpty())
+        return QString();
+
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return QString();
+
+    // Sanity limit of 4 MiB, way beyond any sensible hiking track
+    const QByteArray data = file.read(4 * 1024 * 1024);
+    return QString::fromUtf8(data);
+}

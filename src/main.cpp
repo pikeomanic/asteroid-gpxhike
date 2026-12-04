@@ -1,0 +1,41 @@
+/*
+ * Copyright (C) 2026
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <http://www.gnu.org/licenses/>.
+ */
+
+#include <QGuiApplication>
+#include <QQuickView>
+#include <QScopedPointer>
+#include <QScreen>
+
+#include <asteroidapp.h>
+
+#include "gpxfilelist.h"
+
+int main(int argc, char *argv[])
+{
+    QScopedPointer<QGuiApplication> app(AsteroidApp::application(argc, argv));
+    QScopedPointer<QQuickView> view(AsteroidApp::createView());
+
+    // Directory listing and small file reading helper for the QML side
+    GpxFileList gpxFiles;
+    view->rootContext()->setContextProperty("gpxFiles", &gpxFiles);
+
+    view->setSource(QUrl(QStringLiteral("qrc:/Gpxhike/qml/main.qml")));
+    view->resize(app->primaryScreen()->size());
+    view->show();
+
+    return app->exec();
+}

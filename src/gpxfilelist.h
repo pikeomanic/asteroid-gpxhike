@@ -1,0 +1,59 @@
+/*
+ * Copyright (C) 2026
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <http://www.gnu.org/licenses/>.
+ */
+
+#pragma once
+
+#include <QObject>
+#include <QString>
+#include <QStringList>
+#include <QVariantList>
+
+/*!
+ * \brief Scans the watch for user-provided GPX track files.
+ *
+ * The files are expected in a "gpx" folder below the home directory of
+ * the app user (ceres on current nightlies). A couple of fallback
+ * locations are scanned as well so the app also works on images that
+ * still use the old "defaultuser".
+ *
+ * The object is exposed to QML as the "gpxFiles" context property.
+ */
+class GpxFileList : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(QVariantList files READ files NOTIFY filesChanged)
+    Q_PROPERTY(QString searchPathsHint READ searchPathsHint CONSTANT)
+
+public:
+    explicit GpxFileList(QObject *parent = nullptr);
+
+    QVariantList files() const { return m_files; }
+    QString searchPathsHint() const { return m_hint; }
+
+    Q_INVOKABLE void rescan();
+
+    /*! Reads a file as UTF-8 text. Returns a null string on error. */
+    Q_INVOKABLE QString readTextFile(const QString &path) const;
+
+signals:
+    void filesChanged();
+
+private:
+    QStringList m_directories;
+    QString m_hint;
+    QVariantList m_files;
+};
