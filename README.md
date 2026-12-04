@@ -88,6 +88,19 @@ bitbake asteroid-gpxhike
 5. Pfeil oben links oder Wischen vom linken Rand → zurück zur Trackliste
    (GPS wird dabei automatisch gestoppt).
 
+## Logik-Tests (ohne Uhr)
+
+`tests/gpxtest.qml` testet GPX-Parsing und Track-Geometrie mit dem
+Host-Qt aus dem SDK (23 Checks, läuft headless):
+
+```bash
+SDK=/usr/local/oecore-x86_64/sysroots/x86_64-oesdk-linux
+QT_PLUGIN_PATH=$SDK/usr/lib/plugins \
+QML2_IMPORT_PATH=$SDK/usr/lib/qml \
+QT_QPA_PLATFORM=offscreen \
+$SDK/usr/bin/qml tests/gpxtest.qml
+```
+
 ## Design-Hinweise / Grenzen
 
 * Die Karte ist **nordausgerichtet** (keine Kompassrotation) — bewusst
