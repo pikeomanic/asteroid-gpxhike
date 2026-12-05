@@ -46,11 +46,15 @@ auf der Uhr kann sie nicht aus dem Nichts auflösen — es braucht eine
 
 ```
 ~/asteroidos/gpxhike-dist/            # 10 IPKs + install.sh + verify.sh
-./install.sh <uhr-ip>                 # kopiert & installiert alles in EINEM opkg-Lauf
+./install.sh                          # läuft ÜBER ADB (kein ssh nötig)
 ```
 
-Danach die Uhr **neu starten** (damit die geoclue-Dienste/D-Bus-Aktivierung
-erkannt werden) und die GPX-Tracks pushen:
+Das Skript auf dem Rechner ausführen, auf dem `adb` die Uhr sieht (Uhr per
+USB angeschlossen, `adb devices` zeigt sie als `device`). Bei mehreren
+adb-Geräten vorher `ANDROID_SERIAL=<serial>` setzen.
+
+Danach die Uhr **neu starten** (`adb reboot` — damit die geoclue-Dienste/
+D-Bus-Aktivierung erkannt werden) und die GPX-Tracks pushen:
 
 ```bash
 adb push meine-wanderung.gpx /home/ceres/gpx/

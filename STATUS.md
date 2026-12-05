@@ -33,8 +33,9 @@
 ## Noch offen (nächste Session)
 
 - [ ] Installation + GPS-Praxistest auf der M600 (User) — jetzt über die
-      **kuratierte Dist** `~/asteroidos/gpxhike-dist/`:
-      `cd ~/asteroidos/gpxhike-dist && ./install.sh <uhr-ip>` → Reboot →
+      **kuratierte Dist** `~/asteroidos/gpxhike-dist/` (läuft komplett über
+      **adb**, kein ssh nötig): `cd ~/asteroidos/gpxhike-dist && ./install.sh`
+      auf dem Rechner mit adb ausführen → `adb reboot` →
       `adb push track.gpx /home/ceres/gpx/`.
 - [ ] Rückmeldung verarbeiten: erster GPS-Fix dauert ggf. Minuten (drinnen
       teils gar nicht — Fehlerfall zeigt „GPS-Quelle nicht verfügbar").
