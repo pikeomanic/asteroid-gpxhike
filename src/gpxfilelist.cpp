@@ -23,6 +23,8 @@
 #include <QSet>
 #include <QStandardPaths>
 
+#include <unistd.h>
+
 #include <algorithm>
 
 GpxFileList::GpxFileList(QObject *parent)
@@ -118,10 +120,12 @@ void GpxFileList::setLastTrackPath(const QString &path)
     emit lastTrackPathChanged();
 }
 
-QString GpxFileList::resumeFlagPath()
+QString GpxFileList::resumeFlagPath() const
 {
-    return QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation)
-           + QStringLiteral("/asteroid-gpxhike.resume");
+    QString dir = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
+    if (dir.isEmpty())
+        dir = QStringLiteral("/run/user/") + QString::number(getuid());
+    return dir + QStringLiteral("/asteroid-gpxhike.resume");
 }
 
 bool GpxFileList::hasResumeFlag() const

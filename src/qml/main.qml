@@ -39,6 +39,8 @@ Application {
     property real viewRadius: 1000     // meters from view center to the screen edge
     property string gpsError: ""
     property string loadError: ""
+    property int satsInView: 0
+    property int satsInUse: 0
 
     // Map center: own position once a fix is available,
     // otherwise the middle of the track overview.
@@ -56,7 +58,13 @@ Application {
         active: app.navigating
         preferredPositioningMethods: PositionSource.SatellitePositioningMethods
 
-        onValidChanged: app.updateGpsError()
+        onValidChanged: {
+            console.log("gpxhike: PositionSource valid =", valid)
+            app.updateGpsError()
+        }
+        onActiveChanged: console.log("gpxhike: PositionSource active =", active,
+                                     "valid =", valid, "navigating =", app.navigating)
+        onSourceErrorChanged: console.log("gpxhike: PositionSource error =", sourceError)
 
         onPositionChanged: {
             var c = positionSource.position.coordinate
@@ -64,12 +72,36 @@ Application {
                 return
             app.gpsError = ""
             app.hasFix = true
+            console.log("gpxhike: position", c.latitude, c.longitude)
             app.position = {
                 "lat": c.latitude,
                 "lon": c.longitude,
                 "accuracy": positionSource.position.horizontalAccuracy
             }
             app.onNewPosition()
+        }
+    }
+
+    // Satellite diagnostics: the geoclue provider supports the Satellite
+    // interface, so we can show how many satellites the receiver sees.
+    SatelliteSource {
+        id: satelliteSource
+        name: "geoclue"
+        active: app.navigating
+
+        onValidChanged: console.log("gpxhike: SatelliteSource valid =", valid)
+        onActiveChanged: console.log("gpxhike: SatelliteSource active =", active)
+        onSourceErrorChanged: console.log("gpxhike: SatelliteSource error =", sourceError)
+
+        onSatellitesInViewChanged: {
+            app.satsInView = satellitesInView.length
+            console.log("gpxhike: satellites inView =", app.satsInView,
+                        "inUse =", app.satsInUse)
+        }
+        onSatellitesInUseChanged: {
+            app.satsInUse = satellitesInUse.length
+            console.log("gpxhike: satellites inView =", app.satsInView,
+                        "inUse =", app.satsInUse)
         }
     }
 
@@ -124,8 +156,11 @@ Application {
     }
 
     function startNavigation() {
-        if (!track)
+        if (!track) {
+            console.log("gpxhike: startNavigation without track — ignored")
             return
+        }
+        console.log("gpxhike: startNavigation")
         gpsError = ""
         navigating = true
         // Ask the keeper daemon to bring us back on the next wake-up
@@ -155,12 +190,15 @@ Application {
     // relaunches us with the resume flag still set: jump straight back
     // into navigation with the last track.
     Component.onCompleted: {
+        console.log("gpxhike: started, resumeFlag =", gpxFiles.hasResumeFlag(),
+                    "lastTrack =", gpxFiles.lastTrackPath)
         if (gpxFiles.hasResumeFlag()) {
             gpxFiles.setResumeFlag(false)
             var p = gpxFiles.lastTrackPath
             if (p !== "") {
                 var name = p.substring(p.lastIndexOf("/") + 1).replace(/\.(gpx|GPX)$/, "")
                 app.selectTrack({ "name": name, "path": p })
+                console.log("gpxhike: resumed track, trackLoaded =", track !== null)
                 app.startNavigation()
             }
         }
@@ -172,8 +210,12 @@ Application {
         id: layerStack
         firstPage: selectLayer
 
+        // Only treat this as "user left the navigation page" when a track
+        // was actually loaded. The signal also fires on startup with
+        // currentLayer === null; reacting there would wipe the keeper's
+        // resume flag before Component.onCompleted can consume it.
         onCurrentLayerChanged: {
-            if (currentLayer === null)
+            if (currentLayer === null && app.track !== null)
                 app.leaveNavPage()
         }
     }
@@ -198,6 +240,8 @@ Application {
             distanceToTrack: app.distanceToTrack
             nearestPoint: app.hasFix ? app.nearestPoint : null
             gpsErrorText: app.gpsError
+            satsInView: app.satsInView
+            satsInUse: app.satsInUse
             onStartRequested: app.startNavigation()
             onPauseRequested: app.pauseNavigation()
         }

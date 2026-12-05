@@ -57,6 +57,9 @@ public:
     /*! True while the user wants to be brought back into the app on wake. */
     Q_INVOKABLE bool hasResumeFlag() const;
 
+    /*! Absolute path of the resume flag (for diagnostics). */
+    Q_INVOKABLE QString resumeFlagPath() const;
+
     /*! Creates/removes the resume flag read by the gpxhike-keeper daemon. */
     Q_INVOKABLE void setResumeFlag(bool active);
 
@@ -65,8 +68,6 @@ signals:
     void lastTrackPathChanged();
 
 private:
-    static QString resumeFlagPath();
-
     QStringList m_directories;
     QString m_hint;
     QVariantList m_files;

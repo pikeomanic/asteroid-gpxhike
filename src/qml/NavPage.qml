@@ -37,6 +37,8 @@ Item {
     property real distanceToTrack: NaN
     property var nearestPoint: null
     property string gpsErrorText: ""
+    property int satsInView: 0
+    property int satsInUse: 0
 
     signal startRequested()
     signal pauseRequested()
@@ -121,6 +123,25 @@ Item {
         text: page.viewCenter ? GPXJS.fmtDist(page.viewRadius) : ""
     }
 
+    // Satellite reception indicator (top right, under the pause button):
+    // satellites in view / used in fix. 0/0 = receiver gets no signal.
+    Label {
+        id: satsLabel
+        visible: page.navigating
+        anchors {
+            top: parent.top
+            right: parent.right
+            topMargin: Dims.l(26)
+            rightMargin: page.labelCornerMargin
+        }
+        font.pixelSize: Dims.l(4.5)
+        color: page.satsInUse > 0 ? "#8aff5e" : "#ffffff"
+        opacity: 0.8
+        style: Text.Outline
+        styleColor: "#000000"
+        text: "SAT " + page.satsInView + "/" + page.satsInUse
+    }
+
     // Waiting for the first GPS fix
     Column {
         anchors {
@@ -153,6 +174,7 @@ Item {
             font.pixelSize: Dims.l(5)
             //% "Waiting for GPS"
             text: qsTrId("id-searching-gps")
+                  + (page.navigating ? "\nSAT " + page.satsInView + "/" + page.satsInUse : "")
         }
     }
 

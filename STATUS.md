@@ -38,8 +38,27 @@ gesetzt (reboot-stabil, aber nicht paketiert). TODO: als postinst/udev-Regel im
 Provider-bbappend einbauen (groupadd/usermod/chmod + Rules-Datei installieren).
 
 **Bekanntes offenes Detail:** gps_mtk loggt `epoll_ctl ... Operation not
-permitted` im gps_state_thread (control_fd) — Service läuft trotzdem;
-Auswirkung auf Positionen klärt der Praxistest.
+permitted` im gps_state_thread (control_fd) — Service läuft trotzdem.
+
+## 🔬 GPS-Debugging Runde 2 (05.12.2026, nach Praxistest ohne Fix)
+
+Befund: Provider startet+initialisiert, **aber das GPS-Chip wird nie
+eingeschaltet** (dmesg: nur `GPS_close: WMT turn off GPS`, nie ein „turn on";
+mnld-Logcat: `mnl2agps_gps_init`/`-close`, aber kein gps_start). → Das Problem
+liegt in der **Start-Kette** (Master→Provider→HAL `gps_start`), nicht mehr bei
+den Rechten. Pike-Wiki bestätigt GPS=good; asteroid-rag bestätigt GPS works
+auf pike (moWerk).
+
+Nächste Schritte (laufen):
+- Patch 0004 (bbappend): Provider-Debug-Logging (`geoclue.provider.*=true`)
+  → Journal zeigt AddReference/startPositioningIfNeeded-Aufrufe.
+- Isolationstest mit offizieller `asteroid-gps-test`-App (gleiche Kette,
+  ohne unsere App) → unterscheidet App-Problem vs. Kette-Problem.
+- Verdacht: geoclue-master referenziert den hybris-Provider nicht /
+  wählt ihn nicht, oder `AddReference` kommt nie an (vgl. Korpus-Eintrag
+  geoclue1_location_stack: Add/RemoveReference waren upstream TODO-no-ops;
+  meta-asteroid-Patch 0002-master-fix-provider-reference-leak-and-cold-start
+  ist im Geoclue-Build aktiv — prüfen ob er AddReference repariert).
 
 ## ✅ Watchface-Problem gelöst: Keeper-Daemon
 
@@ -52,6 +71,41 @@ das Resume-Flag `$XDG_RUNTIME_DIR/asteroid-gpxhike.resume` hinterlassen hat
 (wird bei laufender Navigation gesetzt), startet er die App bei Display-on
 neu — die App lädt dann automatisch den letzten Track (QSettings
 `lastTrackPath`) und setzt die Navigation fort.
+
+## 🔬 GPS-Debugging Runde 3 (05.12.2026, Draußen-Test)
+
+**Ergebnis des Draußen-Tests (16:46–16:55, ~9 min):**
+- App-Kette lief: resume → startNavigation → PositionSource active →
+  Master → Provider „Starting positioning“ → **„Engine on“** → NMEA-Stream ✓
+- ABER: `$GPGSV,1,1,0` — **0 Satelliten in Sicht**, GGA-Platzhalter
+  (8960N/0E, Quality 0) über die gesamte Zeit draußen.
+- `test_gps` (direktes HAL-Tool, ohne geoclue/App) zeigt identisch: NMEA
+  läuft, 0 Sats → **die gesamte Software-Kette ist entlastet**; der
+  Receiver bekommt kein HF-Signal.
+- dmesg beim GPS-Turn-on: Chip an (`GPS_open: WMT turn on GPS OK!`),
+  Combo-Patch geladen (`patchver(20180201)`), Receiver konfiguriert.
+  Kein Firmware-Fehler sichtbar.
+
+**Offene Hypothesen:**
+1. Antennen-/LNA-Pfad (HF) — „wmt_plat_ldo_ctrl: LDO is not used“ im
+   Turn-off-Pfad auffällig; Vergleich Stock-Android-DT/Kernel nötig.
+2. Hardware (Antennenkontakt dieser Uhr) — Hatte sie unter Stock Wear OS
+   je GPS-Fix?
+3. Tiefer Kernel-/Firmware-Unterschied zu Stock.
+
+**Gegencheck draußen (ohne App/Stack):** `adb shell /usr/bin/test_gps`
+(als root; HAL→mnld→Chip direkt) — GSV 0 dort = Empfangsproblem
+unabhängig von geoclue/Qt.
+
+## ✅ App 1.1.1: Satellitenanzeige + erweiterte Diagnose
+
+- NavPage zeigt **„SAT <inView>/<inUse>“** (oben rechts, grün sobald
+  inUse>0) und im „Warte auf GPS“-Overlay.
+- Logs (journalctl, grep "gpxhike:"): resume-/start-Flow, PositionSource
+  active/valid/error, Position-Updates, Satelliten-Zählungen.
+- Provider-Debug aktiv (Patch 0004): NMEA-Stream inkl. GSV im Journal.
+- Qt6-Pitfall: SatelliteSource hat KEIN satellitesUpdated-Signal; sondern
+  onSatellitesInViewChanged/onSatellitesInUseChanged.
 
 ## Wo liegt was
 
