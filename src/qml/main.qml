@@ -119,22 +119,29 @@ Application {
         distanceToTrack = NaN
         nearestPoint = null
         viewRadius = overview.radius
+        gpxFiles.lastTrackPath = file.path
         layerStack.push(navLayer)
     }
 
     function startNavigation() {
+        if (!track)
+            return
         gpsError = ""
         navigating = true
+        // Ask the keeper daemon to bring us back on the next wake-up
+        gpxFiles.setResumeFlag(true)
         updateGpsError()
     }
 
     function pauseNavigation() {
         navigating = false
+        gpxFiles.setResumeFlag(false)
     }
 
     // Called when the navigation page is popped (back swipe or arrow)
     function leaveNavPage() {
         navigating = false
+        gpxFiles.setResumeFlag(false)
         track = null
         overview = null
         position = null
@@ -142,6 +149,21 @@ Application {
         nearestPoint = null
         distanceToTrack = NaN
         gpxFiles.rescan()
+    }
+
+    // After lipstick closed us (5s after display off) the keeper daemon
+    // relaunches us with the resume flag still set: jump straight back
+    // into navigation with the last track.
+    Component.onCompleted: {
+        if (gpxFiles.hasResumeFlag()) {
+            gpxFiles.setResumeFlag(false)
+            var p = gpxFiles.lastTrackPath
+            if (p !== "") {
+                var name = p.substring(p.lastIndexOf("/") + 1).replace(/\.(gpx|GPX)$/, "")
+                app.selectTrack({ "name": name, "path": p })
+                app.startNavigation()
+            }
+        }
     }
 
     // ---------- pages ----------

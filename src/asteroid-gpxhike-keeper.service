@@ -1,0 +1,10 @@
+[Unit]
+Description=Brings asteroid-gpxhike back to the foreground on wake while navigating
+
+[Service]
+ExecStart=/usr/libexec/gpxhike-keeper
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

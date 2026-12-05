@@ -21,6 +21,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QSet>
+#include <QStandardPaths>
 
 #include <algorithm>
 
@@ -100,4 +101,46 @@ QString GpxFileList::readTextFile(const QString &path) const
     // Sanity limit of 4 MiB, way beyond any sensible hiking track
     const QByteArray data = file.read(4 * 1024 * 1024);
     return QString::fromUtf8(data);
+}
+
+QString GpxFileList::lastTrackPath() const
+{
+    return m_settings.value(QStringLiteral("lastTrackPath")).toString();
+}
+
+void GpxFileList::setLastTrackPath(const QString &path)
+{
+    if (lastTrackPath() == path)
+        return;
+
+    m_settings.setValue(QStringLiteral("lastTrackPath"), path);
+    m_settings.sync();
+    emit lastTrackPathChanged();
+}
+
+QString GpxFileList::resumeFlagPath()
+{
+    return QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation)
+           + QStringLiteral("/asteroid-gpxhike.resume");
+}
+
+bool GpxFileList::hasResumeFlag() const
+{
+    return QFile::exists(resumeFlagPath());
+}
+
+void GpxFileList::setResumeFlag(bool active)
+{
+    const QString path = resumeFlagPath();
+
+    if (!active) {
+        QFile::remove(path);
+        return;
+    }
+
+    QFile file(path);
+    if (file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        file.write("resume\n");
+        file.close();
+    }
 }

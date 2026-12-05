@@ -18,6 +18,7 @@
 #pragma once
 
 #include <QObject>
+#include <QSettings>
 #include <QString>
 #include <QStringList>
 #include <QVariantList>
@@ -37,6 +38,7 @@ class GpxFileList : public QObject
     Q_OBJECT
     Q_PROPERTY(QVariantList files READ files NOTIFY filesChanged)
     Q_PROPERTY(QString searchPathsHint READ searchPathsHint CONSTANT)
+    Q_PROPERTY(QString lastTrackPath READ lastTrackPath WRITE setLastTrackPath NOTIFY lastTrackPathChanged)
 
 public:
     explicit GpxFileList(QObject *parent = nullptr);
@@ -44,16 +46,29 @@ public:
     QVariantList files() const { return m_files; }
     QString searchPathsHint() const { return m_hint; }
 
+    QString lastTrackPath() const;
+    void setLastTrackPath(const QString &path);
+
     Q_INVOKABLE void rescan();
 
     /*! Reads a file as UTF-8 text. Returns a null string on error. */
     Q_INVOKABLE QString readTextFile(const QString &path) const;
 
+    /*! True while the user wants to be brought back into the app on wake. */
+    Q_INVOKABLE bool hasResumeFlag() const;
+
+    /*! Creates/removes the resume flag read by the gpxhike-keeper daemon. */
+    Q_INVOKABLE void setResumeFlag(bool active);
+
 signals:
     void filesChanged();
+    void lastTrackPathChanged();
 
 private:
+    static QString resumeFlagPath();
+
     QStringList m_directories;
     QString m_hint;
     QVariantList m_files;
+    QSettings m_settings;
 };

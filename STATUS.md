@@ -1,20 +1,57 @@
 # Projektstatus asteroid-gpxhike
 
-> Stand: 05.12.2026 — **auf der Uhr installiert und gebootet, bereit für den
-> GPS-Praxistest.** (05.12.: Installation per adb erfolgreich; siehe unten.)
+> Stand: 05.12.2026 — **GPS-Kette repariert, Keeper installiert, bereit für den Praxistest.**
+> App läuft auf der Uhr; Provider startet on-demand (D-Bus) mit allen Rechten.
 
-## ✅ Installation auf der Uhr (05.12.2026, abgeschlossen)
+## ✅ GPS-Debugging abgeschlossen (05.12.2026)
 
-Über Windows-adb (`C:\platform-tools-latest-windows\platform-tools\adb.exe`,
-aus WSL per Interop gesteuert) wurden alle 11 Dist-Pakete sauber installiert
-und die Uhr neu gestartet. Verifiziert: App-Dateien (/usr/bin, /usr/lib,
-Desktop, de.qm), `libqtposition_geoclue.so`,
-`geoclue-hybris.provider`, User-Session mit D-Bus und
-`geoclue-providers-hybris.service` vorhanden. GPX-Ordner
-`/home/ceres/gpx` (777) angelegt.
+Der Provider `geoclue-hybris` crashte/hängte ursächlich an **fünf** gestaffelten
+Hürden — alle genommen:
 
-**Noch offen:** GPX-Track pushen + App draußen testen:
-`adb push track.gpx /home/ceres/gpx/`
+1. **setgroups-EPERM → abort** (Backend-Konstruktor): Patch 0001 macht den
+   Fehler toleriert (qWarning statt qFatal).
+2. **/dev/gps: crw------- root root** — ceres darf nicht lesen. Fix: udev-Regel
+   `/etc/udev/rules.d/99-gps.rules`: `KERNEL=="gps", MODE="0660", GROUP="gps"`
+   (ceres ist in Gruppe gps ✓).
+3. **mnld-Socket `/data/gps_mnl/hal2mnld`: root:3003 0640** — Android-AID 3003
+   existierte nicht. Fix: Gruppe `android-inet` mit gid 3003 anlegen + ceres
+   hinzufügen (`groupadd -g 3003 android-inet; usermod -aG android-inet ceres`)
+   → danach Reboot nötig (Gruppen werden beim Login gesetzt!).
+4. **Verzeichnis `/data/gps_mnl`: root:root 0770** — ceres kann den Socket nicht
+   erreichen. Fix: `chgrp android-inet /data/gps_mnl && chmod 770 /data/gps_mnl`.
+5. **`/data: drwxrwx---`** — ceres kann den Pfad nicht passieren. Fix:
+   `chmod o+x /data`.
+
+Zusätzlich im Provider-Paket (bbappend `geoclue-provider-hybris-hal`, PR r5):
+- **suid-Variante verworfen**: Qt/libdbus verweigert die Session-Bus-Verbindung
+  für per suid gestartete Prozesse (AT_SECURE) — nachgewiesen via
+  `uid=1000 euid=1000 connected=0` (mit suid) vs. `connected=1` (ohne).
+- Stattdessen läuft der Provider komplett als ceres mit obigen Rechten.
+- Patches: 0001 setgroups-Toleranz, 0002 optionaler `seteuid(0)` um die HAL-Init
+  (funktioniert auch ohne suid weiter), 0003 früher euid-Drop vor DBus-Connect
+  (mit uid/euid/connected-Diagnose-Log).
+- Unit ohne Sandbox-Flags (ProtectSystem etc. ⇒ NoNewPrivileges killt suid;
+  auf 3.10-Kernen kein userns verfügbar).
+
+**WICHTIG für Neuaufsetzen:** Die Schritte 2–5 sind aktuell manuell auf der Uhr
+gesetzt (reboot-stabil, aber nicht paketiert). TODO: als postinst/udev-Regel im
+Provider-bbappend einbauen (groupadd/usermod/chmod + Rules-Datei installieren).
+
+**Bekanntes offenes Detail:** gps_mtk loggt `epoll_ctl ... Operation not
+permitted` im gps_state_thread (control_fd) — Service läuft trotzdem;
+Auswirkung auf Positionen klärt der Praxistest.
+
+## ✅ Watchface-Problem gelöst: Keeper-Daemon
+
+Ursache: `compositor.qml` schließt die Top-App 5 s nach Display-off
+(`delayTimer` → `closeClientForWindowId`); die App wird komplett beendet.
+
+Lösung (App 1.0.1): `/usr/libexec/gpxhike-keeper` (systemd-User-Service,
+enabled via Wants-Symlink) lauscht auf MCE `display_status_ind`; wenn die App
+das Resume-Flag `$XDG_RUNTIME_DIR/asteroid-gpxhike.resume` hinterlassen hat
+(wird bei laufender Navigation gesetzt), startet er die App bei Display-on
+neu — die App lädt dann automatisch den letzten Track (QSettings
+`lastTrackPath`) und setzt die Navigation fort.
 
 ## Wo liegt was
 
