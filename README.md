@@ -40,28 +40,37 @@ Unterstützt werden `<trkpt>` (in `<trkseg>`-Segmenten), `<rtept>`-Routen und
 
 Das offizielle pike-Nightly enthält die GPS-Kette **nicht** im Image
 (`geoclue`, `geoclue-provider-hybris-hal`, `qtpositioning`,
-`qtpositioning-geoclue`). Die App zieht sie als RDEPENDS, d. h. beim
-Installieren werden sie automatisch mit installiert, **sofern verfügbar**.
-Manuell geht das so (im eigenen Build-Baum):
+`qtpositioning-geoclue` …). Die App zieht sie zwar als RDEPENDS, aber opkg
+auf der Uhr kann sie nicht aus dem Nichts auflösen — es braucht eine
+**kuratierte IPK-Menge mit geprüfter Abhängigkeits-Schließung**:
+
+```
+~/asteroidos/gpxhike-dist/            # 10 IPKs + install.sh + verify.sh
+./install.sh <uhr-ip>                 # kopiert & installiert alles in EINEM opkg-Lauf
+```
+
+Danach die Uhr **neu starten** (damit die geoclue-Dienste/D-Bus-Aktivierung
+erkannt werden) und die GPX-Tracks pushen:
+
+```bash
+adb push meine-wanderung.gpx /home/ceres/gpx/
+```
+
+**Achtung:** nur die IPKs aus diesem Ordner installieren — keine
+zusätzlich kopierten `-dev`/`-dbg`/`-src`-Pakete aus dem Bitbake-deploy-
+Ordner (deren Abhängigkeiten wie `qtbase-dev` existieren auf der Uhr nicht
+und blockieren den opkg-Solver komplett).
+
+Bei Bedarf neu bauen und die Dist auffrischen:
 
 ```bash
 cd ~/asteroidos/asteroid-build
 . src/oe-core/oe-init-build-env build
-bitbake asteroid-gpxhike qtpositioning qtpositioning-geoclue geoclue geoclue-provider-hybris-hal
-
-scp build/tmp/deploy/ipk/armv7vehf-neon/qtpositioning_*.ipk \
-    build/tmp/deploy/ipk/armv7vehf-neon/qtpositioning-qmlplugins_*.ipk \
-    build/tmp/deploy/ipk/armv7vehf-neon/qtpositioning-geoclue_*.ipk \
-    build/tmp/deploy/ipk/armv7vehf-neon/geoclue_*.ipk \
-    build/tmp/deploy/ipk/armv7vehf-neon/geoclue-provider-hybris-hal_*.ipk \
-    build/tmp/deploy/ipk/armv7vehf-neon/asteroid-gpxhike_1*.ipk \
-    root@<uhr-ip>:/tmp/
-ssh root@<uhr-ip> 'cd /tmp && ipkg install *.ipk'
+bitbake asteroid-gpxhike glib-2.0 libqofono qtserialport \
+       qtpositioning qtpositioning-geoclue geoclue geoclue-provider-hybris-hal
+# relevante IPKs nach ~/asteroidos/gpxhike-dist/ kopieren, dann:
+cd ~/asteroidos/gpxhike-dist && ./verify.sh
 ```
-
-Danach einmal die Uhr neu starten (Dienste von geoclue/hybris). Alternativ
-die Pakete in `local.conf` per `IMAGE_INSTALL:append` ins eigene Image
-aufnehmen.
 
 ## Bauen (Bitbake, empfohlen)
 
