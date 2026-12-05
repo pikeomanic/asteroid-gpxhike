@@ -70,7 +70,7 @@ Bei Bedarf neu bauen und die Dist auffrischen:
 ```bash
 cd ~/asteroidos/asteroid-build
 . src/oe-core/oe-init-build-env build
-bitbake asteroid-gpxhike glib-2.0 libqofono qtserialport \
+bitbake asteroid-gpxhike glib-2.0 libqofono qofonoext qtserialport \
        qtpositioning qtpositioning-geoclue geoclue geoclue-provider-hybris-hal
 # relevante IPKs nach ~/asteroidos/gpxhike-dist/ kopieren, dann:
 cd ~/asteroidos/gpxhike-dist && ./verify.sh
