@@ -131,6 +131,22 @@ M600-GPS-Ausfälle sind ein bekanntes Alterungsproblem dieser Modellreihe.
 Die Software (App + Provider + Rechte) ist vollständig funktionsfähig und
 übertragbar auf eine intakte Uhr.**
 
+## 📦 Apps installiert (06.12.2026): health, map, skedaddle
+
+Fuer Uhr 2 (frisches Nightly) gebaut und als IPKs bereitgestellt
+(`C:\Users\Heino\apps-dist` + `install-apps.cmd`):
+- **asteroid-health** 0.91 (+ **asteroid-sensorlogd** Backend + mlite)
+- **asteroid-map** (Qt6; RDEPENDS qtlocation — IPKs heissen libqt6location6/
+  -plugins/-qmlplugins mit Provides qtlocation*; qtlocation + qtsensors
+  mussten per `bitbake qtlocation qtsensors` nachgebaut werden)
+- **asteroid-skedaddle** 2.0.1 (beroset/asteroid-skedaddle, KEIN Rezept im
+  Baum — Workspace-Rezept `recipes/asteroid-skedaddle/asteroid-skedaddle_git.bb`
+  angelegt: qt6-cmake, DEPENDS espeak, RDEPENDS espeak (espeak-data ist im
+  espeak-Paket enthalten, portaudio-v19 wird mitgezogen), FILES um
+  /usr/share/translations ergaenzt (de_DE etc. enthalten!))
+- Skedaddle = Outdoor-Exercise-Logger (GPS+GPX+HRM+Sprachansagen via espeak,
+  Satellitenanzeige) — passt exakt zu unserem GPS-Stack.
+
 ## Wo liegt was
 
 | Was | Ort |
