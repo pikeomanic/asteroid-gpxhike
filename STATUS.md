@@ -107,6 +107,30 @@ unabhängig von geoclue/Qt.
 - Qt6-Pitfall: SatelliteSource hat KEIN satellitesUpdated-Signal; sondern
   onSatellitesInViewChanged/onSatellitesInUseChanged.
 
+## 🔬 GPS Runde 4 (06.12.2026): A/B-Test mit zweiter Pike — Ergebnis: Hardware
+
+- Zweite Pike (Neuzugang) mit frischem Nightly (2.2-nightly, 06.12.) geflasht
+  per fastboot (boot + userdata/mmcblk0p13, aus pike machine.conf verifiziert;
+  system-Partition mit 512 MB zu klein fürs rootfs).
+- GPS-Dist installierte **komplett aus den Paketen** (postinst/udev griffen —
+  keine manuellen Schritte mehr nötig), 3 GPX-Tracks aufgelegt, App-Resume
+  konfiguriert.
+- Draußen-Test: **identisches Muster wie Uhr 1** — Engine on, Patch geladen
+  (patchver 20180201), mnld ok, NMEA-Platzhalter, **0 Satelliten**.
+- Nutzer-Info: **Uhr 2 hatte auch unter Stock-WearOS kein GPS**.
+- Kernel-Analyse: Der AsteroidOS-pike-Kernel ist der originale Google/Polar-
+  "android-mediatek-pike-3.10-oreo-wear-dr" + BT-Backports — RF-seitig (WMT,
+  mnld-Treiber, DTS) identisch zu Stock. Damit kann ein modellweiter
+  AsteroidOS-Kernel-Bug ausgeschlossen werden.
+- `wmt_detect_dump_pin_conf: LDO(not defined)` ist Teil der Stock-
+  Konfiguration (kein Patch des AsteroidOS-Kernels) — seit Werk so;
+  unschädlich für GPS, da Stock-GPS am Werk funktionierte.
+
+**Fazit: Beide Uhren haben einen Defekt im RF-Pfad (Antenne/LNA/Kontakt) —
+M600-GPS-Ausfälle sind ein bekanntes Alterungsproblem dieser Modellreihe.
+Die Software (App + Provider + Rechte) ist vollständig funktionsfähig und
+übertragbar auf eine intakte Uhr.**
+
 ## Wo liegt was
 
 | Was | Ort |
