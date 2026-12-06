@@ -147,6 +147,17 @@ Fuer Uhr 2 (frisches Nightly) gebaut und als IPKs bereitgestellt
 - Skedaddle = Outdoor-Exercise-Logger (GPS+GPX+HRM+Sprachansagen via espeak,
   Satellitenanzeige) — passt exakt zu unserem GPS-Stack.
 
+### Nachtrag Installation (06.12.2026)
+- portaudio-v19: JACK per Workspace-bbappend raus
+  (`appends/portaudio-v19_%.bbappend`: PACKAGECONFIG:remove = "jack"), sonst
+  zieht libportaudio2 libjack nach, das auf der Uhr nicht existiert.
+- mlite/qtsensors waren bereits identisch im Image → opkg verweigert
+  gleiche Versionen ("Refusing to load") — einfach aus der Menge lassen.
+- Alle drei Apps verifiziert lauffaehig; sensorlogd enabled (basic.target).
+- Bekommeine Kleinigkeit unserer App: beim Start von gpxhike melden
+  SelectPage-Zeilen 36/37 einmalig `files of null` (gpxFiles beim ersten
+  Frame noch null) — harmlos, TODO: `model: gpxFiles ? gpxFiles.files : []`.
+
 ## Wo liegt was
 
 | Was | Ort |
