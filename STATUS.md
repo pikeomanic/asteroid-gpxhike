@@ -169,6 +169,43 @@ Fuer Uhr 2 (frisches Nightly) gebaut und als IPKs bereitgestellt
   (`groupadd ... || true`).
 - Health/Map/Skedaddle starten und laufen auf Uhr 1 (Voice 1.48.03, SAT aktiv).
 
+## 🖥️ Watchface-Kill vermeiden: Launcher-Patch + App-Flags (06.12.2026)
+
+**Analyse skedaddle:** haelt das Display mit `Nemo.KeepAlive`
+`DisplayBlanking { preventBlanking: true }` (MCE-Blanking-Pause) wach — das
+schuetzt nur vor dem Timeout-Blanking. Jeder explizite Display-off (z. B.
+Handflaeche auf dem Screen) laesst lipsticks `delayTimer` (compositor.qml:
+5 s nach DisplayOff -> closeClientForWindowId) ALLE Apps schliessen — auch
+skedaddle (GPS-Tracking unterbrochen).
+
+**Fix (3 Teile, gebaut, noch zu installieren):**
+1. **asteroid-launcher r2** (Workspace-bbappend + Patch
+    `0001-compositor-do-not-close-gesture-overriding-apps.patch`): delayTimer
+    schliesst das topmost Window nur noch, wenn es NICHT
+    `overridesSystemGestures` gesetzt hat. Solche Apps bleiben resident und
+    sind beim Wake sofort wieder da (kein Neustart, keine GPS-Luecke).
+    Achtung: compositor.qml liegt im qrc der Launcher-Binary -> volle
+    Neu-Kompilierung noetig (IPK liegt bereit).
+ 2. **asteroid-gpxhike 1.1.2**: `syncOverrides()` setzt das Flag, sobald die
+    NavPage offen ist (track != null); Re-Sync via Connections auf
+    layerStack.layersChanged, weil LayerStack das Flag selbst umschaltet.
+    (Unser alter Keeper bleibt alsFallback aktiv.)
+ 3. **asteroid-skedaddle r2** (Workspace-Rezept + Patch
+    `0001-stay-resident-while-running.patch`): Flag waehrend isRunning &&
+    layers.length===0 (im Settings-Layer aus, damit swipe-back funktioniert).
+
+Nebenwirkung (gewollt): waehrend Nav/Run ist swipe-right deaktiviert —
+zurueck geht es per Pfeil-Button (gpxhike) bzw. Pause (skedaddle).
+
+IPKs: `C:\Users\Heino\apps-dist` (launcher r2, gpxhike 1.1.2, skedaddle r2).
+**Installation nur mit adb-Erreichbarkeit** (Launcher-Tausch!): alte
+/usr/bin/asteroid-launcher vorher nach /home/ceres sichern, danach
+`systemctl --user -M ceres@ restart asteroid-launcher`.
+
+**Verifikation geplant:** gpxhike-Nav oeffnen -> `dbus-send ... req_display_state_off`
+-> 7 s warten -> App-Prozess muss noch leben -> `req_display_state_on` -> App
+sofort sichtbar (kein closeClient im Journal).
+
 ## Wo liegt was
 
 | Was | Ort |

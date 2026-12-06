@@ -105,6 +105,22 @@ Application {
         }
     }
 
+    // ---------- keep resident across display-off ----------
+    // lipstick closes the topmost app 5s after the display goes off, but
+    // (with our compositor patch) skips windows that override system
+    // gestures. Set that flag whenever the navigation page is open so the
+    // app survives display-off and is back instantly on the next wake.
+    // LayerStack toggles the flag itself on push/pop, hence the re-sync.
+    function syncOverrides() {
+        app.setOverridesSystemGestures(app.track !== null)
+    }
+    onTrackChanged: syncOverrides()
+
+    Connections {
+        target: layerStack
+        onLayersChanged: app.syncOverrides()
+    }
+
     // ---------- logic ----------
 
     function updateGpsError() {
