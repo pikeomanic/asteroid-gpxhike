@@ -158,6 +158,17 @@ Fuer Uhr 2 (frisches Nightly) gebaut und als IPKs bereitgestellt
   SelectPage-Zeilen 36/37 einmalig `files of null` (gpxFiles beim ersten
   Frame noch null) — harmlos, TODO: `model: gpxFiles ? gpxFiles.files : []`.
 
+### Nachtrag: Apps auch auf Uhr 1 (06.12.2026)
+- Gleiche 13-IPK-Menge installiert; Achtung opkg: iteriert man einzeln,
+  scheitern die Apps zunaechst an noch fehlenden Deps — einfach zweite Runde.
+- **Postinst-Falle geoclue-provider r6 auf Uhr 1**: `set -e` +
+  `groupadd android-inet` schlaegt fehl (Status 9), wenn die Gruppe schon
+  existiert (Uhr 1: manuell angelegt; Uhr 2: Postinst legte sie neu an).
+  Paket blieb "install ok unpacked". Fix: vor Ort postinst um `|| true`
+  ergaenzt + `opkg configure`; bbappend ist jetzt ebenfalls robust
+  (`groupadd ... || true`).
+- Health/Map/Skedaddle starten und laufen auf Uhr 1 (Voice 1.48.03, SAT aktiv).
+
 ## Wo liegt was
 
 | Was | Ort |
