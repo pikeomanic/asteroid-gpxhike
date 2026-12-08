@@ -44,6 +44,48 @@ GpxFileList::GpxFileList(QObject *parent)
     m_hint = m_directories.join(QStringLiteral(", "));
 
     rescan();
+
+    // Battery charge: poll the kernel's power_supply class once a minute;
+    // MCE's battery_level_ind (see NavPage) triggers an immediate refresh.
+    m_batteryTimer.setInterval(60 * 1000);
+    connect(&m_batteryTimer, &QTimer::timeout, this, &GpxFileList::updateBattery);
+    m_batteryTimer.start();
+    updateBattery();
+}
+
+void GpxFileList::refreshBattery()
+{
+    updateBattery();
+}
+
+void GpxFileList::updateBattery()
+{
+    // Same source MCE's battery-udev module derives its level from. Reading
+    // it directly works for the app user, unlike MCE's get_battery_level
+    // D-Bus method, which the system-bus policy denies for the user session.
+    int percent = -1;
+    const QFileInfoList entries = QDir(QStringLiteral("/sys/class/power_supply"))
+                                      .entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot);
+    for (const QFileInfo &info : entries) {
+        QFile typeFile(info.filePath() + QStringLiteral("/type"));
+        if (!typeFile.open(QIODevice::ReadOnly)
+            || !typeFile.readAll().trimmed().startsWith("Battery"))
+            continue;
+
+        QFile capFile(info.filePath() + QStringLiteral("/capacity"));
+        if (!capFile.open(QIODevice::ReadOnly))
+            continue;
+        bool ok = false;
+        const int value = capFile.readAll().trimmed().toInt(&ok);
+        if (ok)
+            percent = qBound(0, value, 100);
+        break;
+    }
+
+    if (percent != m_batteryPercent) {
+        m_batteryPercent = percent;
+        emit batteryPercentChanged();
+    }
 }
 
 void GpxFileList::rescan()

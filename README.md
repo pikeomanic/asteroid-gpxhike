@@ -12,13 +12,17 @@ getestet für Polar M600 / „pike").
   fortsetzbar.
 * Der Track wird als Linienzug relativ zur eigenen GPS-Position gezeichnet,
   **die eigene Position steht immer in der Bildschirmmitte** (grüner Punkt).
-* **Automatische Skalierung**: Der sichtbare Radius (unten links ablesbar)
-  folgt dem aktuellen Abstand zum Track — man entfernt sich, zoomt die Karte
+* **Automatische Skalierung**: Der sichtbare Radius (unten links ablesbar:
+  Maßstab des Kartenausschnitts, nicht die GPS-Genauigkeit) folgt dem
+  aktuellen Abstand zum Track — man entfernt sich, zoomt die Karte
   raus; man läuft auf dem Track, zoomt sie rein (mit Hysterese gegen
   Zappeln). So bleibt immer mindestens ein Teil des Tracks sichtbar.
 * Der **Abstand zum nächstgelegenen Punkt auf dem Track** wird unten rechts
   in kleiner Schrift angezeigt (Punkt-auf-Linie-Distanz, nicht nur
   Punkt-zu-Punkt).
+* **Statuszeile** (seit 1.1.3): Uhrzeit oben links; oben rechts Batterie in
+  Prozent, darunter die GPS-Höhe (`--`, solange kein 3D-Fix mit mindestens
+  4 Satelliten vorliegt) und die Satellitenzahl (in Sicht/in Verwendung).
 * Vor dem ersten GPS-Fix wird eine Vorschau des gesamten Tracks angezeigt
   („Warte auf GPS“). Liegt der nächstgelegene Trackpunkt außerhalb des
   Bildschirms, zeigt ein gelber Pfeil am Rand in seine Richtung.

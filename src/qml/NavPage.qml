@@ -16,18 +16,25 @@
  */
 
 import QtQuick
+import Nemo.Mce 1.0
 import org.asteroid.controls
 import org.asteroid.utils
 
 import "gpx.js" as GPXJS
 
 // Navigation page: track map centered on the own position, distance to the
-// track, start/pause control and back button.
+// track, start/pause control and back button. Top row: time (left) and
+// battery, altitude and satellite count (right).
 Item {
     id: page
 
     property int depth
     property var pop
+
+    // Altitude (meters) from the GPS position; altitudeAvailable is only
+    // true with a 3D fix (see main.qml: minSatsForAltitude).
+    property real altitude: NaN
+    property bool altitudeAvailable: false
 
     property var track: null
     property var viewCenter: null
@@ -59,9 +66,18 @@ Item {
         hasFix: page.hasFix
     }
 
-    PageHeader {
-        text: page.track ? (page.track.name !== "" ? page.track.name
-                                                   : (page.track.fileName || "")) : ""
+    // Data sources for the status labels
+    WallClock {
+        id: wallClock
+        // Minutes are enough for the HH:mm display and save wake-ups.
+        updateFrequency: WallClock.Minute
+    }
+    MceBatteryLevel { id: batteryLevel }
+    // MCE reports charge changes as signals; use them for an immediate
+    // refresh of the value read from the kernel (see GpxFileList).
+    Connections {
+        target: batteryLevel
+        function onPercentChanged() { gpxFiles.refreshBattery() }
     }
 
     IconButton {
@@ -76,6 +92,58 @@ Item {
             if (page.pop)
                 page.pop()
         }
+    }
+
+    // Current time, right next to the back button (top left)
+    Label {
+        id: clockLabel
+        anchors {
+            left: backButton.right
+            leftMargin: Dims.w(1)
+            verticalCenter: backButton.verticalCenter
+        }
+        font.pixelSize: Dims.l(6)
+        font.bold: true
+        color: "#ffffff"
+        opacity: 0.9
+        style: Text.Outline
+        styleColor: "#000000"
+        text: Qt.formatDateTime(wallClock.time, "HH:mm")
+    }
+
+    // Battery charge in percent (top right, inside the round bezel)
+    Label {
+        id: batteryLabel
+        anchors {
+            top: parent.top
+            right: parent.right
+            topMargin: Dims.l(15)
+            rightMargin: Dims.l(16)
+        }
+        font.pixelSize: Dims.l(4.5)
+        color: "#ffffff"
+        opacity: 0.85
+        style: Text.Outline
+        styleColor: "#000000"
+        text: gpxFiles.batteryPercent >= 0 ? gpxFiles.batteryPercent + " %" : "-- %"
+    }
+
+    // Altitude from the GPS fix; "--" without a 3D fix (below the battery)
+    Label {
+        id: altitudeLabel
+        anchors {
+            top: batteryLabel.bottom
+            right: parent.right
+            topMargin: Dims.l(1)
+            rightMargin: Dims.l(16)
+        }
+        font.pixelSize: Dims.l(4.5)
+        color: "#ffffff"
+        opacity: 0.85
+        style: Text.Outline
+        styleColor: "#000000"
+        text: page.altitudeAvailable && isFinite(page.altitude)
+              ? Math.round(page.altitude) + " m" : "--"
     }
 
     IconButton {
@@ -123,16 +191,16 @@ Item {
         text: page.viewCenter ? GPXJS.fmtDist(page.viewRadius) : ""
     }
 
-    // Satellite reception indicator (top right, under the pause button):
+    // Satellite reception indicator (right column, below the altitude):
     // satellites in view / used in fix. 0/0 = receiver gets no signal.
     Label {
         id: satsLabel
         visible: page.navigating
         anchors {
-            top: parent.top
+            top: altitudeLabel.bottom
             right: parent.right
-            topMargin: Dims.l(26)
-            rightMargin: page.labelCornerMargin
+            topMargin: Dims.l(1)
+            rightMargin: Dims.l(16)
         }
         font.pixelSize: Dims.l(4.5)
         color: page.satsInUse > 0 ? "#8aff5e" : "#ffffff"

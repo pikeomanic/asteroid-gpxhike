@@ -1,9 +1,65 @@
 # Projektstatus asteroid-gpxhike
 
-> Stand: 08.12.2026 — **1.1.2 + Launcher r2 auf Uhr 1 installiert; GPS-Regression nach Reboot
-> (hybris-init setzt /data-Rechte zurück) behoben; EPO/AGPS für MT2601 eingerichtet.**
-> Keep-resident wirkt beim Display-off, aber nach einem Wake steht das Fenster verstellt
-> (CSD-Titelleiste + erste Seite) und lipstick schließt die App beim nächsten Display-off → offen.
+> Stand: 08.12.2026 (nachmittags) — **GPS-Fix da! Uhr 1 sieht 10 GPS- + 7 GLONASS-Satelliten und
+> hat einen echten Fix (50.874 N / 8.040 E) — die „RF-Defekt"-Diagnose vom 06.12. war FALSCH
+> (Kaltstart ohne EPO/Almanach). App 1.1.4 auf Uhr 1: Uhrzeit, Batterie %, GPS-Höhe.**
+> Nutzer-Feedback: App bleibt zuverlässig oben (Wake per Knopfdruck funktioniert im Alltag).
+
+## 🛰️ 08.12.2026 nachmittags — GPS-Fix bestätigt, App 1.1.3/1.1.4
+
+### GPS-Fix (Logs) ✅ — Korrektur der Runde-4-Fazits
+- Journal 15:15:58: `gpxhike: position 50.8741 8.0403` (echter Fix), `$GPGSV,3,1,10,25,72,090,…`
+  → **10 GPS-Sats in Sicht** (SNR 72/67/57/37…), `$GLGSV,…,7,74,68,…` → 7 GLONASS; `inView = 10–12`.
+- 05./06.12. waren es 0 Sats in Sicht über 9 min draußen — jetzt mit EPO.DAT + `/data/misc/gps`
+  (mnld kann ARC.BIN/BEE.BIN/mtkgps.dat ablegen → Almanach bleibt erhalten) Sekunden bis zum Fix.
+  **Fazit: kein modellweiter Hardware-Defekt; Uhr 2 wird mit denselben Fixes (gpsperms-Unit + EPO)
+  voraussichtlich auch einen Fix bekommen.** Die 0-Sat-Beobachtung war ein Kaltstart-Problem ohne
+  EPO/Almanach-Verzeichnis (mnld konnte nichts persistieren).
+- Nutzer-Info: das nächste Pike-Nightly bringt funktionierendes **WLAN und Bluetooth** → der
+  EPO-Timer (`mtk-gps-epo`) lädt dann automatisch nach (Uhr war heute offline).
+
+### Keep-resident im Alltag ✅ (mit Vorbehalt)
+- Nutzer: „bleibt nun zuverlässig oben". Meine Wake-Probleme (CSD-Rahmen + SelectPage + Kill)
+  traten nur beim **programmaticchen** Wecken per D-Bus (`req_display_state_on`) auf — realer
+  Knopfdruck (MCE-Tastenpfad) verhält sich anders. Vermutung: Fenster wird beim D-Bus-Wake
+  während des Display-Übergangs neu konfiguriert (Qt-CSD `createDecoration`), beim echten
+  Knopfdruck nicht. Offen bleibt nur der Teardown-SIGABRT beim Schließen (kosmetisch).
+- **Screenshots sind in dieser Umgebung nicht verlässlich**: `saveScreenshot` zeigt den
+  *ersten* Client-Frame (SelectPage + CSD-Rahmen), nicht den aktuellen Buffer (hwcomposer-Pfad).
+  Key-Injection (`/dev/input/event0`, mtk-kpd) weckt MCE nicht (Power-Knopf läuft anders).
+  → Layout nur am Handgelenk prüfen.
+
+### App 1.1.3 → 1.1.4 (auf Uhr 1 installiert: 1:1.1.4-r1)
+- NavPage: **PageHeader (Track-Name „Polar" = `<name>` der GPX) entfernt**; neue Statuszeile:
+  - **Uhrzeit** (HH:mm) oben links neben dem Zurück-Pfeil (`WallClock`, `updateFrequency: Minute`)
+  - **Batterie in %** oben rechts (`Dims.l(15)`/`l(16)` Rand, innerhalb des Rundungs-Pixels)
+  - **Höhe** darunter: `Math.round(alt) + " m"`, nur bei 3D-Fix (`satsInUse >= 4` und
+    `coordinate.altitudeValid`), sonst `--`
+  - SAT-Anzeige jetzt darunter (rechte Spalte: Batterie → Höhe → SAT), Rand `Dims.l(16)`.
+- Datentypen: `app.position` enthält jetzt `alt`/`altValid`; `app.altitude`,
+  `app.altitudeAvailable`, `app.minSatsForAltitude = 4` (Diagnose-Log bei Wechsel).
+- **Batterie-Quelle**: `MceBatteryLevel` (Nemo.Mce) ist per D-Bus-Policy für die User-Session
+  gesperrt (`get_battery_level` → AccessDenied; `valid` bliebe false bis zum ersten
+  `battery_level_ind`). Deshalb `GpxFileList::batteryPercent` (Q_PROPERTY, 60-s-Timer) aus
+  `/sys/class/power_supply/*/capacity` (typ= Battery) — für ceres lesbar; `MceBatteryLevel`
+  bleibt nur als Sofort-Refresh-Trigger (`onPercentChanged → refreshBattery()`). Rezept:
+  RDEPENDS `mce-qt6` (Paket libmce-qt6-1; `libmce-qt6-1` direkt ist dem Build unbekannt).
+- Verifiziert per Journal: `gpxhike: battery 100 %`, Resume/Navigation ok, keine QML-Fehler,
+  Deprecation-Warnung weg. Höhe kann drinnen nicht verifiziert werden (inUse = 0) → beim
+  nächsten Draußen-Test ins Journal schauen (`gpxhike: altitude … available = true`).
+- IPKs: `C:\Users\Heino\apps-dist\asteroid-gpxhike_1.1.4-r1_armv7vehf-neon.ipk` (+ Provider
+  `geoclue-provider-hybris-hal_…-r7`, jetzt auch auf Uhr 1 installiert → gpsperms-Unit + EPO-
+  Script sind paketiert); gpxhike-dist entsprechend aktualisiert (1.1.4 + r7).
+- Build-Fallstrick: das Provider-Rezept erbt keine systemd-/binutils-Klassen → in bbappends
+  `${systemd_system_unitdir}`/`${bindir}` sind leer → literale `/usr/lib/systemd/system`,
+  `/usr/bin` (+ `install -d`) verwenden; `bitbake` mit `bash`, nicht `sh` (oe-init-build-env).
+
+### Erklärung der beiden Werte unten (Frage des Nutzers)
+- **Unten rechts (gelb, fett):** Abstand zum nächstgelegenen Punkt auf dem Track (Punkt-auf-Strecke,
+  `fmtDist(distanceToTrack)`), also „wie weit bin ich vom Weg ab".
+- **Unten links (weiß, halbtransparent):** **Maßstab** — Radius des sichtbaren Kartenausschnitts
+  um die Bildschirmmitte (`fmtDist(viewRadius)`), mit Auto-Zoom. **Nicht** die GPS-Genauigkeit;
+  die wird (noch) nicht angezeigt (mögliche Erweiterung).
 
 ## 📲 08.12.2026 — Installation Uhr 1, GPS-Regression behoben, EPO/AGPS
 
@@ -202,6 +258,9 @@ unabhängig von geoclue/Qt.
 M600-GPS-Ausfälle sind ein bekanntes Alterungsproblem dieser Modellreihe.
 Die Software (App + Provider + Rechte) ist vollständig funktionsfähig und
 übertragbar auf eine intakte Uhr.**
+**Korrektur 08.12. nachmittags:** FALSCH — Uhr 1 sieht mit EPO.DAT + `/data/misc/gps` 10 GPS-Sats
+und hat einen Fix (s. o.); es war ein Kaltstart-Problem ohne EPO/Almanach (mnld hatte kein
+Persistenz-Verzeichnis).
 
 ## 📦 Apps installiert (06.12.2026): health, map, skedaddle
 

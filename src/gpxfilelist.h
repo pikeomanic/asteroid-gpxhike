@@ -21,6 +21,7 @@
 #include <QSettings>
 #include <QString>
 #include <QStringList>
+#include <QTimer>
 #include <QVariantList>
 
 /*!
@@ -39,6 +40,7 @@ class GpxFileList : public QObject
     Q_PROPERTY(QVariantList files READ files NOTIFY filesChanged)
     Q_PROPERTY(QString searchPathsHint READ searchPathsHint CONSTANT)
     Q_PROPERTY(QString lastTrackPath READ lastTrackPath WRITE setLastTrackPath NOTIFY lastTrackPathChanged)
+    Q_PROPERTY(int batteryPercent READ batteryPercent NOTIFY batteryPercentChanged)
 
 public:
     explicit GpxFileList(QObject *parent = nullptr);
@@ -48,6 +50,12 @@ public:
 
     QString lastTrackPath() const;
     void setLastTrackPath(const QString &path);
+
+    /*! Battery charge in percent (kernel power_supply class), -1 if unknown. */
+    int batteryPercent() const { return m_batteryPercent; }
+
+    /*! Re-reads the battery charge right away (e.g. when MCE reports a change). */
+    Q_INVOKABLE void refreshBattery();
 
     Q_INVOKABLE void rescan();
 
@@ -66,10 +74,15 @@ public:
 signals:
     void filesChanged();
     void lastTrackPathChanged();
+    void batteryPercentChanged();
 
 private:
+    void updateBattery();
+
     QStringList m_directories;
     QString m_hint;
     QVariantList m_files;
     QSettings m_settings;
+    int m_batteryPercent = -1;
+    QTimer m_batteryTimer;
 };

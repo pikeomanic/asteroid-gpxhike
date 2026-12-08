@@ -42,6 +42,17 @@ Application {
     property int satsInView: 0
     property int satsInUse: 0
 
+    // Altitude from the GPS fix. Only trusted with a 3D fix, i.e. at least
+    // four satellites in use; otherwise the NavPage shows "--".
+    readonly property int minSatsForAltitude: 4
+    readonly property bool altitudeAvailable: hasFix && satsInUse >= minSatsForAltitude
+                                              && position !== null && position.altValid === true
+    readonly property real altitude: (position !== null && isFinite(position.alt))
+                                     ? position.alt : NaN
+    onAltitudeAvailableChanged: console.log("gpxhike: altitude", altitude,
+                                             "available =", altitudeAvailable,
+                                             "satsInUse =", satsInUse)
+
     // Map center: own position once a fix is available,
     // otherwise the middle of the track overview.
     readonly property var viewCenter: hasFix && position ? position : (overview ? overview.center : null)
@@ -76,7 +87,9 @@ Application {
             app.position = {
                 "lat": c.latitude,
                 "lon": c.longitude,
-                "accuracy": positionSource.position.horizontalAccuracy
+                "accuracy": positionSource.position.horizontalAccuracy,
+                "alt": c.altitude,
+                "altValid": c.altitudeValid
             }
             app.onNewPosition()
         }
@@ -207,6 +220,7 @@ Application {
     // relaunches us with the resume flag still set: jump straight back
     // into navigation with the last track.
     Component.onCompleted: {
+        console.log("gpxhike: battery", gpxFiles.batteryPercent, "%")
         console.log("gpxhike: started, resumeFlag =", gpxFiles.hasResumeFlag(),
                     "lastTrack =", gpxFiles.lastTrackPath)
         if (gpxFiles.hasResumeFlag()) {
@@ -259,6 +273,8 @@ Application {
             gpsErrorText: app.gpsError
             satsInView: app.satsInView
             satsInUse: app.satsInUse
+            altitude: app.altitude
+            altitudeAvailable: app.altitudeAvailable
             onStartRequested: app.startNavigation()
             onPauseRequested: app.pauseNavigation()
         }
