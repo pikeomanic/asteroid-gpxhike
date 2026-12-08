@@ -145,10 +145,28 @@ function trackOverview(track) {
  * (point-to-polyline, not just point-to-vertex).
  * Returns { dist: meters, point: {lat, lon} } or null for empty tracks.
  */
+// Nearest point on the track to (lat, lon). Returns
+//   { dist, point, next }
+// dist: meters, point: {lat, lon} on the track (vertex or projected onto a
+// segment), next: {lat, lon} of the track point that FOLLOWS in track order
+// (so a direction arrow can point the way ahead). At the end of a segment
+// the heading of the last leg is extrapolated; for a single-point segment
+// next is null.
 function nearestOnTrack(segments, lat, lon) {
     var bestD2 = Infinity
     var bestPoint = null
+    var bestNext = null
     var cosLat = Math.cos(lat * DEG2RAD)
+
+    // Track point ahead of seg[i] in track order
+    function nextAhead(seg, i) {
+        if (i + 1 < seg.length)
+            return seg[i + 1]
+        if (i > 0)
+            return { lat: 2 * seg[i].lat - seg[i - 1].lat,
+                     lon: 2 * seg[i].lon - seg[i - 1].lon }
+        return null
+    }
 
     for (var s = 0; s < segments.length; s++) {
         var seg = segments[s]
@@ -162,6 +180,7 @@ function nearestOnTrack(segments, lat, lon) {
             if (d2 < bestD2) {
                 bestD2 = d2
                 bestPoint = p
+                bestNext = nextAhead(seg, i)
             }
 
             // Distance to the line segment from the previous track point
@@ -184,6 +203,9 @@ function nearestOnTrack(segments, lat, lon) {
                         lat: lat + (cy / EARTH_RADIUS) / DEG2RAD,
                         lon: lon + (cx / (EARTH_RADIUS * cosLat)) / DEG2RAD
                     }
+                    // Between q and p the way continues towards p; at the
+                    // vertex itself (t == 1) the next point after p is meant.
+                    bestNext = (t < 1 - 1e-9) ? p : nextAhead(seg, i)
                 }
             }
         }
@@ -191,7 +213,7 @@ function nearestOnTrack(segments, lat, lon) {
 
     if (bestPoint === null)
         return null
-    return { dist: Math.sqrt(bestD2), point: bestPoint }
+    return { dist: Math.sqrt(bestD2), point: bestPoint, next: bestNext }
 }
 
 // Human readable distance, rounded to reduce display jitter.

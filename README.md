@@ -23,6 +23,12 @@ getestet für Polar M600 / „pike").
 * **Statuszeile** (seit 1.1.3): Uhrzeit oben links; oben rechts Batterie in
   Prozent, darunter die GPS-Höhe (`--`, solange kein 3D-Fix mit mindestens
   4 Satelliten vorliegt) und die Satellitenzahl (in Sicht/in Verwendung).
+* **Richtungspfeil** (seit 1.2.0): Auf dem nächstgelegenen Trackpunkt zeigt
+  eine gelbe Pfeilspitze in Gehrichtung des Tracks (Richtung des nächsten
+  GPX-Punkts), damit man abschätzen kann, wo es weitergeht.
+* **Stromsparen** (seit 1.2.0): GPS mit 1 Hz nur bei eingeschaltetem Display,
+  mit ausgeschaltetem Display alle 5 s (Navigation läuft weiter); Satellit-
+  und Journal-Ausgaben gedrosselt.
 * Vor dem ersten GPS-Fix wird eine Vorschau des gesamten Tracks angezeigt
   („Warte auf GPS“). Liegt der nächstgelegene Trackpunkt außerhalb des
   Bildschirms, zeigt ein gelber Pfeil am Rand in seine Richtung.

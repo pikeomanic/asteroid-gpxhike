@@ -19,8 +19,9 @@ import QtQuick
 
 // Draws the GPX track relative to a geo center point with a given view
 // radius (meters from the center to the edge of the screen). The own
-// position is the center; an edge arrow points towards the nearest track
-// point whenever it is off screen.
+// position is the center; an arrowhead on the nearest track point shows the
+// direction of the track, and an edge arrow points towards that point
+// whenever it is off screen.
 Canvas {
     id: canvas
 
@@ -39,7 +40,30 @@ Canvas {
     onSegmentsChanged: requestPaint()
     onWaypointsChanged: requestPaint()
     onCenterPosChanged: requestPaint()
-    onViewRadiusChanged: requestPaint()
+    // The zoom Behaviour animates viewRadius for ~700 ms (one change per
+    // frame). Repainting the whole track 60 times per second costs CPU and
+    // battery, so coalesce these repaints to at most 10 per second and
+    // catch up with the final value when the animation has settled.
+    property bool zoomPaintPending: false
+    onViewRadiusChanged: {
+        if (zoomPaintTimer.running) {
+            zoomPaintPending = true
+            return
+        }
+        requestPaint()
+        zoomPaintTimer.start()
+    }
+    Timer {
+        id: zoomPaintTimer
+        interval: 100
+        onTriggered: {
+            if (canvas.zoomPaintPending) {
+                canvas.zoomPaintPending = false
+                canvas.requestPaint()
+                start()
+            }
+        }
+    }
     onNearestPointChanged: requestPaint()
     onHasFixChanged: requestPaint()
     onWidthChanged: requestPaint()
@@ -101,8 +125,9 @@ Canvas {
             ctx.fill()
         }
 
-        // Marker on the nearest track point, or an edge arrow pointing
-        // towards it if it is off screen (helps finding the way back)
+        // Marker on the nearest track point: an arrowhead pointing along the
+        // track towards the next GPX point (the direction to go), or, if the
+        // point is off screen, an edge arrow pointing towards it.
         if (nearestPoint) {
             var nx = px(nearestPoint.lon)
             var ny = py(nearestPoint.lat)
@@ -110,11 +135,37 @@ Canvas {
             var ddy = ny - cy
             var distPx = Math.sqrt(ddx * ddx + ddy * ddy)
             if (distPx <= radiusPx - 8) {
-                ctx.strokeStyle = nearestColor
-                ctx.lineWidth = 2.5
-                ctx.beginPath()
-                ctx.arc(nx, ny, 6, 0, 2 * Math.PI)
-                ctx.stroke()
+                if (isFinite(nearestPoint.nextLat) && isFinite(nearestPoint.nextLon)
+                    && (nearestPoint.nextLat !== nearestPoint.lat
+                        || nearestPoint.nextLon !== nearestPoint.lon)) {
+                    var dirAng = Math.atan2(py(nearestPoint.nextLat) - ny,
+                                            px(nearestPoint.nextLon) - nx)
+                    ctx.save()
+                    ctx.translate(nx, ny)
+                    ctx.rotate(dirAng)
+                    // Dark outline so the arrow stands out on the track line
+                    ctx.fillStyle = "#000000"
+                    ctx.beginPath()
+                    ctx.moveTo(14, 0)
+                    ctx.lineTo(-8, -9)
+                    ctx.lineTo(-8, 9)
+                    ctx.closePath()
+                    ctx.fill()
+                    ctx.fillStyle = nearestColor
+                    ctx.beginPath()
+                    ctx.moveTo(11, 0)
+                    ctx.lineTo(-5.5, -6.5)
+                    ctx.lineTo(-5.5, 6.5)
+                    ctx.closePath()
+                    ctx.fill()
+                    ctx.restore()
+                } else {
+                    ctx.strokeStyle = nearestColor
+                    ctx.lineWidth = 2.5
+                    ctx.beginPath()
+                    ctx.arc(nx, ny, 6, 0, 2 * Math.PI)
+                    ctx.stroke()
+                }
             } else if (distPx > 0) {
                 var ang = Math.atan2(ddy, ddx)
                 var ax = cx + Math.cos(ang) * (radiusPx - 13)

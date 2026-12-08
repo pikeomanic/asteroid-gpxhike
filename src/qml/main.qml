@@ -17,6 +17,7 @@
 
 import QtQuick
 import QtPositioning
+import Nemo.Mce 1.0
 import org.asteroid.controls
 
 import "gpx.js" as GPXJS
@@ -65,7 +66,10 @@ Application {
         id: positionSource
         // beroset's qtpositioning-geoclue plugin (geoclue 0.12 + hybris GNSS)
         name: "geoclue"
-        updateInterval: 1000
+        // Battery: 1 Hz only while the display is on; with the display off
+        // (app resident, navigation continues) 5 s are plenty for a hiker
+        // and let the GNSS engine and the D-Bus/journal traffic idle more.
+        updateInterval: app.gpsIntervalMs
         active: app.navigating
         preferredPositioningMethods: PositionSource.SatellitePositioningMethods
 
@@ -76,6 +80,7 @@ Application {
         onActiveChanged: console.log("gpxhike: PositionSource active =", active,
                                      "valid =", valid, "navigating =", app.navigating)
         onSourceErrorChanged: console.log("gpxhike: PositionSource error =", sourceError)
+        onUpdateIntervalChanged: console.log("gpxhike: GPS interval =", updateInterval, "ms")
 
         onPositionChanged: {
             var c = positionSource.position.coordinate
@@ -83,7 +88,10 @@ Application {
                 return
             app.gpsError = ""
             app.hasFix = true
-            console.log("gpxhike: position", c.latitude, c.longitude)
+            // Battery/logging: journald writes cost power on a watch, so log
+            // the position only every 10th fix (still ~1/s when debugging).
+            if ((app.positionLogCount++ % 10) === 0)
+                console.log("gpxhike: position", c.latitude, c.longitude)
             app.position = {
                 "lat": c.latitude,
                 "lon": c.longitude,
@@ -96,27 +104,43 @@ Application {
     }
 
     // Satellite diagnostics: the geoclue provider supports the Satellite
-    // interface, so we can show how many satellites the receiver sees.
+    // interface, so we can show how many satellites the receiver sees. The
+    // counts only feed a small label, so 5 s updates are enough (battery).
     SatelliteSource {
         id: satelliteSource
         name: "geoclue"
         active: app.navigating
+        updateInterval: 5000
 
         onValidChanged: console.log("gpxhike: SatelliteSource valid =", valid)
         onActiveChanged: console.log("gpxhike: SatelliteSource active =", active)
         onSourceErrorChanged: console.log("gpxhike: SatelliteSource error =", sourceError)
 
         onSatellitesInViewChanged: {
-            app.satsInView = satellitesInView.length
-            console.log("gpxhike: satellites inView =", app.satsInView,
-                        "inUse =", app.satsInUse)
+            var n = satellitesInView.length
+            if (n !== app.satsInView)
+                console.log("gpxhike: satellites inView =", n, "inUse =", app.satsInUse)
+            app.satsInView = n
         }
         onSatellitesInUseChanged: {
-            app.satsInUse = satellitesInUse.length
-            console.log("gpxhike: satellites inView =", app.satsInView,
-                        "inUse =", app.satsInUse)
+            var n = satellitesInUse.length
+            if (n !== app.satsInUse)
+                console.log("gpxhike: satellites inUse =", n, "inView =", app.satsInView)
+            app.satsInUse = n
         }
     }
+
+    // ---------- battery: adaptive GPS rate ----------
+    // MCE's display state decides how often we ask for positions while
+    // navigating (see PositionSource.updateInterval). Unknown state (MCE
+    // not reachable) keeps the fast rate.
+    MceDisplay { id: mceDisplay }
+    readonly property int gpsIntervalOnMs: 1000
+    readonly property int gpsIntervalOffMs: 5000
+    readonly property int gpsIntervalMs:
+        mceDisplay.valid && mceDisplay.state !== MceDisplay.DisplayOn
+        ? gpsIntervalOffMs : gpsIntervalOnMs
+    property int positionLogCount: 0
 
     // ---------- keep resident across display-off ----------
     // lipstick closes the topmost app 5s after the display goes off, but
@@ -148,7 +172,14 @@ Application {
         if (!res)
             return
         distanceToTrack = res.dist
-        nearestPoint = res.point
+        // Copy the point (it may be a shared vertex object) and carry the
+        // direction of travel: the track point that follows the nearest one.
+        nearestPoint = {
+            "lat": res.point.lat,
+            "lon": res.point.lon,
+            "nextLat": res.next ? res.next.lat : NaN,
+            "nextLon": res.next ? res.next.lon : NaN
+        }
         updateScale(res.dist)
     }
 

@@ -5,8 +5,14 @@ import "../src/qml/gpx.js" as GPXJS
 // Run with the host Qt from the AsteroidOS SDK:
 //   QT_PLUGIN_PATH=<sdk>/usr/lib/plugins \
 //   QML2_IMPORT_PATH=<sdk>/usr/lib/qml \
-//   QT_QPA_PLATFORM=offscreen <sdk>/usr/bin/qml tests/gpxtest.qml
+//   QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
+//   LD_LIBRARY_PATH=/tmp/qt-gl <sdk>/usr/bin/qml tests/gpxtest.qml
 // where <sdk> = /usr/local/oecore-x86_64/sysroots/x86_64-oesdk-linux
+// /tmp/qt-gl holds a stub libGLESv2.so.2 (the SDK lacks it). Recreate with:
+//   nm -D --undefined-only <sdk>/usr/lib/libQt6Gui.so.6 | awk '{print $2}' \
+//     | grep -E '^gl[A-Z]' | sort -u | while read s; do echo "void $s(void){abort();}"; done \
+//     > /tmp/stub.c && echo '#include <stdlib.h>' | cat - /tmp/stub.c > /tmp/stub2.c \
+//     && cc -shared -fPIC /tmp/stub2.c -o /tmp/qt-gl/libGLESv2.so.2
 
 Item {
     width: 4
@@ -62,6 +68,23 @@ Item {
 
         var r3 = GPXJS.nearestOnTrack(t.segments, 50.0005, 8.0000)
         check("nearest: on track ~0", r3 && r3.dist < 1, r3 ? r3.dist.toFixed(3) : "null")
+
+        // Direction ahead ("next") for the arrowhead on the nearest point
+        var rN = GPXJS.nearestOnTrack(t.segments, 50.0003, 7.9995)
+        check("next: projected on segment 0 -> next is the following vertex",
+              rN && rN.next && Math.abs(rN.next.lat - 50.0005) < 1e-9 && Math.abs(rN.next.lon - 8.0) < 1e-9,
+              rN && rN.next ? rN.next.lat.toFixed(6) + "," + rN.next.lon.toFixed(6) : "null")
+        check("next: at a vertex -> the point after it",
+              r && r.next && Math.abs(r.next.lat - 50.0010) < 1e-9 && Math.abs(r.next.lon - 8.0) < 1e-9,
+              r && r.next ? r.next.lat.toFixed(6) + "," + r.next.lon.toFixed(6) : "null")
+        check("next: on the eastward segment points east",
+              rX && rX.next && rX.next.lon > rX.point.lon && Math.abs(rX.next.lat - 50.0) < 1e-9,
+              rX && rX.next ? "point " + rX.point.lon.toFixed(6) + " -> next " + rX.next.lon.toFixed(6) : "null")
+        check("next: beyond the segment end keeps the heading (extrapolated)",
+              r2 && r2.next && r2.next.lat > r2.point.lat && Math.abs(r2.next.lon - 8.0) < 1e-9,
+              r2 && r2.next ? r2.next.lat.toFixed(6) : "null")
+        var rSingle = GPXJS.nearestOnTrack([[{ lat: 1.0, lon: 1.0 }]], 1.0, 1.0)
+        check("next: single point segment -> null", rSingle && rSingle.dist === 0 && rSingle.next === null)
 
         var ov = GPXJS.trackOverview(t)
         check("overview center", ov && Math.abs(ov.center.lat - 50.0005) < 1e-6 && Math.abs(ov.center.lon - 8.0005) < 1e-6,

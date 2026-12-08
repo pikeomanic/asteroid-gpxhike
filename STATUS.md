@@ -1,9 +1,44 @@
 # Projektstatus asteroid-gpxhike
 
-> Stand: 08.12.2026 (nachmittags) — **GPS-Fix da! Uhr 1 sieht 10 GPS- + 7 GLONASS-Satelliten und
-> hat einen echten Fix (50.874 N / 8.040 E) — die „RF-Defekt"-Diagnose vom 06.12. war FALSCH
-> (Kaltstart ohne EPO/Almanach). App 1.1.4 auf Uhr 1: Uhrzeit, Batterie %, GPS-Höhe.**
-> Nutzer-Feedback: App bleibt zuverlässig oben (Wake per Knopfdruck funktioniert im Alltag).
+> Stand: 08.12.2026 (abend) — **1.2.0 auf Uhr 1: Pfeilspitze am nächsten Trackpunkt zeigt in
+> Gehrichtung; Akku-Maßnahmen umgesetzt (NMEA-Debug-Flut aus, adaptives GPS 1 s/5 s, Logging
+> gedrosselt, Zoom-Repaints gedrosselt). GPS-Fix bestätigt (s. u.), Provider r8.**
+
+## 🧭🔋 08.12.2026 abend — Richtungs-Pfeil (1.2.0) + Akku-Maßnahmen
+
+### Richtungs-Pfeil auf dem nächsten Trackpunkt ✅
+- `gpx.js: nearestOnTrack()` liefert jetzt `next` = der in Track-Reihenfolge **folgende** GPX-Punkt
+  (Projektion zwischen zwei Punkten → der vordere Punkt; am Vertex → der nächste; am Segmentende
+  extrapolierte Richtung des letzten Legs; Ein-Punkt-Segment → null). Logiktest: 5 neue Checks,
+  **28/28 PASS** (Host-Test via SDK-`qml`, Stub-Erzeugung jetzt im Kopf von `tests/gpxtest.qml`).
+- `TrackCanvas`: statt des gelben Kreises eine **gelbe Pfeilspitze mit dunkler Kontur** (Spitze 11 px),
+  gedreht Richtung `next`; ohne Richtungsinfo Fallback auf den Kreis. Randpfeil (Punkt außerhalb
+  des Bildschirms) unverändert. `app.nearestPoint` trägt jetzt `nextLat/nextLon` (Kopie, mutiert
+  keine Track-Punkte). Visuelle Prüfung durch den Nutzer (Screenshots s. o. unbrauchbar).
+
+### Akku: was die Kette verbraucht hat und was geändert wurde ✅
+- **Größter Software-Verschleiß war das NMEA-Debug-Logging** (Provider-Patch 0004 schrieb den
+  kompletten NMEA-Stream mit ~20 Journalzeilen/s → journald-CPU + eMMC-Schreibzyklen). Patch 0004
+  jetzt **opt-in** (`GEOCLUE_HYBRIS_DEBUG=1`), Provider **r8** (auf Uhr 1). Journal-Zeilen der
+  GPS-Kette: von >1000/min auf **~11/min**.
+- App-Logging gedrosselt: Position nur jeden 10. Fix, Satelliten nur bei Zählwechsel.
+- **Adaptives GPS-Intervall** via `MceDisplay` (Nemo.Mce, `state`/`valid`): 1 s bei Display an,
+  5 s bei Display aus (App resident, Navigation läuft weiter); `SatelliteSource.updateInterval` 5 s.
+  Verifiziert im Journal: `GPS interval = 1000 ms` → `5000 ms` beim Display-Off.
+- Canvas: der Zoom-`Behavior` animiert `viewRadius` 700 ms lang pro Frame → vorher bis zu 60
+  komplette Track-Neuzeichnungen pro Zoom; jetzt auf max. 10/s zusammengefasst (Timer-Coalescing,
+  Nachzeichnen des Endwerts). 1.2.0-r2.
+- Build-Fallstricks: `QStringLiteral(cond ? "a" : "b")` kompiliert nicht (Makro will ein Literal) —
+  Bedingung außen; transiente `systemd-run --user --unit=NAME`-Units bleiben geladen → neuen
+  Namen oder `systemctl --user reset-failed NAME` verwenden.
+- **Weitere Hebel (nicht umgesetzt, auf Wunsch):**
+  1. GPS bei Display-aus **ganz pausieren** und beim Wake fortsetzen (größte Software-Ersparnis:
+     der MT6630 zieht beim Tracken ~20–30 mA; die App würde beim Aufwecken die letzte Position
+     zeigen und innerhalb ~1 s auffrischen) — am besten als Schalter in der Trackliste.
+  2. Raten weiter senken (z. B. 2 s an / 10–15 s aus).
+  3. Display-Timeout (MCE-Einstellung) kürzer — das Display ist neben GPS der größte Verbraucher.
+  4. Hardware-seitig: GPS-Chip + Display dominieren; Software kann nur den Overhead trimmen
+     (jetzt erledigt). Akku-Messung: `cat /sys/class/power_supply/*/current_now` vor/nach.
 
 ## 🛰️ 08.12.2026 nachmittags — GPS-Fix bestätigt, App 1.1.3/1.1.4
 
@@ -379,6 +414,9 @@ sofort sichtbar (kein closeClient im Journal).
       `/data/misc/gps/EPO.DAT` (Dateien liegen auf Uhr 1 bzw. im appends-Ordner).
 - [ ] Provider-bbappend r7 bauen (`bitbake geoclue-provider-hybris-hal`) und als IPK ausrollen,
       dann ist die Rechte-Frage paketiert; gpxhike 1.1.2-r2 (Connections-Fix) mitbauen.
+- [x] Provider r8 + gpxhike 1.2.0-r2 gebaut und auf Uhr 1 installiert (08.12. abend).
+- [ ] Akku-Option „GPS bei Display-aus pausieren" (Schalter in der Trackliste) — nur auf
+      Wunsch des Nutzers; bisher: adaptives Intervall 1 s/5 s.
 - [ ] GPX-Track pushen + GPS-Praxistest draußen:
       `adb push track.gpx /home/ceres/gpx/` (Windows-adb oder WSL-Interop).
 - [ ] Rückmeldung verarbeiten: erster GPS-Fix dauert ggf. Minuten (drinnen
