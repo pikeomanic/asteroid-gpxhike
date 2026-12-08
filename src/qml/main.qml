@@ -118,7 +118,8 @@ Application {
 
     Connections {
         target: layerStack
-        onLayersChanged: app.syncOverrides()
+        // Qt6 syntax: implicit "onFoo:" properties in Connections are deprecated
+        function onLayersChanged() { app.syncOverrides() }
     }
 
     // ---------- logic ----------

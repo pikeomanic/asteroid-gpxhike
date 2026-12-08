@@ -1,7 +1,76 @@
 # Projektstatus asteroid-gpxhike
 
-> Stand: 05.12.2026 — **GPS-Kette repariert, Keeper installiert, bereit für den Praxistest.**
-> App läuft auf der Uhr; Provider startet on-demand (D-Bus) mit allen Rechten.
+> Stand: 08.12.2026 — **1.1.2 + Launcher r2 auf Uhr 1 installiert; GPS-Regression nach Reboot
+> (hybris-init setzt /data-Rechte zurück) behoben; EPO/AGPS für MT2601 eingerichtet.**
+> Keep-resident wirkt beim Display-off, aber nach einem Wake steht das Fenster verstellt
+> (CSD-Titelleiste + erste Seite) und lipstick schließt die App beim nächsten Display-off → offen.
+
+## 📲 08.12.2026 — Installation Uhr 1, GPS-Regression behoben, EPO/AGPS
+
+### Installiert auf Uhr 1 (adb-SN 75675600C31D621E)
+- asteroid-gpxhike 1:1.1.2-r1, asteroid-launcher 1:2.1+179+git0+30c4f3b066-r2
+  (md5 98a24ab7…, r1-Backup `/home/ceres/asteroid-launcher.r1.bak`), asteroid-skedaddle 1:2.0.1-r2.
+  IPKs aus `C:\Users\Heino\apps-dist`, alle drei in **einem** `opkg install`, danach
+  `su ceres -c "… systemctl --user restart asteroid-launcher"`. Keeper läuft (active, enabled).
+
+### Keep-resident: Patch wirkt beim Display-off — Wake-Problem offen ❌
+Verifiziert über MCE (`req_display_state_off/on`), `ps`, lipstick-Screenshot (`saveScreenshot`), Journal:
+- ✅ Display-off nach dem Start: App überlebt lipsticks 5-s-delayTimer (4/4, PID unverändert) —
+  der Launcher-Patch (`!topmostWindowRequestsGesturesDisabled`) greift.
+- ❌ Nach jedem Wake ist das Fenster verstellt: Qt-CSD-Titelleiste (bradient „GPX Hike — □ ✕",
+  Plugin `/usr/lib/plugins/wayland-decoration-client/libbradient.so`) und sichtbar die SelectPage,
+  obwohl das Resume-Flag (also `track != null`) erhalten bleibt → Vermutung: das Resize durch die
+  Dekoration setzt den LayerStack-Flickable auf Seite 1 zurück, und die Gesture-Flag am Fenster
+  geht verloren → 5 s nach dem nächsten Display-off schließt lipstick die App (4/4, davon 1×
+  ganz ohne Keeper). Beim Schließen (closeClient) gibt es zusätzlich einen SIGABRT im Teardown
+  (schon am 06.12. im Journal sichtbar; Folgefehler).
+- Keeper ist entlastet: `invoker --single-instance` ist auf AsteroidOS ein No-Op (der Booster
+  findet den flock unter `$XDG_RUNTIME_DIR/single-instance-locks/usr/lib/asteroid-gpxhike.so/`,
+  `raiseProcessWindow` läuft ins Leere, weil lipstick `org.nemomobile.lipstick` nur am System-Bus hat).
+- CSD-Titelleiste auch mit Launcher r1 (A/B-Test mit dem Backup) → **kein r2-Regressions**.
+- Nebeneffekte fürs Testen: `systemctl --user stop/restart asteroid-gpxhike-keeper` reißt die
+  laufende App mit (der invoker liegt in der Keeper-Cgroup → mapplauncherd terminiert sie bei
+  Socket-Verlust). Keeper-Start und Display-on nicht zu dicht hintereinander (D-Bus-Abo-Race).
+- Nächster Ansatz: Qt-Wayland-Client (`qwaylandxdgsurface.cpp`, `createDecoration()`) und das
+  hwcomposer-EGL beim Display-off („queue … destroyed while proxies still attached") ansehen;
+  ggf. `Qt.FramelessWindowHint` setzen und LayerStack/Flickable-Zustand nach Resize prüfen;
+  moWerk-Korpus nach „window state after display on" befragen.
+
+### GPS-Regression nach Reboot — Ursache gefunden + reboot-stabiler Fix ✅
+- Symptom: Provider hing bei „Initialising GPS interface" (logcat `mtk_daemon_send … hal2mnld …
+  Permission denied`), die D-Bus-Aktivierung lief in den 120-s-Timeout, die App meldete
+  `PositionSource error` — nach dem Reboot um 13:23.
+- Ursache: AsteroidOS' hybris-`/init.rc` enthält `mkdir /data/ 0770 root root` und
+  `mkdir /data/gps_mnl/ 0770 root root` → der Android-init (`android-init.service`) setzt Owner
+  und Modus **bei jedem Boot** zurück. Die postinst-Fixes vom 05.12. sind damit NICHT
+  reboot-stabil (die damalige Annahme war falsch). **Uhr 2 ist nach jedem Reboot genauso betroffen.**
+- Fix auf Uhr 1: `/etc/systemd/system/geoclue-hybris-gpsperms.service` (enabled):
+  `After=android-init.service`, wartet auf den Socket `/data/gps_mnl/hal2mnld`, setzt dann
+  `chmod o+x /data; chgrp 3003 /data/gps_mnl; chmod 770 /data/gps_mnl`. Ab Provider-Build **r7**
+  wird die Unit mitgeliefert (Vorlagen im Workspace-appends-Ordner).
+- Ergebnis: „Starting positioning" → „Engine on" → NMEA (`$GPGSV,1,1,0`, `$GLGSV … 67,,,18.3`)
+  — Software-Kette wieder wie am 05.12.; das RF-Problem (0 GPS-Sats) bleibt.
+
+### EPO/AGPS für den MT2601 ✅
+- Lade-Pfad (mnld-/`gps.pike.so`-Strings + logcat bewiesen): **`/data/misc/gps/EPO.DAT`**, gelesen
+  bei jedem GPS-Session-Start (`mtk_gps_epo_file_time_hal`). Test: 1-Byte-Datei → „Get EPO file
+  start time error"; gültige Datei → kein Fehler, Datei bleibt unverändert. Der Polar-HAL kopiert
+  zusätzlich `/data/data/fi.polar.polarflow/files/EPOHAL.DAT` → EPO.DAT (Polar-Flow-App, unter
+  AsteroidOS nicht vorhanden); sein eigener Download von `sproutepo.mediatek.com/EPO_GR_7.DAT`
+  ist tot („Update EPOHAL.DAT error", harmlos). Weitere Pfade: `mnl.prop` (Keys `EPO_enabled`,
+  `EPO_priority`, `BEE_*`, `SUPL*`), `mtkgps.dat`, `ARC.BIN`, `BEE.BIN` — mnld legt sie jetzt dort
+  ab (vorher fehlte das Verzeichnis `/data/misc/gps` komplett).
+- Quelle: `https://epodownload.mediatek.com/EPO.DAT` (30 Tage, 276 480 B = 30×4×2304, täglich neu,
+  ETag = MD5). Gefunden in AsteroidOS/meta-smartwatch **PR #382** (mooneye/TicWatch E/S, gleicher
+  MT2601: Paket `mooneye-gps` mit `mtk-gps-epo`). Die alten URLs `…/EPO;file=EPO.BIN` liefern 403.
+- Installiert: `/data/misc/gps` (0755 root:root), `EPO.DAT` 0644 root:root (md5 37e82f54…, Stand
+  07.12.), `/usr/bin/mtk-gps-epo` + `mtk-gps-epo.service/.timer` (enabled; lädt nur bei > 3 Tage
+  altem Stand; an BusyBox-wget angepasst: kein `-t`). Die Uhr war offline → der Timer holt beim
+  nächsten WLAN-Kontakt. Opt-out: `mtk-gps-epo disable`. Das Xtra-Interface des Providers
+  initialisiert nur (keine Downloads) — kein Überschreibungsrisiko; `XTRA_DISABLED` kennt unser
+  Provider nicht (erst im Upstream-PR).
+- Quellcode-Stand: `main.qml` hat jetzt die Qt6-Syntax für `Connections` (keine Deprecation-Warnung
+  mehr, Rezept PR r2) — **noch nicht gebaut**; auf Uhr 1 läuft 1.1.2-r1 (Warnung ist harmlos).
 
 ## ✅ GPS-Debugging abgeschlossen (05.12.2026)
 
@@ -36,6 +105,9 @@ Zusätzlich im Provider-Paket (bbappend `geoclue-provider-hybris-hal`, PR r5):
 **WICHTIG für Neuaufsetzen:** Die Schritte 2–5 sind aktuell manuell auf der Uhr
 gesetzt (reboot-stabil, aber nicht paketiert). TODO: als postinst/udev-Regel im
 Provider-bbappend einbauen (groupadd/usermod/chmod + Rules-Datei installieren).
+**Korrektur 08.12.:** NICHT reboot-stabil — der hybris-init setzt /data und /data/gps_mnl
+bei jedem Boot zurück; die Unit `geoclue-hybris-gpsperms.service` (Provider-bbappend r7)
+löst das, siehe Abschnitt „GPS-Regression nach Reboot".
 
 **Bekanntes offenes Detail:** gps_mtk loggt `epoll_ctl ... Operation not
 permitted` im gps_state_thread (control_fd) — Service läuft trotzdem.
@@ -217,6 +289,9 @@ sofort sichtbar (kein closeClient im Journal).
 | Build-Logs | `/tmp/gpxhike-build*.log` (flüchtig) |
 | Logik-Tests | `tests/gpxtest.qml` (23 Checks, headless via SDK-`qml`, siehe README) |
 | AsteroidOS-Wissenskorpus | `~/asteroidos/asteroid-rag` (Clone von github.com/moWerk/asteroid-rag, s. unten) |
+| GPS-Rechte-Unit (reboot-stabil) | Uhr: `/etc/systemd/system/geoclue-hybris-gpsperms.service`; Vorlage: `~/asteroidos/asteroid-build/build/workspace/appends/geoclue-provider-hybris-hal/` (Provider-bbappend r7) |
+| EPO (AGPS) | Uhr: `/data/misc/gps/EPO.DAT` + `/usr/bin/mtk-gps-epo` (+ `.service/.timer`); Vorlagen im selben appends-Ordner; Upstream: AsteroidOS/meta-smartwatch PR #382 |
+| Uhren-Screenshots | `C:\Users\Heino\gpxhike-shots` (lipstick `saveScreenshot`, 240×240) |
 
 ## Aktueller Zustand (verifiziert am 04.12.2026)
 
@@ -235,6 +310,16 @@ sofort sichtbar (kein closeClient im Journal).
 ## Noch offen (nächste Session)
 
 - [x] Installation auf der Uhr (05.12.2026 per adb, siehe oben)
+- [x] 1.1.2 + Launcher r2 auf Uhr 1 (08.12.2026) — Praxistest durch Nutzer steht aus
+- [ ] **Wake-Problem (Keep-resident):** Fenster nach Display-on verstellt (CSD + erste
+      Seite), lipstick killt beim nächsten Display-off — Analyse Qt-Wayland/hwcomposer-EGL,
+      bis dahin ist „App bleibt über Wake hinaus" NICHT gegeben (der Keeper-Relaunch startet
+      die App danach über das Resume-Flag neu, GPS-Lücke von ein paar Sekunden).
+- [ ] **Uhr 2:** GPS-Rechte-Unit + EPO ebenfalls aufspielen (nach Reboot sonst GPS tot):
+      `/etc/systemd/system/geoclue-hybris-gpsperms.service` + `/usr/bin/mtk-gps-epo*` +
+      `/data/misc/gps/EPO.DAT` (Dateien liegen auf Uhr 1 bzw. im appends-Ordner).
+- [ ] Provider-bbappend r7 bauen (`bitbake geoclue-provider-hybris-hal`) und als IPK ausrollen,
+      dann ist die Rechte-Frage paketiert; gpxhike 1.1.2-r2 (Connections-Fix) mitbauen.
 - [ ] GPX-Track pushen + GPS-Praxistest draußen:
       `adb push track.gpx /home/ceres/gpx/` (Windows-adb oder WSL-Interop).
 - [ ] Rückmeldung verarbeiten: erster GPS-Fix dauert ggf. Minuten (drinnen
@@ -287,6 +372,21 @@ Neu bauen bei Bedarf:
    `/mnt/c/platform-tools-latest-windows/platform-tools/adb.exe`
    (Ausgaben mit `tr -d '\r'` säubern). Dist liegt zusätzlich unter
    `C:\Users\Heino\gpxhike-dist` (inkl. install-windows.cmd).
+9. Journal per adb: `journalctl --user -M ceres@` geht **nicht** (kein machined). Als root:
+   `XDG_RUNTIME_DIR=/run/user/1000 journalctl --user --no-pager` oder nach `_PID=`/`_COMM=`
+   filtern (die App läuft unter `_COMM=gpxhike-keeper`, weil der Booster den Namen setzt).
+   mnld/gps.pike.so-Meldungen („Get EPO file start time error", …) stehen nur im Android-logcat:
+   `/system/bin/logcat -d` (logd läuft unter hybris).
+10. Per `su ceres -c` gestartete Prozesse werden beim Ende der su-Session von systemd gekillt
+   (session-scope) — Apps zum Testen nur per Keeper oder `systemd-run --user --unit=…` starten.
+   `systemctl --user` geht per `su ceres -c "export XDG_RUNTIME_DIR=/run/user/1000
+   DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus; systemctl --user …"`.
+11. BusyBox auf der Uhr: `head -n N` (nicht `-N`), kein `timeout`, `wget` ohne `-t`; Screenshots per
+   `dbus-send --system --dest=org.nemomobile.lipstick /org/nemomobile/lipstick/screenshot
+   org.nemomobile.lipstick.saveScreenshot string:/tmp/x.png`; `adb.exe pull` nur mit
+   Windows-Pfaden (ins Zielverzeichnis cd'n und relative Namen verwenden).
+12. `systemctl --user stop/restart asteroid-gpxhike-keeper` beendet auch die laufende App
+   (invoker in der Keeper-Cgroup → mapplauncherd terminiert die geboostete App bei Socket-Verlust).
 
 ## GPS-Kette (Wichtig!)
 

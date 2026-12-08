@@ -65,6 +65,14 @@ zusätzlich kopierten `-dev`/`-dbg`/`-src`-Pakete aus dem Bitbake-deploy-
 Ordner (deren Abhängigkeiten wie `qtbase-dev` existieren auf der Uhr nicht
 und blockieren den opkg-Solver komplett).
 
+**Reboot-Falle /data-Rechte (pike):** Der hybris-Android-init setzt bei jedem
+Boot `/data` und `/data/gps_mnl` auf `0770 root:root` zurück, wodurch der Provider
+(ceres) mnld nicht mehr erreicht („Initialising GPS interface" hängt, App zeigt
+„GPS-Quelle nicht verfügbar"). Ab Provider-Build r7 ist dafür die System-Unit
+`geoclue-hybris-gpsperms.service` paketiert; zum manuellen Aufspielen liegen die
+Dateien in `gps-fixes/` — dort auch `mtk-gps-epo` (EPO/AGPS-Daten für den MT2601
+→ `/data/misc/gps/EPO.DAT`, wird von mnld bei jedem GPS-Start geladen).
+
 Bei Bedarf neu bauen und die Dist auffrischen:
 
 ```bash

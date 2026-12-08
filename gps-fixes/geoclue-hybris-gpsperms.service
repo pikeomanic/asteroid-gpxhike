@@ -1,0 +1,16 @@
+[Unit]
+Description=Permissions for geoclue-hybris to reach the MTK mnld GPS socket
+# The hybris Android init (/init.rc: "mkdir /data 0770 root root",
+# "mkdir /data/gps_mnl 0770 root root") resets owner and mode of /data and
+# /data/gps_mnl on every boot, which locks the ceres user out of the HAL socket.
+After=android-init.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# Wait (max ~30s) until mnld has created its socket, i.e. early-init is
+# long done and cannot overwrite the permissions again.
+ExecStart=/bin/sh -c 'i=0; while [ ! -S /data/gps_mnl/hal2mnld ] && [ $i -lt 30 ]; do sleep 1; i=$((i+1)); done; chmod o+x /data; chgrp 3003 /data/gps_mnl; chmod 770 /data/gps_mnl; ls -lad /data /data/gps_mnl'
+
+[Install]
+WantedBy=multi-user.target
