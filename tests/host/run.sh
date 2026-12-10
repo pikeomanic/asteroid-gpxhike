@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Host smoke test for the real QML UI of asteroid-gpxhike (no watch needed).
 #
-# Copies src/qml into a temporary directory, replaces the three type-level
-# enum constants of the AsteroidOS/QtPositioning types by literals (pure-QML
-# stub types cannot expose C++-style enums: MceDisplay.DisplayOn -> 1,
-# WallClock.Minute -> 1, PositionSource.SatellitePositioningMethods -> 1) and
-# runs tests/host/uitest.qml against the stub modules in tests/host/stubs
-# with the host Qt from the AsteroidOS SDK.
+# Copies src/qml into a temporary directory, replaces the type-level enum
+# constants of the AsteroidOS/QtPositioning types by literals (pure-QML stub
+# types cannot expose C++-style enums: MceDisplay.DisplayOn -> 1,
+# WallClock.Minute -> 1, PositionSource.SatellitePositioningMethods -> 1,
+# PositionSource.UnknownSourceError -> 2 = its Qt 6 value) and runs
+# tests/host/uitest.qml against the stub modules in tests/host/stubs with
+# the host Qt from the AsteroidOS SDK.
 #
 # Needs the stub libGLESv2.so.2 in /tmp/qt-gl (see the header of
 # tests/gpxtest.qml for how to create it).
@@ -24,6 +25,7 @@ sed -i \
     -e 's/MceDisplay\.DisplayOn/1/g' \
     -e 's/WallClock\.Minute/1/g' \
     -e 's/PositionSource\.SatellitePositioningMethods/1/g' \
+    -e 's/PositionSource\.UnknownSourceError/2/g' \
     "$WORK"/qml/*.qml
 
 cd "$WORK"

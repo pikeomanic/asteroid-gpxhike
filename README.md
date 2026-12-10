@@ -186,7 +186,7 @@ Start → verworfener Cache-Fix → On-track-Fix (Alarm scharf) → Off-track
 innerhalb von 10 s (gedrosselt) → nach 10 s Doppel-Vibration → Display aus
 (GPS 10 s, Satelliten aus, kein Repaint, Batterie-Polling aus) → zurück auf
 dem Track → Pause → Neustart. Zusätzlich wird die Geometrie der rechten
-Spalte gegen die 240-px-Kreisscheibe geprüft. 23 Checks, ~30 s Laufzeit:
+Spalte gegen die 240-px-Kreisscheibe geprüft. 26 Checks, ~30 s Laufzeit:
 
 ```bash
 tests/host/run.sh     # erwartet: "SMOKE ALL PASSED"

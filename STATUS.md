@@ -1,9 +1,10 @@
 # Projektstatus asteroid-gpxhike
 
-> Stand: 10.12.2026 — **1.3.0 gebaut (IPK liegt bereit, noch NICHT auf der Uhr — keine adb-Verbindung):
+> Stand: 10.12.2026 (nachmittags) — **1.3.0-r3 AUF UHR 1 INSTALLIERT und per Journal verifiziert:
 > Abweichungs-Alarm per Vibration, GPS 10 s bei Display aus, keine Repaints/Animationen ohne
 > Display, größere Statusschrift, rechte Spalte entlang der Lünette. Logiktests 55/55, UI-Smoke-Test
-> 23/23 auf dem Host.**
+> 26/26 auf dem Host; Stale-Fix-Verwurf und GPS an/aus auf dem Gerät bestätigt; Strombefunde
+> (Autosuspend funktioniert, App-CPU 0 ms/60 s im Play-Modus) s. u.**
 
 ## 🧭🔋 10.12.2026 — 1.3.0: Off-track-Vibrationsalarm, GPS 10 s, Strom sparen
 
@@ -76,43 +77,54 @@
   Session durch: Track wählen → Start → Stale-Fix → On-track-Fix (armed) → Off-track innerhalb
   10 s (gedrosselt) → nach 10,5 s Alarm (2 Buzzes, Alert an) → Display aus (10 s, Sats aus,
   Canvas/NavPage gegated, Batterie-Polling aus) → zurück on track (Alert aus) → Pause (Reset) →
-  Neustart (IDLE, Off-track-Fix ohne Alarm). **23/23 PASS**, keine QML-Warnungen, kein
+  Neustart (IDLE, Off-track-Fix ohne Alarm) + simulierter PositionSource-Startfehler (Retry).
+  **26/26 PASS**, keine QML-Warnungen, kein
   Binding-Loop. Dauert ~30 s (10-s-Rhythmus ist Echtzeit). Dims-Stub skaliert auf feste 240 px
   (Offscreen-Screen meldet 800×800).
 - `qmllint` (SDK) parst alle QML ohne Syntaxfehler; Bitbake-Build (qmlcachegen inkl.
   `offtrack.js`) ohne Warnungen.
 
-### Stromverbrauch: Einordnung (Frage nach MediaTek-Stromsparmodus) ℹ️
-- **Nicht messbar diese Session:** keine Uhr per adb verbunden (`adb devices` leer).
-- Was die App beeinflussen kann, ist jetzt umgesetzt: Zahl der Aufweckungen (GPS 10 s, Sats aus,
-  Batterie-Polling aus, keine Animation/Repaints) und Arbeit pro Aufweckung (Culling,
-  No-Change-Skip). Im Play-Modus mit Display aus ist der größte Verbraucher der **GPS-Chip selbst**
-  (MT6630 ~20–30 mA beim Tracking); CPU-seitig arbeitet die App nur noch ~ms pro 10 s.
-- CPU-Governor/cpuidle sind Kernel-Sache (Android-3.10-Kernel): zwischen den Aufweckungen geht die
-  CPU automatisch in Idle — das ist der „Stromsparmodus“, die App muss/kann ihn nicht anschalten.
-  Tiefere Suspend-Zustände (`/sys/power/state`, autosleep) blockiert unter AsteroidOS ohnehin, wer
-  Wakelocks hält (mnld/GPS-HAL, lipstick); OS-Ebene (laut Auftrag nicht anfassen).
-- **Mess-/Prüfbefehle für die nächste adb-Session (nur lesend):**
-  `cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor`,
-  `cat /sys/devices/system/cpu/cpu0/cpuidle/state*/name`,
-  `cat /sys/kernel/debug/suspend_stats` (ob überhaupt je suspendiert wurde),
-  `cat /sys/power/wake_lock` (wer Suspend blockiert),
-  `awk '{print $14+$15}' /proc/$(pidof asteroid-gpxhike)/stat` vor/nach 60 s Play-Display-aus
-  (App-CPU-Zeit), `cat /sys/class/power_supply/*/current_now` vor/nach.
-- Weitere (nicht umgesetzte) Hebel: GPS bei Display aus ganz pausieren (Schalter, s. u.),
-  Display-Timeout kürzer.
+### Stromverbrauch: Messung auf Uhr 1 (10.12., adb, USB verbunden) ✅
+- **Die Uhr suspendiert tatsächlich:** `/sys/power/autosleep = mem`, `suspend_stats`: success 163 /
+  fail 59 (failed_freeze 57, failed_suspend 2) seit Boot; `/proc/stat` erfasst nur ~24.400 s von
+  ~158.000 s Uptime → **~85 % der Zeit suspended**. Wakelock-/sysfs (`/sys/power/wake_lock`) leer,
+  wakeup_sources nur MCE/DSME-Timer. Governor `ondemand` (598 MHz–1,209 GHz), `time_in_state`: 92 %
+  der aktiven Zeit im untersten Takt; cpuidle-States nicht im sysfs. Load average ~7 ist ein
+  Artefakt des Android-Kernels (CPU zu 98,8 % idle, 5-s-Messung) — kein rennender Prozess.
+- **Bei USB/adb-Verbindung suspendiert die Uhr nicht** (0 Zyklen in 30 s) → Strommessung nur
+  vom Stromgetrennten Gerät möglich; `current_now` liefert die MTK-power_supply gar nicht.
+- **Play-Modus, Display aus, 60 s (Resume-Test, drinnen ohne Fix):** App-CPU **0 ms**, geoclue-
+  Provider 240 ms, GPS-Chip an (`WMT turn on GPS OK`), nach App-Ende `WMT turn off GPS OK`
+  (~15–45 s verzögert, kein Leak). Der Verbrauch im Play-Modus ist also der GPS-Chip, nicht die App.
+- Die vom Nutzer gewünschte CPU-Drossel läuft automatisch über den Governor (Idle zwischen den
+  Aufweckungen); tieferer Suspend wird während GPS-Betriebs ohnehin von der GPS-Kette verhindert
+  (mnld) — OS-Ebene, nicht angefasst.
 
-### Build/Install
-- Rezept: PV 1.3.0, PR r1, `DEPENDS += libngf-qt`, `RDEPENDS += libngf-qt`. CMake: `offtrack.js`
-  in der QML-Modulliste. IPK:
-  `build/tmp/deploy/ipk/armv7vehf-neon/asteroid-gpxhike_1.3.0-r1_armv7vehf-neon.ipk` → nach
-  `~/asteroidos/gpxhike-dist/` kopiert (1.2.0-r2 dort ersetzt). **Noch nicht installiert** (keine
-  Uhr erreichbar). Installation wie gehabt via `gpxhike-dist/install.sh` (adb) — `libngf-qt6-1`
-  ist auf der Uhr bereits vorhanden (watch-packages.txt), `verify.sh` prüft die Abhängigkeiten.
-- **Offen für den Praxistest:** Vibration am Handgelenk (Stärke/Dauer „zwei mal mittellang“;
-  alternativ `notif_strong` = 2×500 ms auf dem Droid-Plugin), Layout der rechten Spalte (Treppen
-  → am Handgelenk prüfen, Screenshots sind weiter unbrauchbar), GPS-Rate 10 s im Journal
-  (`GPS interval = 10000 ms`) und Strommessung.
+### Gerätetest 1.3.0 auf Uhr 1 ✅
+- Installiert: 1:1.3.0-r3 (r1 → r2 → r3 innerhalb der Session; r2/r3 = defensiver PositionSource-
+  Retry, s. u.). IPK in `gpxhike-dist`, `C:\Users\Heino\apps-dist`, `C:\Users\Heino\gpxhike-dist`
+  (alte 1.2.0/1.3.0-r1/r2 dort entfernt); `verify.sh` grün dank `watch-provides.txt`.
+- Start per `systemd-run --user --unit=gpxhike-check --collect /usr/bin/asteroid-gpxhike` (als
+  ceres, mit XDG_RUNTIME_DIR/DBUS_SESSION_BUS_ADDRESS), Stop per `systemctl --user stop`: lädt
+  fehlerfrei, keine QML-Fehler, `Nemo.Ngf`-Import ok, sauberer Teardown (diesmal ohne SIGABRT).
+  Der Warm-Booster lädt das neue `.so` (Process `asteroid-gpxhike[<pid>]` im Journal).
+- Resume-Pfad getestet (Resume-Flag + `lastTrackPath` der letzten Wanderung): `ignoring stale fix,
+  age = 10973 s` → **der verworfene Cache-Fix funktioniert auf dem Gerät** (die letzte Position
+  war ~3 h alt). GPS-Interval-Log 1000 → 10000 ms beim Display-aus ✓.
+- **Korrektur zu `PositionSource error = 4`:** Qt 6 kennt `AccessError 0, ClosedError 1,
+  UnknownSourceError 2, NoError 3, UpdateTimeoutError 4` (nicht die Qt-5-Reihenfolge!). 4 =
+  UpdateTimeout = „noch kein Fix“ (drinnen normal, Provider meldet leere Positionen) — die Quelle
+  lebt (GPS lief). Kein Fehlerbild. Der neue Retry greift nur bei UnknownSourceError (tote Quelle,
+  z. B. Client-Erstellung gescheitert): `gpsEnabled`-Toggle nach 1,5 s, max. 3 Versuche, Zähler
+  wird pro Fix und beim Start zurückgesetzt. Auf dem Gerät nicht provozierbar, im Host-Smoke-Test
+  abgedeckt (26/26).
+- **Fallstrick fürs Testen:** Wird die App per `systemctl --user stop` beendet, bleibt das
+  Resume-Flag liegen (die App löscht es nur bei Pause/Verlassen) → danach `rm
+  $XDG_RUNTIME_DIR/asteroid-gpxhike.resume`, sonst startet der Keeper die App beim nächsten
+  Display-on in die Navigation (GPS an).
+- **Offen für den Praxistest draußen:** Vibration am Handgelenk (zwei mal mittellang; Alternative
+  `notif_strong` = 2×500 ms), Treppenlayout der rechten Spalte, Alarm-Logik am Track
+  (`gpxhike: off-track alarm` / `back on track` im Journal), Strommessung ohne USB.
 
 
 ## 🧭🔋 08.12.2026 abend — Richtungs-Pfeil (1.2.0) + Akku-Maßnahmen
@@ -493,7 +505,7 @@ sofort sichtbar (kein closeClient im Journal).
 | GPS-Runtime-IPKs | `~/asteroidos/gpxhike-dist/` — kuratierte Installationsmenge (10 IPKs + install.sh + verify.sh) |
 | Build-Logs | `/tmp/gpxhike-build*.log` (flüchtig) |
 | Logik-Tests | `tests/gpxtest.qml` (55 Checks, headless via SDK-`qml`, siehe README) |
-| UI-Smoke-Test | `tests/host/run.sh` (echtes QML gegen Stub-Module, 23 Checks, ~30 s) |
+| UI-Smoke-Test | `tests/host/run.sh` (echtes QML gegen Stub-Module, 26 Checks, ~30 s) |
 | AsteroidOS-Wissenskorpus | `~/asteroidos/asteroid-rag` (Clone von github.com/moWerk/asteroid-rag, s. unten) |
 | GPS-Rechte-Unit (reboot-stabil) | Uhr: `/etc/systemd/system/geoclue-hybris-gpsperms.service`; Vorlage: `~/asteroidos/asteroid-build/build/workspace/appends/geoclue-provider-hybris-hal/` (Provider-bbappend r7) |
 | EPO (AGPS) | Uhr: `/data/misc/gps/EPO.DAT` + `/usr/bin/mtk-gps-epo` (+ `.service/.timer`); Vorlagen im selben appends-Ordner; Upstream: AsteroidOS/meta-smartwatch PR #382 |
@@ -527,9 +539,10 @@ sofort sichtbar (kein closeClient im Journal).
 - [ ] Provider-bbappend r7 bauen (`bitbake geoclue-provider-hybris-hal`) und als IPK ausrollen,
       dann ist die Rechte-Frage paketiert; gpxhike 1.1.2-r2 (Connections-Fix) mitbauen.
 - [x] Provider r8 + gpxhike 1.2.0-r2 gebaut und auf Uhr 1 installiert (08.12. abend).
-- [ ] **1.3.0 auf Uhr 1 installieren** (`gpxhike-dist/install.sh`, adb) und Praxistest: Vibration
-      (zwei mal mittellang), Treppenlayout der rechten Spalte, Journal `GPS interval = 10000 ms`
-      beim Display-aus, Strommessung (Befehle s. o.).
+- [x] **1.3.0-r3 auf Uhr 1 installiert** (10.12., per adb; Ladelog ohne QML-Fehler, Stale-Fix-
+      Verwurf und GPS an/aus im Journal/dmesg bestätigt). Praxistest draußen weiter offen:
+      Vibration (zwei mal mittellang), Treppenlayout der rechten Spalte, Alarm-Logik am Track,
+      Strommessung ohne USB (bei USB suspendiert die Uhr nicht).
 - [ ] Akku-Option „GPS bei Display-aus pausieren" (Schalter in der Trackliste) — nur auf
       Wunsch des Nutzers; bisher: adaptives Intervall 1 s/5 s.
 - [ ] GPX-Track pushen + GPS-Praxistest draußen:
@@ -599,6 +612,18 @@ Neu bauen bei Bedarf:
    Windows-Pfaden (ins Zielverzeichnis cd'n und relative Namen verwenden).
 12. `systemctl --user stop/restart asteroid-gpxhike-keeper` beendet auch die laufende App
    (invoker in der Keeper-Cgroup → mapplauncherd terminiert die geboostete App bei Socket-Verlust).
+13. App-Teststart ohne UI: `su ceres -c "export XDG_RUNTIME_DIR=/run/user/1000
+   DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus; systemd-run --user --unit=gpxhike-check
+   --collect /usr/bin/asteroid-gpxhike"` (`--collect` räumt die transiente Unit auf), Stop per
+   `systemctl --user stop gpxhike-check.service`. Der Warm-Booster lädt das neue `.so` (kein
+   App-Restart nötig). Wird die App so beendet, bleibt ein gesetztes Resume-Flag liegen →
+   `rm /run/user/1000/asteroid-gpxhike.resume`, sonst startet der Keeper sie beim Wake in die
+   Navigation. Mit Resume-Flag + `lastTrackPath` startet die App direkt in der Navigation
+   (guter Testpfad, GPS geht an — drinnen kommt `PositionSource error = 4` = UpdateTimeout).
+14. **Qt 6 `PositionSource.sourceError`-Enum:** `AccessError 0, ClosedError 1, UnknownSourceError 2,
+   NoError 3, UpdateTimeoutError 4` (andere Reihenfolge als Qt 5!). 4 ist „noch kein Fix“, kein
+   Fehlerbild. QML-Stub-Typen für Host-Tests können keine Typ-Enums → Konstanten per sed ersetzen
+   (tests/host/run.sh).
 
 ## GPS-Kette (Wichtig!)
 

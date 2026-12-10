@@ -81,7 +81,7 @@ Application {
         // for a hiker. The interval is handed to the provider, which
         // re-configures the GNSS engine with it (HybrisProvider::SetOptions).
         updateInterval: app.gpsIntervalMs
-        active: app.navigating
+        active: app.navigating && app.gpsEnabled
         preferredPositioningMethods: PositionSource.SatellitePositioningMethods
 
         onValidChanged: {
@@ -90,7 +90,22 @@ Application {
         }
         onActiveChanged: console.log("gpxhike: PositionSource active =", active,
                                      "valid =", valid, "navigating =", app.navigating)
-        onSourceErrorChanged: console.log("gpxhike: PositionSource error =", sourceError)
+        onSourceErrorChanged: {
+            console.log("gpxhike: PositionSource error =", sourceError)
+            // Qt 6 enum: AccessError 0, ClosedError 1, UnknownSourceError 2,
+            // NoError 3, UpdateTimeoutError 4. The timeout ("no fix yet",
+            // normal while the receiver searches indoors) is ignored. A
+            // fatal start error of the geoclue master client would otherwise
+            // leave the source dead for the rest of the navigation: recreate
+            // it a few times (defensive; covered by the host smoke test).
+            if (sourceError === PositionSource.UnknownSourceError && app.navigating
+                    && app.gpsRestarts < 3) {
+                app.gpsRestarts++
+                console.log("gpxhike: recreating PositionSource, attempt", app.gpsRestarts)
+                app.gpsEnabled = false
+                gpsRestartTimer.start()
+            }
+        }
         onUpdateIntervalChanged: console.log("gpxhike: GPS interval =", updateInterval, "ms")
 
         onPositionChanged: {
@@ -114,6 +129,7 @@ Application {
 
             app.gpsError = ""
             app.hasFix = true
+            app.gpsRestarts = 0
 
             // Safety net for the interval above: should the receiver keep
             // pushing fixes faster, do the app's own work (distance,
@@ -184,6 +200,20 @@ Application {
     property int staleFixRejects: 0
     // Fixes older than this are the plugin's cached "last known position"
     readonly property int maxFixAgeMs: 120000
+    // PositionSource recreation after a fatal start error (see onSourceErrorChanged)
+    property bool gpsEnabled: true
+    property int gpsRestarts: 0
+
+    Timer {
+        id: gpsRestartTimer
+        interval: 1500
+        onTriggered: {
+            if (app.navigating) {
+                console.log("gpxhike: PositionSource back on")
+                app.gpsEnabled = true
+            }
+        }
+    }
 
     // ---------- keep resident across display-off ----------
     // lipstick closes the topmost app 5s after the display goes off, but
@@ -341,6 +371,9 @@ Application {
         resetOffTrack()
         lastFixMs = 0
         staleFixRejects = 0
+        gpsRestarts = 0
+        gpsEnabled = true
+        gpsRestartTimer.stop()
         navigating = true
         // Ask the keeper daemon to bring us back on the next wake-up
         gpxFiles.setResumeFlag(true)
@@ -351,6 +384,8 @@ Application {
         navigating = false
         gpxFiles.setResumeFlag(false)
         resetOffTrack()
+        gpsRestartTimer.stop()
+        gpsEnabled = true
     }
 
     // Called when the navigation page is popped (back swipe or arrow)

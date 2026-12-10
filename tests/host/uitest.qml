@@ -125,34 +125,50 @@ Item {
             check("position source active at 1 s", TestProbe.positionSource.active === true
                   && TestProbe.positionSource.updateInterval === 1000)
             check("satellite source active with display on", TestProbe.satelliteSource.active === true)
-            TestProbe.emitFix(50.0005, 7.995, 3600 * 1000)   // 1 h old, ~350 m off track
+            // Simulate a fatal start error of the geoclue master client
+            // (Qt 6: UnknownSourceError = 2) -> the app must recreate the source
+            TestProbe.positionSource.sourceError = 2
             break
         case 3:
+            check("fatal source error -> source switched off for recreation",
+                  app.gpsEnabled === false && TestProbe.positionSource.active === false
+                  && app.gpsRestarts === 1, "enabled=" + app.gpsEnabled + " restarts=" + app.gpsRestarts)
+            TestProbe.positionSource.sourceError = 0
+            runner.interval = 2000
+            break
+        case 4:
+            runner.interval = 300
+            check("source recreated after 1.5 s", app.gpsEnabled === true
+                  && TestProbe.positionSource.active === true)
+            TestProbe.emitFix(50.0005, 7.995, 3600 * 1000)   // 1 h old, ~350 m off track
+            break
+        case 5:
             check("stale cached fix ignored", app.hasFix === false, "hasFix=" + app.hasFix)
             TestProbe.emitFix(50.0005, 8.0000, 0)           // on the track
             break
-        case 4:
+        case 6:
             check("fresh fix accepted", app.hasFix === true && app.distanceToTrack < 1,
                   "dist=" + app.distanceToTrack)
             check("alarm armed after on-track fix", app.offTrack.state === 1)
+            check("restart counter cleared by a fix", app.gpsRestarts === 0)
             TestProbe.emitFix(50.0100, 8.0000, 0)           // ~1 km off, but < 10 s later
             break
-        case 5:
+        case 7:
             check("off track within 10 s: throttled, no alarm", TestProbe.buzzCount === 0
                   && app.offTrackAlert === false, "buzz=" + TestProbe.buzzCount)
             runner.interval = 10500
             break
-        case 6:
+        case 8:
             runner.interval = 900
             TestProbe.emitFix(50.0100, 8.0000, 0)           // evaluated now
             break
-        case 7:
+        case 9:
             runner.interval = 300
             check("alarm: two buzzes, alert shown", TestProbe.buzzCount === 2 && app.offTrackAlert === true,
                   "buzz=" + TestProbe.buzzCount)
             TestProbe.setDisplayOn(false)
             break
-        case 8:
+        case 10:
             check("display off -> gps 10 s", app.gpsIntervalMs === 10000
                   && TestProbe.positionSource.updateInterval === 10000)
             check("display off -> satellite source off", TestProbe.satelliteSource.active === false)
@@ -162,26 +178,26 @@ Item {
             check("no extra buzz while alerted", TestProbe.buzzCount === 2)
             runner.interval = 10500
             break;
-        case 9:
+        case 11:
             runner.interval = 300
             TestProbe.emitFix(50.0005, 8.0000, 0)           // back on the track
             break;
-        case 10:
+        case 12:
             check("back on track: alert cleared, armed", app.offTrackAlert === false && app.offTrack.state === 1)
             app.pauseNavigation()
             break;
-        case 11:
+        case 13:
             check("paused: sources off, alarm reset, flag cleared", app.navigating === false
                   && TestProbe.positionSource.active === false && app.offTrack.state === 0
                   && gpxFiles.resumeFlag === false)
             TestProbe.setDisplayOn(true)
             app.startNavigation()
             break;
-        case 12:
+        case 14:
             check("restart: idle until on track", app.offTrack.state === 0)
             TestProbe.emitFix(50.0100, 8.0000, 0)           // off track immediately
             break;
-        case 13:
+        case 15:
             check("off track at start -> no alarm (never on track)", TestProbe.buzzCount === 2
                   && app.offTrack.state === 0)
             runner.stop()
