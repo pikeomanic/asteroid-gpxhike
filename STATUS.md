@@ -1,7 +1,7 @@
 # Projektstatus asteroid-gpxhike
 
-> Stand: 11.12.2026 — **1.4.1-r1 GEBAUT, noch NICHT auf der Uhr (keine adb-Verbindung; IPK in `gpxhike-dist`,
-> `install.sh`) – Nutzer-Feedback zu 1.4.0 umgesetzt: Track nach (Wieder-)Auswahl
+> Stand: 11.12.2026 — **1.4.1-r1 AUF UHR 1 INSTALLIERT (Ladelog sauber, Resume → NavPage, GPS an/aus ok) –
+> Nutzer-Feedback zu 1.4.0 umgesetzt: Track nach (Wieder-)Auswahl
 > komplett sichtbar (Zoom-Toggle pro Navigationssitzung), Pfeil rechts neben der Uhrzeit öffnet die Statistikseite,
 > Statistik-Startpunkt = früheste Trackposition im 10-m-Radius (Rundtouren), Stetigkeit bei nahe liegenden
 > Trackpositionen (8 m), „Bis Ziel“/Restzeit nur ab dem Start. Logiktests 97/97, UI-Smoke-Test 71/71.**
@@ -43,8 +43,12 @@
 
 ### Build/Install
 - PV 1.4.1, PR r1. IPK in `gpxhike-dist`, `C:\Users\Heino\apps-dist`, `C:\Users\Heino\gpxhike-dist`.
-  **Noch nicht installiert** (Uhr war nicht per adb erreichbar); nach der Installation Ladelog prüfen
-  (Resume-Pfad, `layers = 1`), Top-Row (Pfeile/Uhrzeit links, Statusblock rechts) am Handgelenk.
+- Installiert 11.12. per adb (Upgrade von 1.4.0-r12, `.so`-MD5 geprüft). Ladelog: keine QML-Fehler,
+  `layers = 1 (navigation page on top)`, frischer Fix verarbeitet, danach GPS aus (`WMT turn off`).
+  Uhr-Zustand wie vorgefunden: Keeper läuft, kein Resume-Flag, keine App-Instanz.
+- **Am Handgelenk zu prüfen:** Top-Row (◀ Uhrzeit ▶ links, Statusblock rechts, kein Überlappen),
+  ▶ öffnet die Statistikseite (Journal `opening the statistics page` / `layers = 2`), Track nach
+  Wieder-Auswahl komplett sichtbar, Rundtouren-Start/Bis-Ziel.
 
 ## 🧭 10.12.2026 abend — 1.4.0: Statistikseite, Farben, Zoom-Toggle, Look
 
