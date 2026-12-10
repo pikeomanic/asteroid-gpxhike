@@ -92,8 +92,9 @@ Application {
     // Automatic zoom follows the distance to the track between minViewRadius
     // and maxViewRadius. The toggle button on the NavPage switches to a
     // manual radius (500 m zoomed out / 50 m zoomed in) that stays put for
-    // the lifetime of the app, also across track changes, until the button
-    // is pressed again.
+    // the rest of the navigation session, until the button is pressed
+    // again. Loading a track (again) shows the whole track first and
+    // returns to the automatic zoom.
     readonly property real minViewRadius: 50
     readonly property real maxViewRadius: 20000
     readonly property real zoomFarRadius: 500
@@ -106,10 +107,6 @@ Application {
         zoomFar = !zoomFar
         viewRadius = zoomFar ? zoomFarRadius : zoomNearRadius
         console.log("gpxhike: manual zoom", viewRadius, "m")
-    }
-
-    function manualRadius() {
-        return zoomFar ? zoomFarRadius : zoomNearRadius
     }
 
     // ---------- hike statistics (stats page) ----------
@@ -455,28 +452,54 @@ Application {
     function onNewPosition() {
         if (!track || !position)
             return
-        var res = GPXJS.nearestOnTrack(track.segments, position.lat, position.lon, trackLengths)
+        // Where the track runs close to itself (round tours, switchbacks)
+        // several track positions are almost equally close: stay on the one
+        // we were on (continuity) instead of jumping to the other.
+        var started = stats.started
+        var res = GPXJS.nearestOnTrack(track.segments, position.lat, position.lon, trackLengths,
+                                       { "preferAlong": started ? stats.progress : NaN,
+                                         "toleranceM": progressToleranceM })
         if (!res)
             return
         var along = GPXJS.progressAlong(res)
-        distanceToTrack = res.dist
+        var point = res.point, next = res.next, dist = res.dist
+        if (!started && dist <= OffTrack.ON_TRACK_M) {
+            // First on-track fix of the hike: the start is the EARLIEST track
+            // position within the on-track radius (on a round tour the goal
+            // lies just as close; the hike starts at the start, not at the goal).
+            var startRes = GPXJS.nearestOnTrack(track.segments, position.lat, position.lon,
+                                                trackLengths, { "earliest": true,
+                                                                "withinM": OffTrack.ON_TRACK_M })
+            if (startRes) {
+                Stats.onTrack(stats, GPXJS.progressAlong(startRes), navigating, Date.now())
+                along = GPXJS.progressAlong(startRes)
+                point = startRes.point
+                next = startRes.next
+                dist = startRes.dist
+            }
+        }
+        distanceToTrack = dist
         // Copy the point (it may be a shared vertex object) and carry the
         // direction of travel: the track point that follows the nearest one.
         nearestPoint = {
-            "lat": res.point.lat,
-            "lon": res.point.lon,
-            "nextLat": res.next ? res.next.lat : NaN,
-            "nextLon": res.next ? res.next.lon : NaN
+            "lat": point.lat,
+            "lon": point.lon,
+            "nextLat": next ? next.lat : NaN,
+            "nextLon": next ? next.lon : NaN
         }
-        updateScale(res.dist)
+        updateScale(dist)
         // Hike statistics start with the first on-track fix and then follow
         // the projected position along the track.
-        if (res.dist <= OffTrack.ON_TRACK_M)
-            Stats.onTrack(stats, along, navigating, Date.now())
         Stats.onProgress(stats, along)
         // Off-track alarm: evaluated right after the fix, at most every 10 s
-        handleOffTrack(OffTrack.onFix(offTrack, res.dist, Date.now()))
+        handleOffTrack(OffTrack.onFix(offTrack, dist, Date.now()))
     }
+
+    // Candidates for the nearest track position that lie within this
+    // distance of the nearest one are disambiguated by continuity (see
+    // onNewPosition): GPS jitter is a few meters, switchbacks and the
+    // start/goal of a round tour are often closer than that.
+    readonly property real progressToleranceM: 8
 
     // Automatic zoom: the view radius follows the current distance to the
     // track so that at least a part of it stays visible. Hysteresis avoids
@@ -515,7 +538,11 @@ Application {
         lastAltitude = NaN
         resetOffTrack()
         restoreStats(file.path)
-        viewRadius = zoomManual ? manualRadius() : overview.radius
+        // A (re)loaded track is first shown completely; the zoom toggle
+        // applies from then on for this navigation session only.
+        zoomManual = false
+        zoomFar = false
+        viewRadius = overview.radius
         gpxFiles.lastTrackPath = file.path
         navPageOpen = true
         navItem = layerStack.push(navLayer)

@@ -1,10 +1,50 @@
 # Projektstatus asteroid-gpxhike
 
-> Stand: 10.12.2026 (spät) — **1.4.0-r12 AUF UHR 1 INSTALLIERT, Ladelog ohne QML-Fehler: Statistikseite per
-> Wisch nach links, gefärbter Positionspunkt, Höhe grün/grau, Zoom-Toggle 500 m ⇄ 50 m, Statusblock in der
-> Ecke mit größerer Schrift, dunkler AsteroidOS-Hintergrund. Logiktests 87/87, UI-Smoke-Test 69/69 auf dem
-> Host. Zentrale Erkenntnis: die Pike hat ein ECKIGES Display (`hasRoundScreen = false`), der „Kreis“
-> ist unsere Karten-Scheibe. Wisch/Statistikseite am Handgelenk noch vom Nutzer zu prüfen.**
+> Stand: 11.12.2026 — **1.4.1-r1 GEBAUT, noch NICHT auf der Uhr (keine adb-Verbindung; IPK in `gpxhike-dist`,
+> `install.sh`) – Nutzer-Feedback zu 1.4.0 umgesetzt: Track nach (Wieder-)Auswahl
+> komplett sichtbar (Zoom-Toggle pro Navigationssitzung), Pfeil rechts neben der Uhrzeit öffnet die Statistikseite,
+> Statistik-Startpunkt = früheste Trackposition im 10-m-Radius (Rundtouren), Stetigkeit bei nahe liegenden
+> Trackpositionen (8 m), „Bis Ziel“/Restzeit nur ab dem Start. Logiktests 97/97, UI-Smoke-Test 71/71.**
+
+## 🧭 11.12.2026 — 1.4.1: Feedback zu 1.4.0 (Übersicht, Pfeil, Statistik-Start)
+
+### Track nach (Wieder-)Auswahl komplett sichtbar ✅
+- Ursache: der Zoom-Toggle-Zustand (`zoomManual`/`zoomFar`) blieb über den Trackwechsel erhalten
+  (1.4.0: „für die Laufzeit der App“) — nach Toggle-Test stand die Karte beim erneuten Auswählen
+  weiterhin auf 50/500 m. Jetzt: `selectTrack()` setzt `zoomManual = zoomFar = false` und
+  `viewRadius = overview.radius`; der Toggle gilt für die laufende Navigationssitzung.
+  `manualRadius()` entfällt.
+
+### Pfeil zur Statistikseite ✅
+- Oben links jetzt eine `Row`: Zurück-Pfeil (48 px) · Uhrzeit (l(7) bold) · Vorwärts-Pfeil
+  (`ios-arrow-forward`, 48 px) → `statsRequested`. Nicht mittig: der Statusblock belegt die rechte
+  Ecke (auf der Pike ab x ≈ 166), die Reihe endet bei x ≈ 154; auf runden Uhren (cornerMargin l(8))
+  bei x ≈ 166, dort liegen Batterie/Höhe erst ab x ≈ 171 und SAT tiefer. Wisch bleibt.
+- Smoke-Test: `IconButton`-Stub ist ein MouseArea — Klick per `clicked(null)` auslösen (`clicked()`
+  ohne Argument wirft „Insufficient arguments“ und beendet das Script!).
+
+### Statistik-Startpunkt und Stetigkeit (`gpx.js`, `stats.js`, `main.qml`) ✅
+- `nearestOnTrack(segments, lat, lon, lengths, options)` jetzt zweipassig: Pass 1 = nächste Distanz,
+  Pass 2 = Auswahl nach Regel. `{earliest: true, withinM: 10}`: kleinste `along`-Position unter allen
+  Kandidaten innerhalb max(dNearest, 10 m) → beim ersten On-track-Fix der Start (Rundtour: Start
+  statt Ziel). `{preferAlong: a, toleranceM: 8}`: unter Kandidaten innerhalb dNearest + 8 m der
+  mit dem kleinsten |along − a| → Stetigkeit (kein Sprung am Rundungsschluss, Serpentinen);
+  ohne Optionen unverändert die nächste Position.
+- `onNewPosition`: beim ersten On-track-Fix zusätzlich die Startposition (earliest) ermitteln,
+  `Stats.onTrack(stats, startAlong, …)`, auch Anzeige/Pfeil/Distanz auf diesen Kandidaten; danach
+  jede Fix-Suche mit `preferAlong = stats.progress`.
+- `stats.js`: `startAlong` im Zustand (auch serialisiert; Restore-Default = progress),
+  `remaining = min(total − progress, total − startAlong)` → „Bis Ziel“/Restzeit nur ab dem
+  Start, nie der davor liegende Trackteil.
+- Tests: Logik +10 (Rundtour-Quadrat 400 m: earliest → Start, Stetigkeit Ziel-/Startseite,
+  Radius-Grenze, Toleranz-Grenze, NaN = nearest, Pfeilrichtung; remaining-Deckel, restore mit
+  startAlong) = **97/97**. Smoke +2 (Pfeil vorhanden, Pfeil-Klick öffnet die Seite; Wisch separat;
+  Re-Selection → Übersicht/Automatik; startAlong = 55,6 m) = **71/71**.
+
+### Build/Install
+- PV 1.4.1, PR r1. IPK in `gpxhike-dist`, `C:\Users\Heino\apps-dist`, `C:\Users\Heino\gpxhike-dist`.
+  **Noch nicht installiert** (Uhr war nicht per adb erreichbar); nach der Installation Ladelog prüfen
+  (Resume-Pfad, `layers = 1`), Top-Row (Pfeile/Uhrzeit links, Statusblock rechts) am Handgelenk.
 
 ## 🧭 10.12.2026 abend — 1.4.0: Statistikseite, Farben, Zoom-Toggle, Look
 

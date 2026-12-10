@@ -23,18 +23,20 @@ getestet für Polar M600 / „pike").
   Zappeln, seit 1.4.0 höchstens bis 50 m ran). So bleibt immer mindestens
   ein Teil des Tracks sichtbar.
 * **Zoom-Toggle** (seit 1.4.0): Der Button unten links über dem Maßstab schaltet
-  zwischen 500 m (herausgezoomt) und 50 m (hineingezoomt) um; die
-  Einstellung bleibt für die Laufzeit der App (auch über einen
-  Trackwechsel), bis der Button erneut gedrückt wird, und schaltet den
-  automatischen Zoom ab. Das Icon zeigt, was der nächste Druck tut.
-* **Statistikseite** (seit 1.4.0): Wisch vom rechten Rand nach links
-  (rechter Rand-Indikator zeigt es an; zurück mit dem üblichen Wisch nach
-  rechts) zeigt die aktuelle Uhrzeit, die zuletzt ermittelte Höhe, die
-  seit dem ersten „on track“ gemäß nächstliegender Trackposition
-  gegangenen Kilometer (eine Nachkommastelle), die noch bis zum Trackende
-  zu gehenden Kilometer, die bisherige Dauer (Summe der Play-Zeit seit dem
-  ersten „on track“) und die daraus hochgerechnete Restdauer
-  (Reststrecke / Durchschnittstempo). Siehe unten.
+  zwischen 500 m (herausgezoomt) und 50 m (hineingezoomt) um und schaltet den
+  automatischen Zoom ab; die Einstellung gilt für die laufende Navigation,
+  bis der Button erneut gedrückt wird. Wird ein Track (erneut) ausgewählt,
+  ist zuerst immer der ganze Track zu sehen und der Zoom steht wieder auf
+  automatisch (seit 1.4.1).
+* **Statistikseite** (seit 1.4.0): Wisch vom rechten Rand nach links (der
+  rechte Rand-Indikator zeigt es an) oder der Pfeil rechts neben der Uhrzeit
+  (seit 1.4.1) öffnet sie, zurück mit dem üblichen Wisch nach rechts. Sie
+  zeigt die aktuelle Uhrzeit, die zuletzt ermittelte Höhe, die seit dem
+  ersten „on track“ gemäß nächstliegender Trackposition gegangenen
+  Kilometer (eine Nachkommastelle), die noch bis zum Trackende zu gehenden
+  Kilometer, die bisherige Dauer (Summe der Play-Zeit seit dem ersten
+  „on track“) und die daraus hochgerechnete Restdauer (Reststrecke /
+  Durchschnittstempo). Siehe unten.
 * Der **Abstand zum nächstgelegenen Punkt auf dem Track** wird unten rechts
   in kleiner Schrift angezeigt (Punkt-auf-Linie-Distanz, nicht nur
   Punkt-zu-Punkt).
@@ -179,9 +181,11 @@ lösen kein erneutes `do_configure` aus — dann vorher
    eigene Position und skaliert automatisch (mindestens 50 m Radius).
 4. Pause (unten) → GPS aus. Play → weiter.
 5. Zoom-Button (unten links über dem Maßstab) → schaltet zwischen 500 m und 50 m
-   um (bleibt so, bis er erneut gedrückt wird).
-6. Wisch vom rechten Rand nach links → Statistikseite (Uhrzeit, Höhe,
-   gegangen, bis Ziel, Dauer, Restzeit); Wisch nach rechts → zurück.
+   um (bleibt so bis zur erneuten Betätigung; eine neue Trackauswahl zeigt
+   wieder den ganzen Track).
+6. Pfeil rechts neben der Uhrzeit oder Wisch vom rechten Rand nach links →
+   Statistikseite (Uhrzeit, Höhe, gegangen, bis Ziel, Dauer, Restzeit);
+   Wisch nach rechts → zurück.
 7. Pfeil oben links oder Wischen vom linken Rand → zurück zur Trackliste
    (GPS wird dabei automatisch gestoppt, die Statistik dieser Wanderung
    verworfen).
@@ -233,7 +237,15 @@ tests/host/run.sh     # erwartet: "SMOKE ALL PASSED"
 ## Design-Hinweise / Grenzen
 
 * **Statistik-Definitionen** (`src/qml/stats.js`): Alles beginnt mit dem
-  ersten „on track“-Fix der Wanderung (≤ 10 m zum Track). *Gegangen* ist
+  ersten „on track“-Fix der Wanderung (≤ 10 m zum Track). dessen Startpunkt
+  ist die **früheste Trackposition innerhalb des 10-m-Radius** (projiziert
+  auf den nächstgelegenen Trackabschnitt) — bei einer Rundtour liegt das
+  Ziel genauso nah, dann zählt der Start. Danach wird bei mehreren fast
+  gleich nahen Trackpositionen (Serpentinen, Rundtour: Start/Ziel innerhalb
+  8 m) diejenige mit dem kleinsten Abstand zur letzten Position genommen
+  (kein Zurückspringen am Rundungsschluss). *Bis Ziel* und *Restzeit*
+  rechnen nur mit der Strecke ab dem Startpunkt, nie mit dem davor
+  liegenden Teil des Tracks. *Gegangen* ist
   ein Odometer über die auf den Track projizierte Position (nächstliegender
   Trackpunkt, Fortschritt entlang des Tracks); GPS-Zappeln unter 20 m wird
   nicht gezählt, Hin- und Rückweg zählen beide. *Bis Ziel* ist die
@@ -246,8 +258,9 @@ tests/host/run.sh     # erwartet: "SMOKE ALL PASSED"
   QSettings gesichert und nach einem App-Neustart durch den Keeper
   fortgesetzt (gleicher Track, höchstens 12 h alt); wer die Kartenseite
   verlässt, verwirft sie.
-* **Zoom-Toggle** gilt für die Laufzeit der App (nicht persistent); die
-  erste Betätigung schaltet den automatischen Zoom ab.
+* **Zoom-Toggle** gilt für die laufende Navigation (nicht persistent); die
+  erste Betätigung schaltet den automatischen Zoom ab, das Laden eines
+  Tracks zeigt wieder den ganzen Track mit automatischem Zoom.
 * **Displayform:** Die Pike (Sony Smartwatch 3) hat ein **eckiges** Display —
   `DeviceSpecs.hasRoundScreen` ist auf der Uhr `false` (machine.conf ohne
   `Display/ROUND`, per Start-Log `gpxhike: screen 240x240 round = false`

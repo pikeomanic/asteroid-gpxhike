@@ -33,8 +33,13 @@
 //    forth counts too.
 //  * elapsedMs: sum of the time in play mode since the first on-track fix
 //    (pauses do not count).
+//  * startAlong: track position of the first on-track fix, chosen as the
+//    earliest track position within the on-track radius (round tours: the
+//    start instead of the goal, which is the same place).
 //  * remaining: track length from the current projected position to the end
-//    of the track ("to the goal").
+//    of the track ("to the goal"), never more than the length from the
+//    start on: everything before the first on-track position is not part
+//    of the hike.
 //  * ETA: remaining / average speed so far (walked / elapsed), only once
 //    both are meaningful.
 
@@ -43,12 +48,13 @@ var MIN_ETA_WALKED_M = 50
 var MIN_ETA_ELAPSED_MS = 60 * 1000
 
 function create() {
-    return { started: false, progress: NaN, refProgress: NaN, walkedM: 0,
-             elapsedMs: 0, playSinceMs: NaN }
+    return { started: false, startAlong: NaN, progress: NaN, refProgress: NaN,
+             walkedM: 0, elapsedMs: 0, playSinceMs: NaN }
 }
 
 function reset(st) {
     st.started = false
+    st.startAlong = NaN
     st.progress = NaN
     st.refProgress = NaN
     st.walkedM = 0
@@ -65,6 +71,7 @@ function onTrack(st, progress, playing, nowMs) {
     if (!st.started) {
         reset(st)
         st.started = true
+        st.startAlong = progress
         st.progress = progress
         st.refProgress = progress
         if (playing)
@@ -107,11 +114,14 @@ function elapsed(st, nowMs) {
 }
 
 // Meters still to walk along the track from the current projected position
-// to its end; NaN without a position.
+// to its end, capped at the distance from the hike's start to the end (the
+// part of the track before the first on-track position never counts);
+// NaN without a position.
 function remaining(st, totalM) {
     if (!st.started || !isFinite(st.progress))
         return NaN
-    return Math.max(0, totalM - st.progress)
+    var fromStart = Math.max(0, totalM - (isFinite(st.startAlong) ? st.startAlong : 0))
+    return Math.min(fromStart, Math.max(0, totalM - st.progress))
 }
 
 // Projected duration of the rest of the hike in milliseconds, based on the
@@ -130,8 +140,8 @@ function etaMs(st, totalM, nowMs) {
 // (at most the persistence period), which keeps the elapsed time honest
 // even if the user reopens the app much later.
 function serialize(st) {
-    return { started: st.started, progress: st.progress, refProgress: st.refProgress,
-             walkedM: st.walkedM, elapsedMs: st.elapsedMs }
+    return { started: st.started, startAlong: st.startAlong, progress: st.progress,
+             refProgress: st.refProgress, walkedM: st.walkedM, elapsedMs: st.elapsedMs }
 }
 
 function restore(obj) {
@@ -140,6 +150,7 @@ function restore(obj) {
         return st
     st.started = true
     st.progress = isFinite(obj.progress) ? obj.progress : NaN
+    st.startAlong = isFinite(obj.startAlong) ? obj.startAlong : st.progress
     st.refProgress = isFinite(obj.refProgress) ? obj.refProgress : st.progress
     st.walkedM = isFinite(obj.walkedM) && obj.walkedM >= 0 ? obj.walkedM : 0
     st.elapsedMs = isFinite(obj.elapsedMs) && obj.elapsedMs >= 0 ? obj.elapsedMs : 0

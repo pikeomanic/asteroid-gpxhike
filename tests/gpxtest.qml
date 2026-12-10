@@ -190,6 +190,32 @@ Item {
               && Math.abs(GPXJS.distanceM({ lat: 50, lon: 8 }, { lat: 50.001, lon: 8 }) - 111.19) < 0.2)
         var L1 = GPXJS.trackLengths([[{ lat: 1, lon: 1 }]])
         check("len: single point -> 0", L1.total === 0 && L1.cum[0].length === 1)
+        // Disambiguation between (almost) equally close track positions: a
+        // 400 m square round tour whose goal is its start
+        var loop = [[{ lat: 50.0, lon: 8.0 }, { lat: 50.0009, lon: 8.0 },
+                     { lat: 50.0009, lon: 8.0014 }, { lat: 50.0, lon: 8.0014 }, { lat: 50.0, lon: 8.0 }]]
+        var LL = GPXJS.trackLengths(loop)
+        // 3.6 m east of the start, i.e. on the last (westbound) leg just before the goal
+        var rPlain = GPXJS.nearestOnTrack(loop, 50.0, 8.00005, LL)
+        check("loop: plain nearest within 4 m", rPlain.dist < 4, rPlain.dist.toFixed(2))
+        var rStart = GPXJS.nearestOnTrack(loop, 50.0, 8.00005, LL, { earliest: true, withinM: 10 })
+        check("loop: earliest within 10 m -> the start, not the goal", rStart.along < 1,
+              rStart.along.toFixed(2) + " of " + LL.total.toFixed(0))
+        var rCont = GPXJS.nearestOnTrack(loop, 50.0, 8.00005, LL, { preferAlong: 390, toleranceM: 8 })
+        check("loop: continuity stays on the goal side", rCont.along > LL.total - 10, rCont.along.toFixed(1))
+        var rContStart = GPXJS.nearestOnTrack(loop, 50.0, 8.00005, LL, { preferAlong: 2, toleranceM: 8 })
+        check("loop: continuity stays on the start side", rContStart.along < 10, rContStart.along.toFixed(1))
+        // Middle of the north leg: the start (100 m away) is not a candidate
+        var rMid = GPXJS.nearestOnTrack(loop, 50.0009, 8.0007, LL, { earliest: true, withinM: 10 })
+        check("loop: earliest only within the radius", rMid.dist < 1 && Math.abs(rMid.along - 150) < 2, rMid.along.toFixed(1))
+        // Continuity is limited by the tolerance: a far "preferAlong" changes nothing
+        var rFar = GPXJS.nearestOnTrack(loop, 50.0009, 8.0007, LL, { preferAlong: 0, toleranceM: 8 })
+        check("loop: continuity limited to the tolerance", rFar.along > 140 && rFar.along < 160, rFar.along.toFixed(1))
+        var rPlain2 = GPXJS.nearestOnTrack(loop, 50.0, 8.00005, LL, { preferAlong: NaN })
+        check("loop: NaN preference = plain nearest", rPlain2.dist < 4 && isFinite(rPlain2.along))
+        // Direction arrow: next after the start candidate points north (first leg)
+        check("loop: start candidate's next is the first leg's next vertex",
+              rStart.next && Math.abs(rStart.next.lat - 50.0009) < 1e-9 && Math.abs(rStart.next.lon - 8.0) < 1e-9)
 
         // Hike statistics (stats.js)
         var s = ST.create()
@@ -207,7 +233,10 @@ Item {
         check("st: walking back counts too", Math.abs(s.walkedM - 70) < 1e-9 && s.refProgress === 470)
         ST.onProgress(s, NaN)
         check("st: NaN progress ignored", s.progress === 470 && Math.abs(s.walkedM - 70) < 1e-9)
-        check("st: remaining", ST.remaining(s, 1000) === 530)
+        check("st: remaining counts from the start only (walked back before it)",
+              ST.remaining(s, 1000) === 500, "" + ST.remaining(s, 1000))
+        ST.onProgress(s, 520)
+        check("st: remaining ahead = total - progress", ST.remaining(s, 1000) === 480)
         check("st: elapsed while playing", ST.elapsed(s, 1300000) === 300000)
         ST.setPlaying(s, false, 1300000)
         check("st: pause accumulates", s.elapsedMs === 300000 && isNaN(s.playSinceMs) && ST.elapsed(s, 2000000) === 300000)
@@ -231,8 +260,10 @@ Item {
               ST.etaMs(s2, 1000, 130000).toFixed(0))
         // Persistence round trip (restored as paused)
         var r = ST.restore(JSON.parse(JSON.stringify(ST.serialize(s))))
-        check("st: serialize/restore", r.started === true && r.progress === 470 && r.refProgress === 470
-              && Math.abs(r.walkedM - 70) < 1e-9 && r.elapsedMs === 500000 && isNaN(r.playSinceMs))
+        check("st: serialize/restore (incl. startAlong)", r.started === true && r.progress === 520 && r.refProgress === 520
+              && Math.abs(r.walkedM - 120) < 1e-9 && r.elapsedMs === 500000 && isNaN(r.playSinceMs)
+              && r.startAlong === 500 && ST.remaining(r, 1000) === 480)
+        check("st: startAlong defaults to the progress when missing", ST.restore({ started: true, progress: 300 }).startAlong === 300)
         check("st: restore of garbage -> fresh", ST.restore(null).started === false
               && ST.restore("x").started === false && ST.restore({ started: "yes" }).started === false
               && ST.restore({ started: true, walkedM: -5, elapsedMs: "a" }).walkedM === 0)

@@ -183,6 +183,8 @@ Item {
             check("track lengths: 2 segments with connector (~264 m)",
                   app.trackLengths.total > 262 && app.trackLengths.total < 266,
                   "total=" + (app.trackLengths ? app.trackLengths.total.toFixed(1) : "n/a"))
+            check("top row: forward arrow next to the clock",
+                  collect(navPage(), function(o) { return o.iconName === "ios-arrow-forward" }).length === 1)
             check("status block: font l(6.5) = 15.6 px", findLabel(navPage(), "77 %") !== null
                   && Math.abs(findLabel(navPage(), "77 %").font.pixelSize - 15.6) < 0.6, "px=" + (findLabel(navPage(), "77 %") ? findLabel(navPage(), "77 %").font.pixelSize : -1))
             // Zoom toggle: first press zooms out to 500 m (animated, 700 ms)
@@ -252,8 +254,9 @@ Item {
             check("altitude current: remembered, label green", Math.abs(app.lastAltitude - 612.3) < 0.01
                   && app.altitudeCurrent === true && findLabel(navPage(), "612 m") !== null
                   && findLabel(navPage(), "612 m").color === app.posColorOnTrack)
-            check("stats started at the first on-track fix", app.stats.started === true
-                  && Math.abs(app.stats.walkedM) < 0.01, "walked=" + app.stats.walkedM)
+            check("stats started at the first on-track fix (startAlong = nearest leg position, 55.6 m)",
+                  app.stats.started === true && Math.abs(app.stats.startAlong - 55.6) < 0.5
+                  && Math.abs(app.stats.walkedM) < 0.01, "startAlong=" + app.stats.startAlong)
             check("stats: ~208 m to go (264 total - 56 along)", Stats.remaining(app.stats, app.trackLengths.total) > 205
                   && Stats.remaining(app.stats, app.trackLengths.total) < 220,
                   "rem=" + Stats.remaining(app.stats, app.trackLengths.total).toFixed(1))
@@ -334,10 +337,11 @@ Item {
             check("paused: elapsed time frozen", !isFinite(app.stats.playSinceMs) && app.stats.elapsedMs > 15000,
                   "elapsedMs=" + app.stats.elapsedMs)
             root.pausedElapsed = app.stats.elapsedMs
-            TestProbe.swipeLeft()
+            // The forward arrow opens the statistics page (the swipe follows below)
+            collect(navPage(), function(o) { return o.iconName === "ios-arrow-forward" })[0].clicked(null)
             break
         case 19:
-            check("swipe left opens the stats page", stack().layers.length === 2
+            check("forward arrow opens the stats page", stack().layers.length === 2
                   && topLayer() !== navPage())
             check("stats page covers the map: no repaint, right indicator off",
                   navPage().covered === true && canvas().repaintEnabled === false
@@ -351,17 +355,29 @@ Item {
             check("back on the navigation page", stack().layers.length === 1 && topLayer() === navPage()
                   && navPage().covered === false && canvas().repaintEnabled === true
                   && app.rightIndicVisible === true)
-            navPage().pop()                 // back to the track list (leaves the hike)
+            TestProbe.swipeLeft()           // the gesture works as well
             break
         case 21:
+            check("swipe left opens the stats page too", stack().layers.length === 2
+                  && topLayer() !== navPage())
+            topLayer().pop()
+            break
+        case 22:
+            navPage().pop()                 // back to the track list (leaves the hike)
+            break
+        case 23:
             check("left the nav page: track gone, mesh animates, stats record cleared", app.track === null
                   && app.flatMesh.animated === true && app.rightIndicVisible === false
                   && gpxFiles.settings["hikeStats"] === "")
             app.selectTrack({ "name": "Test Track", "path": "/tmp/test.gpx" })
+            runner.interval = 1000            // the zoom Behaviour animates back to the overview
             break
-        case 22:
-            check("zoom toggle state survives a track change (50 m)", Math.abs(app.viewRadius - 50) < 0.5
-                  && app.zoomFar === false && app.zoomManual === true, "r=" + app.viewRadius)
+        case 24:
+            runner.interval = 300
+            check("(re)loaded track: whole track visible, zoom back to automatic",
+                  app.zoomManual === false && app.zoomFar === false
+                  && Math.abs(app.viewRadius - app.overview.radius) < 0.5,
+                  "r=" + app.viewRadius.toFixed(1) + " overview=" + app.overview.radius.toFixed(1))
             check("stats start anew for the new hike", app.stats.started === false)
             // A record of a hike that was interrupted (app killed) is restored...
             gpxFiles.setSetting("hikeStats", JSON.stringify({
@@ -383,11 +399,11 @@ Item {
             gpxFiles.setSetting("hikeStats", "")
             app.startNavigation()
             break
-        case 23:
+        case 25:
             check("restart: idle until on track", app.offTrack.state === 0)
             TestProbe.emitFix(50.0100, 8.0000, 0)                // off track immediately
             break
-        case 24:
+        case 26:
             check("off track at start -> no alarm (never on track)", TestProbe.buzzCount === 2
                   && app.offTrack.state === 0 && app.stats.started === false)
             runner.stop()

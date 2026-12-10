@@ -178,11 +178,16 @@ function segmentBounds(segments) {
 // next is null. along: meters from the start of the track to the nearest
 // point, if a trackLengths() result is passed as the fourth argument
 // (NaN otherwise).
-function nearestOnTrack(segments, lat, lon, lengths) {
-    var bestD2 = Infinity
-    var bestPoint = null
-    var bestNext = null
-    var bestAlong = NaN
+//
+// The optional fifth argument disambiguates between track positions that
+// are (almost) equally close, which matters where a track runs close to
+// itself (round tours: start and goal are the same place, switchbacks):
+//   { earliest: true, withinM: m }  the earliest position (smallest
+//      "along") among all candidates within max(nearest distance, m) meters
+//   { preferAlong: a, toleranceM: t }  among the candidates within t meters
+//      (default 5) of the nearest one, the one closest to "a" (continuity)
+// Without options the plain nearest position is returned.
+function nearestOnTrack(segments, lat, lon, lengths, options) {
     var cosLat = Math.cos(lat * DEG2RAD)
     var haveLen = lengths !== undefined && lengths !== null
 
@@ -207,54 +212,89 @@ function nearestOnTrack(segments, lat, lon, lengths) {
         return base
     }
 
-    for (var s = 0; s < segments.length; s++) {
-        var seg = segments[s]
-        for (var i = 0; i < seg.length; i++) {
-            var p = seg[i]
-            var py = (p.lat - lat) * DEG2RAD * EARTH_RADIUS
-            var px = (p.lon - lon) * DEG2RAD * cosLat * EARTH_RADIUS
-
-            // Vertex distance (also covers single point segments)
-            var d2 = px * px + py * py
-            if (d2 < bestD2) {
-                bestD2 = d2
-                bestPoint = p
-                bestNext = nextAhead(seg, i)
-                bestAlong = alongAt(s, i)
-            }
-
-            // Distance to the line segment from the previous track point
-            if (i > 0) {
-                var q = seg[i - 1]
-                var qy = (q.lat - lat) * DEG2RAD * EARTH_RADIUS
-                var qx = (q.lon - lon) * DEG2RAD * cosLat * EARTH_RADIUS
-                var dx = px - qx
-                var dy = py - qy
-                var len2 = dx * dx + dy * dy
-                var t = len2 > 0 ? -(qx * dx + qy * dy) / len2 : 0
-                if (t < 0) t = 0
-                else if (t > 1) t = 1
-                var cx = qx + t * dx
-                var cy = qy + t * dy
-                var cd2 = cx * cx + cy * cy
-                if (cd2 < bestD2) {
-                    bestD2 = cd2
-                    bestPoint = {
-                        lat: lat + (cy / EARTH_RADIUS) / DEG2RAD,
-                        lon: lon + (cx / (EARTH_RADIUS * cosLat)) / DEG2RAD
-                    }
-                    // Between q and p the way continues towards p; at the
-                    // vertex itself (t == 1) the next point after p is meant.
-                    bestNext = (t < 1 - 1e-9) ? p : nextAhead(seg, i)
-                    bestAlong = alongAt(s, i, t)
+    // One pass over all vertices and legs. visit(d2, s, i, t) is called for
+    // every candidate; place(s, i, t) returns {lat, lon} of a candidate.
+    function place(s, i, t) {
+        if (t === undefined)
+            return segments[s][i]
+        var q = segments[s][i - 1]
+        var p = segments[s][i]
+        var qy = (q.lat - lat) * DEG2RAD * EARTH_RADIUS
+        var qx = (q.lon - lon) * DEG2RAD * cosLat * EARTH_RADIUS
+        var dx = (p.lon - q.lon) * DEG2RAD * cosLat * EARTH_RADIUS
+        var dy = (p.lat - q.lat) * DEG2RAD * EARTH_RADIUS
+        var cx = qx + t * dx, cy = qy + t * dy
+        return { lat: lat + (cy / EARTH_RADIUS) / DEG2RAD,
+                 lon: lon + (cx / (EARTH_RADIUS * cosLat)) / DEG2RAD }
+    }
+    function pass(visit) {
+        for (var s = 0; s < segments.length; s++) {
+            var seg = segments[s]
+            var qx = 0, qy = 0, haveQ = false
+            for (var i = 0; i < seg.length; i++) {
+                var p = seg[i]
+                var px = (p.lon - lon) * DEG2RAD * cosLat * EARTH_RADIUS
+                var py = (p.lat - lat) * DEG2RAD * EARTH_RADIUS
+                var d2 = px * px + py * py
+                if (visit(d2, s, i, undefined))
+                    return true
+                if (haveQ) {
+                    var dx = px - qx, dy = py - qy
+                    var len2 = dx * dx + dy * dy
+                    var t = len2 > 0 ? -(qx * dx + qy * dy) / len2 : 0
+                    if (t < 0) t = 0
+                    else if (t > 1) t = 1
+                    var cx = qx + t * dx, cy = qy + t * dy
+                    if (visit(cx * cx + cy * cy, s, i, t))
+                        return true
                 }
+                qx = px; qy = py; haveQ = true
             }
         }
+        return false
     }
 
-    if (bestPoint === null)
+    // Pass 1: the plain nearest distance
+    var bestD2 = Infinity
+    pass(function(d2) { if (d2 < bestD2) bestD2 = d2; return false })
+    if (!isFinite(bestD2))
         return null
-    return { dist: Math.sqrt(bestD2), point: bestPoint, next: bestNext, along: bestAlong }
+
+    // Pass 2: pick the candidate according to the disambiguation rule
+    var limit2 = bestD2
+    var better
+    if (options && options.earliest) {
+        var lim = Math.max(Math.sqrt(bestD2), options.withinM || 0)
+        limit2 = lim * lim
+        better = function(d2, along, cur) { return along < cur.along }
+    } else if (options && isFinite(options.preferAlong)) {
+        var tol = options.toleranceM !== undefined ? options.toleranceM : 5
+        var lim2 = Math.sqrt(bestD2) + Math.max(0, tol)
+        limit2 = lim2 * lim2
+        better = function(d2, along, cur) {
+            return Math.abs(along - options.preferAlong) < Math.abs(cur.along - options.preferAlong)
+        }
+    } else {
+        better = function(d2, along, cur) { return d2 < cur.d2 }
+    }
+    var best = null
+    pass(function(d2, s, i, t) {
+        if (d2 > limit2)
+            return false
+        var along = alongAt(s, i, t)
+        if (best === null || better(d2, along, best)) {
+            best = { d2: d2, s: s, i: i, t: t, along: along }
+        }
+        return false
+    })
+    if (best === null)
+        return null
+    // Between q and p the way continues towards p; at the vertex itself
+    // (t == 1) the next point after p is meant.
+    var next = (best.t !== undefined && best.t < 1 - 1e-9)
+               ? segments[best.s][best.i] : nextAhead(segments[best.s], best.i)
+    return { dist: Math.sqrt(best.d2), point: place(best.s, best.i, best.t),
+             next: next, along: best.along }
 }
 
 // Distance in meters between two {lat, lon} points (same local

@@ -118,35 +118,44 @@ Item {
         function onPercentChanged() { gpxFiles.refreshBattery() }
     }
 
-    IconButton {
-        id: backButton
-        iconName: "ios-arrow-back"
+    // Top row: back arrow, current time, arrow to the statistics page (an
+    // alternative to the swipe from the right edge). Left-aligned, because
+    // the status block occupies the top right corner.
+    Row {
+        id: topRow
+        spacing: Dims.w(1)
         anchors {
             top: parent.top
             left: parent.left
             margins: page.cornerMargin
         }
-        onClicked: {
-            if (page.pop)
-                page.pop()
-        }
-    }
 
-    // Current time, right next to the back button (top left)
-    Label {
-        id: clockLabel
-        anchors {
-            left: backButton.right
-            leftMargin: Dims.w(1)
-            verticalCenter: backButton.verticalCenter
+        IconButton {
+            id: backButton
+            iconName: "ios-arrow-back"
+            onClicked: {
+                if (page.pop)
+                    page.pop()
+            }
         }
-        font.pixelSize: Dims.l(7)
-        font.bold: true
-        color: "#ffffff"
-        opacity: 0.9
-        style: Text.Outline
-        styleColor: "#000000"
-        text: Qt.formatDateTime(wallClock.time, "HH:mm")
+
+        Label {
+            id: clockLabel
+            anchors.verticalCenter: parent.verticalCenter
+            font.pixelSize: Dims.l(7)
+            font.bold: true
+            color: "#ffffff"
+            opacity: 0.9
+            style: Text.Outline
+            styleColor: "#000000"
+            text: Qt.formatDateTime(wallClock.time, "HH:mm")
+        }
+
+        IconButton {
+            id: statsButton
+            iconName: "ios-arrow-forward"
+            onClicked: page.statsRequested()
+        }
     }
 
     // Battery charge in percent (top right corner, above the altitude)
