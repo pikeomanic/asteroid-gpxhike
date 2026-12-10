@@ -18,8 +18,7 @@
 import QtQuick
 import Nemo.Mce 1.0
 import org.asteroid.controls
-
-import "stats.js" as Stats
+import org.asteroid.utils
 
 // Statistics page of the current hike, opened with a swipe from the right
 // edge to the left on the navigation page (and closed with the usual swipe
@@ -27,9 +26,9 @@ import "stats.js" as Stats
 // one, otherwise grey), kilometres walked since the first on-track fix
 // according to the projected track position, kilometres still to go to the
 // end of the track, the time spent in play mode so far and the remaining
-// time projected from the average speed (see stats.js). The values are
-// re-read once a second while the page is visible; with the display off
-// nothing runs here.
+// time projected from the average speed (see stats.js). main.qml provides
+// the display strings and refreshes them once a second while this page is
+// visible; with the display off nothing runs here.
 Item {
     id: page
 
@@ -37,35 +36,25 @@ Item {
     property int depth
     property var pop
 
-    property var stats                  // stats.js state object
-    property real totalM: NaN           // length of the track in meters
+    // Ready-made display strings; main.qml re-evaluates them once a second
+    // while this page is on top (the fields of the stats object do not
+    // notify, and the durations depend on the current time).
+    property string walkedText: "--"
+    property string toGoText: "--"
+    property string elapsedText: "--"
+    property string timeLeftText: "--"
     property real altitude: NaN         // last known altitude
     property bool altitudeCurrent: false
     property bool displayOn: true
 
-    // Ticked once a second so that the durations (and the inner fields of
-    // the stats object, which do not notify) are refreshed.
-    property real nowMs: 0
-
     readonly property color colorGreen: "#8aff5e"
     readonly property color colorGrey: "#9a9a9a"
-    readonly property real captionFont: Dims.l(6)
     readonly property real valueFont: Dims.l(7.5)
-    readonly property real rowHeight: Dims.l(9.5)
-    readonly property real rowWidth: Dims.w(80)
 
     WallClock {
         id: wallClock
         // Minutes are enough for the HH:mm display and save wake-ups.
         updateFrequency: WallClock.Minute
-    }
-
-    Timer {
-        interval: 1000
-        running: page.visible && page.displayOn
-        repeat: true
-        triggeredOnStart: true
-        onTriggered: page.nowMs = Date.now()
     }
 
     Column {
@@ -96,57 +85,26 @@ Item {
             text: isFinite(page.altitude) ? Math.round(page.altitude) + " m" : "--"
         }
 
-        // Caption (left) / value (right) rows. Every row references nowMs so
-        // that it is re-evaluated with the one-second tick: the fields of the
-        // stats object do not notify on their own.
-        component StatsRow: Item {
-            id: row
-            property string caption: ""
-            property string valueText: "--"
-
-            width: page.rowWidth
-            height: page.rowHeight
-
-            Label {
-                anchors.left: parent.left
-                anchors.verticalCenter: parent.verticalCenter
-                font.pixelSize: page.captionFont
-                color: page.colorGrey
-                style: Text.Outline
-                styleColor: "#000000"
-                text: row.caption
-            }
-            Label {
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                font.pixelSize: page.valueFont
-                font.bold: true
-                color: "#ffffff"
-                style: Text.Outline
-                styleColor: "#000000"
-                text: row.valueText
-            }
-        }
-
+        // Caption (left) / value (right) rows (StatsRow.qml)
         StatsRow {
             //% "Walked"
             caption: qsTrId("id-stat-walked")
-            valueText: { page.nowMs; return (page.stats.started ? Stats.fmtKm(page.stats.walkedM) : "") || "--" }
+            valueText: page.walkedText
         }
         StatsRow {
             //% "To go"
             caption: qsTrId("id-stat-togo")
-            valueText: { page.nowMs; return Stats.fmtKm(Stats.remaining(page.stats, page.totalM)) || "--" }
+            valueText: page.toGoText
         }
         StatsRow {
             //% "Elapsed"
             caption: qsTrId("id-stat-elapsed")
-            valueText: { page.nowMs; return Stats.fmtDuration(Stats.elapsed(page.stats, page.nowMs)) || "--" }
+            valueText: page.elapsedText
         }
         StatsRow {
             //% "Time left"
             caption: qsTrId("id-stat-left")
-            valueText: { page.nowMs; return Stats.fmtDuration(Stats.etaMs(page.stats, page.totalM, page.nowMs)) || "--" }
+            valueText: page.timeLeftText
         }
     }
 }

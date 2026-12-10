@@ -6,4 +6,5 @@ QtObject {
     property bool hasRoundScreen: true
     property int flatTireHeight: 0
     property real borderGestureWidth: 0.1
+    property string machineName: "pike"
 }

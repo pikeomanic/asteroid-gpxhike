@@ -20,6 +20,7 @@ import QtPositioning
 import Nemo.Mce 1.0
 import Nemo.Ngf
 import org.asteroid.controls
+import org.asteroid.utils
 
 import "gpx.js" as GPXJS
 import "offtrack.js" as OffTrack
@@ -153,6 +154,21 @@ Application {
     function clearStats() {
         stats = Stats.create()
         gpxFiles.setSetting(statsSettingKey, "")
+    }
+
+    // Total length of the loaded track (meters), NaN without one
+    readonly property real trackLength: trackLengths ? trackLengths.total : NaN
+
+    // One tick per second while the statistics page is on top and the
+    // display is on: its strings depend on the current time and on fields
+    // of the stats object that do not notify.
+    property real statsTick: 0
+    Timer {
+        interval: 1000
+        running: app.navPageOpen && !app.navOnTop && app.displayOn
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: app.statsTick = Date.now()
     }
 
     // Map center: own position once a fix is available,
@@ -560,6 +576,9 @@ Application {
     // into navigation with the last track.
     Component.onCompleted: {
         console.log("gpxhike: battery", gpxFiles.batteryPercent, "%")
+        console.log("gpxhike: screen", Screen.width + "x" + Screen.height, "round =", DeviceSpecs.hasRoundScreen,
+                    "machine =", DeviceSpecs.machineName, "flatTire =", DeviceSpecs.flatTireHeight,
+                    "border =", DeviceSpecs.borderGestureWidth)
         gpxFiles.setBatteryPolling(displayOn)
         findFlatMesh()
         console.log("gpxhike: started, resumeFlag =", gpxFiles.hasResumeFlag(),
@@ -587,6 +606,11 @@ Application {
         // currentLayer === null; reacting there would wipe the keeper's
         // resume flag before Component.onCompleted can consume it.
         onCurrentLayerChanged: {
+            // navItem is assigned right after push(), i.e. after this signal
+            console.log("gpxhike: layers =", layers.length,
+                        layers.length === 0 ? "(track list)"
+                        : (layers.length === 1 ? "(navigation page on top)"
+                           : "(statistics page on top)"))
             if (currentLayer === null && app.track !== null)
                 app.leaveNavPage()
         }
@@ -601,6 +625,9 @@ Application {
         }
     }
 
+    // Statistics page (swipe left on the navigation page, swipe right to
+    // get back). Plain layer on the stack, so the back gesture, the
+    // indicators and the keep-resident flag of the LayerStack apply.
     Component {
         id: navLayer
         NavPage {
@@ -626,22 +653,34 @@ Application {
             onStartRequested: app.startNavigation()
             onPauseRequested: app.pauseNavigation()
             onZoomToggleRequested: app.toggleZoom()
-            onStatsRequested: layerStack.push(statsLayer)
+            onStatsRequested: {
+                console.log("gpxhike: opening the statistics page")
+                layerStack.push(statsLayer)
+            }
         }
     }
 
-    // Statistics page (swipe left on the navigation page, swipe right to
-    // get back). Plain layer on the stack, so the back gesture, the
-    // indicators and the keep-resident flag of the LayerStack apply.
     Component {
         id: statsLayer
         StatsPage {
-            // The stats object is re-read by the page every second (its inner
-            // properties do not notify), like the clock-driven durations.
-            stats: app.stats
-            totalM: app.trackLengths ? app.trackLengths.total : NaN
             altitude: app.lastAltitude
             altitudeCurrent: app.altitudeCurrent
+            walkedText: {
+                app.statsTick
+                return (app.stats.started ? Stats.fmtKm(app.stats.walkedM) : "") || "--"
+            }
+            toGoText: {
+                app.statsTick
+                return Stats.fmtKm(Stats.remaining(app.stats, app.trackLength)) || "--"
+            }
+            elapsedText: {
+                app.statsTick
+                return Stats.fmtDuration(Stats.elapsed(app.stats, app.statsTick)) || "--"
+            }
+            timeLeftText: {
+                app.statsTick
+                return Stats.fmtDuration(Stats.etaMs(app.stats, app.trackLength, app.statsTick)) || "--"
+            }
             displayOn: app.displayOn
         }
     }

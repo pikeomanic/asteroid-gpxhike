@@ -1,10 +1,10 @@
 # Projektstatus asteroid-gpxhike
 
-> Stand: 10.12.2026 (abend) — **1.4.0-r1 GEBAUT, noch NICHT auf der Uhr (keine adb-Verbindung; IPK liegt in
-> `gpxhike-dist`, Installation via `install.sh`): Statistikseite per Wisch nach links, gefärbter
-> Positionspunkt, Höhe grün/grau, Zoom-Toggle 500 m ⇄ 50 m, Statusblock in der Ecke mit größerer Schrift,
-> dunkler AsteroidOS-Hintergrund. Logiktests 87/87, UI-Smoke-Test 69/69 auf dem Host.**
-> Auf Uhr 1 läuft 1.3.0-r3 (vom Nutzer getestet: Alarm ok, Akku „etwas besser“).
+> Stand: 10.12.2026 (spät) — **1.4.0-r12 AUF UHR 1 INSTALLIERT, Ladelog ohne QML-Fehler: Statistikseite per
+> Wisch nach links, gefärbter Positionspunkt, Höhe grün/grau, Zoom-Toggle 500 m ⇄ 50 m, Statusblock in der
+> Ecke mit größerer Schrift, dunkler AsteroidOS-Hintergrund. Logiktests 87/87, UI-Smoke-Test 69/69 auf dem
+> Host. Zentrale Erkenntnis: die Pike hat ein ECKIGES Display (`hasRoundScreen = false`), der „Kreis“
+> ist unsere Karten-Scheibe. Wisch/Statistikseite am Handgelenk noch vom Nutzer zu prüfen.**
 
 ## 🧭 10.12.2026 abend — 1.4.0: Statistikseite, Farben, Zoom-Toggle, Look
 
@@ -83,12 +83,48 @@
   Indikatoren + FlatMesh-Kind, DeviceSpecs.borderGestureWidth, TestProbe.registerGestureArea.
 - Keine QML-Warnungen, keine Binding-Loops. Bitbake 1.4.0-r1 sauber (qmlcachegen ohne Warnung).
 
+### Gerätetest auf Uhr 1 (10.12. abend, r1 → r12) ✅/⚠️
+- **Roter Faden: die Pike hat ein eckiges Display.** Start-Log `gpxhike: screen 240x240 round = false
+  machine = pike flatTire = 0 border = 0.1` → `DeviceSpecs.hasRoundScreen` ist auf der Uhr **false**
+  (machine.conf hat einen leeren `[Display]`-Abschnitt). Alle Rundungs-Zweige (Treppenlayout 1.3.0,
+  „bezelRightMargin“) liefen auf der Uhr nie; der Nutzer sah immer die eckigen Werte (Maßstab/Abstand
+  5 %/4 % vom Rand, Statusblock in 1.3.0 bei `l(15)/l(16)`). Der „Kreis“, von dem der Nutzer spricht, ist
+  die abgedunkelte Karten-Scheibe des TrackCanvas (`rgba(0,0,0,0.30)`, r = 118 px). Der Statusblock sitzt
+  jetzt in der Ecke wie gewünscht: rechts 12 px, oben 12 px (gespiegelt zu den unteren Labels, nichts
+  wird abgeschnitten). Die Rundungszweige bleiben für runde Uhren (Host-Smoke-Test prüft sie mit 240 px
+  rund) — Bewusstsein: auf der Pike inaktiv.
+- **`WallClock is not a type` in StatsPage.qml (r1–r6):** Die StatsPage ließ sich auf der Uhr nicht
+  kompilieren (`Type StatsPage unavailable` → `StatsPage.qml:NN:5: WallClock is not a type`), obwohl
+  NavPage.qml dieselben Imports (`Nemo.Mce 1.0`) hat und läuft. Getestet: Inline-Komponente raus (r2),
+  JS-Import raus (r3), `mce-qt6`/`libngf-qt` in DEPENDS damit qmlcachegen die Module zur Build-Zeit
+  kennt (r4), minimaler Dateiinhalt (r5), Component-Reihenfolge in main.qml getauscht (r6) — alles ohne
+  Erfolg. **Lösung: zusätzliches `import org.asteroid.utils` in StatsPage.qml (r7+)** — warum auch immer
+  die Nemo-Mce-Typen in einer Datei ohne zweiten Plugin-Import nicht auflösbar sind (qmlcachegen
+  `--bare`/Importtabelle?); nicht weiter untersucht. Merken: jede QML-Datei, die Nemo.Mce-Typen nutzt,
+  importiert bei uns auch `org.asteroid.utils`.
+- Zoom-Button: zuerst links neben der Mitte (überlappt den linken Wisch-Indikator der Application) →
+  jetzt unten links über dem Maßstab, linksbündig mit ihm (r11).
+- Neuer Start-Log `gpxhike: screen …` (Auflösung, rund?, Machine, Border-Gesture-Breite) und
+  `gpxhike: layers = N (…)` bei jedem Layer-Wechsel (Field-Debugging: zeigt, ob die Statistikseite
+  geöffnet wurde) + `opening the statistics page`.
+- Ladelog r10/r11 sauber: Resume → NavPage, GPS an, Stale-Fix verworfen, kein QML-Fehler.
+- **Wisch-Injektion per `/system/bin/sendevent /dev/input/event1`** (cyttsp5_mt, MT-B, X/Y 0–240,
+  Tracking-Id): Kernel nimmt die Events an (getevent), MCE meldet bei Display aus „gesture ignored due
+  to display state“; mit Display an kam **kein** `opening the statistics page`-Log (r9) — entweder
+  schluckt lipstick/Qt die injizierten Touches, oder das Display war schon wieder aus (Timeout ~5 s).
+  Nicht geklärt → Wisch am Handgelenk prüfen. Kein `pkill` auf der Uhr (`kill <pid>`), `sendevent`
+  nur mit vollem Pfad.
+- **Screenshots:** `saveScreenshot` liefert live den *ersten Client-Frame* (jetzt mit dunklem Mesh,
+  SelectPage + CSD-Titelleiste „GPX Hike“), nicht die aktuelle Seite — für die Kartenseite unbrauchbar.
+- Zustand am Ende: 1:1.4.0-r11 installiert (r12 folgt mit Log-Kosmetik), Keeper läuft, Resume-Flag wie
+  vorgefunden gesetzt, keine App-Instanz läuft (Testunit gestoppt).
+
 ### Build/Install
-- IPK `asteroid-gpxhike_1.4.0-r1_armv7vehf-neon.ipk` in `~/asteroidos/gpxhike-dist/`,
-  `C:\Users\Heino\apps-dist`, `C:\Users\Heino\gpxhike-dist` (1.3.0-r3 dort entfernt), `verify.sh`
-  grün. **Noch nicht installiert** — Uhr war nicht per adb erreichbar; `install.sh` nimmt das IPK
-  per Glob. Nach der Installation: Journal auf QML-Fehler prüfen (`systemd-run`-Pfad s. Fallstrick 13),
-  StatsPage per Wisch am Handgelenk prüfen (Schriftgrößen/Schriftart der Uhr weichen vom Host ab).
+- IPK `asteroid-gpxhike_1.4.0-r12_armv7vehf-neon.ipk` in `~/asteroidos/gpxhike-dist/`,
+  `C:\Users\Heino\apps-dist`, `C:\Users\Heino\gpxhike-dist` (ältere entfernt), `verify.sh` grün.
+  Rezept: PV 1.4.0, PR r12, DEPENDS jetzt auch `mce-qt6 libngf-qt` (qmlcachegen kennt die QML-Module).
+- Host-Tests: Logik 87/87, Smoke 69/69 (StatsRow ist eine eigene Datei `StatsRow.qml`, Texte der
+  Statistikseite kommen aus main.qml, 1-s-Tick `statsTick` nur solange die Seite oben liegt).
 
 ## 🧭🔋 10.12.2026 — 1.3.0: Off-track-Vibrationsalarm, GPS 10 s, Strom sparen
 
@@ -627,11 +663,14 @@ sofort sichtbar (kein closeClient im Journal).
       Verwurf und GPS an/aus im Journal/dmesg bestätigt). Praxistest draußen weiter offen:
       Vibration (zwei mal mittellang), Treppenlayout der rechten Spalte, Alarm-Logik am Track,
       Strommessung ohne USB (bei USB suspendiert die Uhr nicht).
-- [ ] **1.4.0-r1 auf Uhr 1 installieren** (`gpxhike-dist/install.sh`, adb) und am Handgelenk prüfen:
-      Statusblock in der Ecke (16 px, Tinte der ersten Zeile an der Lünette), Punkt-/Höhenfarben,
-      Zoom-Button links (Erreichbarkeit, Icon verständlich?), Wisch nach links zur Statistikseite
-      (Wisch-Erkennung am rechten Rand vs. Zoom-Button), Restzeit-Plausibilität draußen. Nutzer-
-      Rückmeldung zu 1.3.0: Vibrationsalarm ok, Akku „etwas besser“.
+- [x] **1.4.0-r12 auf Uhr 1 installiert** (10.12. spät; Ladelog sauber, `round = false` erkannt).
+- [ ] **Praxistest 1.4.0 am Handgelenk (Nutzer):** Wisch vom rechten Rand nach links öffnet die
+      Statistikseite (im Journal: `gpxhike: opening the statistics page` / `layers = 2`), zurück per
+      Wisch nach rechts; Statusblock in der Ecke lesbar (16 px); Punkt-/Höhenfarben; Zoom-Button unten
+      links (Icon ⊖/⊕ verständlich?); Restzeit-Plausibilität draußen. Injektionstest per sendevent
+      lieferte kein Log — falls der Wisch nicht greift: `borderGestureWidth` 0.1 (24 px) am rechten
+      Rand, lipstick-Kompositor akzeptiert die rechte Kante nicht (Quelle geprüft), also App-Seite.
+      Nutzer-Rückmeldung zu 1.3.0: Vibrationsalarm ok, Akku „etwas besser“.
 - [ ] Akku-Option „GPS bei Display-aus pausieren" (Schalter in der Trackliste) — nur auf
       Wunsch des Nutzers; bisher: adaptives Intervall 1 s/5 s.
 - [ ] GPX-Track pushen + GPS-Praxistest draußen:
@@ -726,7 +765,21 @@ Neu bauen bei Bedarf:
     Länge (Ost/West) erfolgen. `font.pixelSize` ist int (15,6 → 16).
 17. `tests/host/run.sh` kopiert `src/qml/*` per Glob: neue QML/JS-Dateien müssen zusätzlich in
     `src/CMakeLists.txt` (qml_module) stehen, sonst fehlen sie im IPK.
-18. **Qt 6 `PositionSource.sourceError`-Enum:** `AccessError 0, ClosedError 1, UnknownSourceError 2,
+18. **Die Pike ist eckig:** `DeviceSpecs.hasRoundScreen` = false (machine.conf ohne `Display/ROUND`),
+   Framebuffer-Modus 240×240. Rundungs-Zweige im QML laufen auf der Uhr nicht; „der Kreis“ des
+    Nutzers ist die dunkle Karten-Scheibe des TrackCanvas. Beim Layout immer beide Zweige denken.
+19. **QML-Datei mit `Nemo.Mce`-Typen:** auf der Pike `WallClock is not a type`, wenn die Datei sonst
+    nur QML-Datei-Module importiert — mit zusätzlichem `import org.asteroid.utils` (oder anderem
+    Plugin-Modul) kompiliert sie (r7+). Ursache nicht geklärt (qmlcachegen `--bare`?). DEPENDS um
+    `mce-qt6 libngf-qt` ergänzt (schadet nicht, allein keine Abhilfe).
+20. Touch-Injektion `/system/bin/sendevent /dev/input/event1` (MT-B: 3 47 Slot, 3 57 Tracking-Id,
+    3 48/3a Major/Pressure, 3 53/36 X/Y 0–240, 1 330 BTN_TOUCH, 0 0 0 SYN): Kernel nimmt an, aber
+    kein Effekt in der App beobachtet; Display-Timeout ~5 s nach `req_display_state_on` beachten.
+    Kein `pkill`/`timeout` auf der Uhr. `saveScreenshot` zeigt nur den ersten Client-Frame.
+21. `systemd-run --unit=gpxhike-check` schlägt fehl, wenn die alte Unit noch läuft („already exists“)
+    → vorher `systemctl --user stop`; der Keeper relauncht die App bei Display-on mit Resume-Flag
+    auch dann, wenn eine per systemd-run gestartete Instanz läuft (zwei Instanzen possible).
+22. **Qt 6 `PositionSource.sourceError`-Enum:** `AccessError 0, ClosedError 1, UnknownSourceError 2,
    NoError 3, UpdateTimeoutError 4` (andere Reihenfolge als Qt 5!). 4 ist „noch kein Fix“, kein
    Fehlerbild. QML-Stub-Typen für Host-Tests können keine Typ-Enums → Konstanten per sed ersetzen
    (tests/host/run.sh).

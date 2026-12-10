@@ -187,17 +187,18 @@ Item {
         text: isFinite(page.altitude) ? Math.round(page.altitude) + " m" : "--"
     }
 
-    // Zoom toggle (left edge, vertically centred - free of the back button,
-    // the play button, the bottom labels and the edge indicators): switches
-    // between 500 m (zoomed out) and 50 m (zoomed in) and stays there for
-    // the lifetime of the app. The icon shows what the next press does.
+    // Zoom toggle (bottom left, above the scale label, aligned with it):
+    // switches between 500 m (zoomed out) and 50 m (zoomed in) and stays
+    // there for the lifetime of the app. The icon shows what the next press
+    // does. Not at the left edge: the swipe indicator sits there.
     IconButton {
         id: zoomButton
         iconName: page.zoomFar ? "ios-add-circle-outline" : "ios-remove-circle-outline"
         anchors {
             left: parent.left
-            verticalCenter: parent.verticalCenter
-            leftMargin: page.cornerMargin
+            bottom: scaleLabel.top
+            leftMargin: page.labelCornerMargin
+            bottomMargin: Dims.l(2)
         }
         onClicked: page.zoomToggleRequested()
     }

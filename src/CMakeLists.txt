@@ -15,6 +15,7 @@ asteroid_app_qml_module(${CMAKE_PROJECT_NAME}
 	qml/SelectPage.qml
 	qml/NavPage.qml
 	qml/StatsPage.qml
+	qml/StatsRow.qml
 	qml/TrackCanvas.qml
 	qml/gpx.js
 	qml/offtrack.js

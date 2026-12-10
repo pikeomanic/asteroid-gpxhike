@@ -22,7 +22,7 @@ getestet für Polar M600 / „pike").
   raus; man läuft auf dem Track, zoomt sie rein (mit Hysterese gegen
   Zappeln, seit 1.4.0 höchstens bis 50 m ran). So bleibt immer mindestens
   ein Teil des Tracks sichtbar.
-* **Zoom-Toggle** (seit 1.4.0): Der Button links neben der Mitte schaltet
+* **Zoom-Toggle** (seit 1.4.0): Der Button unten links über dem Maßstab schaltet
   zwischen 500 m (herausgezoomt) und 50 m (hineingezoomt) um; die
   Einstellung bleibt für die Laufzeit der App (auch über einen
   Trackwechsel), bis der Button erneut gedrückt wird, und schaltet den
@@ -178,7 +178,7 @@ lösen kein erneutes `do_configure` aus — dann vorher
 3. Play (unten) → GPS wird aktiv, nach dem Fix zentriert die Karte auf die
    eigene Position und skaliert automatisch (mindestens 50 m Radius).
 4. Pause (unten) → GPS aus. Play → weiter.
-5. Zoom-Button (links neben der Mitte) → schaltet zwischen 500 m und 50 m
+5. Zoom-Button (unten links über dem Maßstab) → schaltet zwischen 500 m und 50 m
    um (bleibt so, bis er erneut gedrückt wird).
 6. Wisch vom rechten Rand nach links → Statistikseite (Uhrzeit, Höhe,
    gegangen, bis Ziel, Dauer, Restzeit); Wisch nach rechts → zurück.
@@ -248,6 +248,14 @@ tests/host/run.sh     # erwartet: "SMOKE ALL PASSED"
   verlässt, verwirft sie.
 * **Zoom-Toggle** gilt für die Laufzeit der App (nicht persistent); die
   erste Betätigung schaltet den automatischen Zoom ab.
+* **Displayform:** Die Pike (Sony Smartwatch 3) hat ein **eckiges** Display —
+  `DeviceSpecs.hasRoundScreen` ist auf der Uhr `false` (machine.conf ohne
+  `Display/ROUND`, per Start-Log `gpxhike: screen 240x240 round = false`
+  verifiziert). Der „Kreis“ auf der Kartenseite ist die abgedunkelte
+  Karten-Scheibe des TrackCanvas, keine Lünette. Alle Rundungs-Zweige
+  (`DeviceSpecs.hasRoundScreen ? … : …`) sind für runde Uhnen gedacht und
+  laufen auf der Pike nicht; dort gelten die eckigen Werte (Maßstab/
+  Abstand 5 %/4 % vom Rand, Statusblock gespiegelt dazu in der Ecke).
 * Die Karte ist **nordausgerichtet** (keine Kompassrotation) — bewusst
   einfach gehalten; das GPS-Heading beim Wandern ist zu unzuverlässig.
 * Projektion: lokale equirectangular-Näherung um den Kartenmittelpunkt
