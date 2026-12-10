@@ -1,8 +1,119 @@
 # Projektstatus asteroid-gpxhike
 
-> Stand: 08.12.2026 (abend) — **1.2.0 auf Uhr 1: Pfeilspitze am nächsten Trackpunkt zeigt in
-> Gehrichtung; Akku-Maßnahmen umgesetzt (NMEA-Debug-Flut aus, adaptives GPS 1 s/5 s, Logging
-> gedrosselt, Zoom-Repaints gedrosselt). GPS-Fix bestätigt (s. u.), Provider r8.**
+> Stand: 10.12.2026 — **1.3.0 gebaut (IPK liegt bereit, noch NICHT auf der Uhr — keine adb-Verbindung):
+> Abweichungs-Alarm per Vibration, GPS 10 s bei Display aus, keine Repaints/Animationen ohne
+> Display, größere Statusschrift, rechte Spalte entlang der Lünette. Logiktests 55/55, UI-Smoke-Test
+> 23/23 auf dem Host.**
+
+## 🧭🔋 10.12.2026 — 1.3.0: Off-track-Vibrationsalarm, GPS 10 s, Strom sparen
+
+### Abweichungs-Alarm (`src/qml/offtrack.js`, neu) ✅
+- Reine Zustandsmaschine ohne Qt (headless testbar): `IDLE → ARMED → ALERTED → RESIGNED`.
+  On track = ≤ 10 m zur Tracklinie; scharf erst nach einem On-track-Fix der laufenden Play-Phase
+  (nach Start/Pause/Resume); > 15 m → `ALERT` (Vibration + 2-min-Timer); zurück ≤ 10 m → `CANCEL`;
+  Timer abgelaufen ohne Rückkehr → `REMIND` (zweite Vibration) + `RESIGNED` (ruht bis wieder on
+  track). 10–15 m = Hysterese, keine Zustandsänderung. Prüfung höchstens alle 10 s (`onFix`),
+  direkt nach einem neuen Fix. Reset bei startNavigation/pauseNavigation/leaveNavPage/selectTrack.
+- `main.qml`: `NonGraphicalFeedback { event: "notif_normal" }` (Nemo.Ngf, ngfd; Paket `libngf-qt`
+  → auf der Uhr `libngf-qt6-1`, `Provides: libngf-qt` wie bei mce-qt6) — auf pike greift
+  `ngfd-plugin-droid-vibrator`: `short = on=300` → „mittellang“. Muster „zwei mal mittellang“ =
+  `play()` + `play()` nach 600 ms (`secondBuzzTimer`). Erinnerungstimer `offTrackTimer` (120 s).
+  `offTrackAlert` färbt die Abstandsanzeige rot. Vibration folgt der Systemeinstellung
+  (ngfd `haptic.type = event` ist an `profile.current.vibrating.alert.enabled` gegated).
+- **Nebenbefund:** Das QtPositioning-geoclue-Plugin *emittiert beim Start die zwischengespeicherte
+  letzte Position* (`startUpdates()` → `positionUpdated(m_lastPosition)` aus
+  `~/.local/share/qtposition-geoclue`). Die kann von der letzten Wanderung stammen (Parkplatz = on
+  track) → hätte den Alarm sofort scharfgeschaltet und beim ersten echten Fix (30 km weiter) einen
+  Fehlalarm ausgelöst. Jetzt: Fixes älter als 120 s werden verworfen (`maxFixAgeMs`), max. 3 in
+  Folge (Schutz bei umlaufender Uhrzeit), danach fail-open. Log: `ignoring stale fix, age = … s`.
+
+### GPS-Rate & Strom ✅
+- `gpsIntervalOffMs` 5 s → **10 s** (Display aus), 1 s bei Display an. Verifiziert im
+  Provider-Quellcode (mer-hybris/geoclue-providers-hybris, `HybrisProvider::SetOptions`): das
+  QtPositioning-`updateInterval` geht als `UpdateInterval` an den Provider, der
+  `gnssSetPositionMode(..., updateInterval)` aufruft → der Chip wird wirklich umkonfiguriert
+  (MinimumInterval 1000 ms). Zusätzlich App-seitige Fix-Drossel (`lastFixMs`, 200 ms Toleranz)
+  als Sicherheitsnetz, falls der HAL schneller weiterliefert.
+- `SatelliteSource.active: navigating && displayOn` — Satelliten werden nur bei eingeschaltetem
+  Display abonniert (die Zähler füttern nur Labels; letzter Wert bleibt stehen). Hinweis: das
+  `updateInterval` der SatelliteSource war nie eine echte Ratensteuerung (das Plugin ruft dafür
+  kein SetOptions), nur ein Timer für Einzelabfragen.
+- Kein Neuzeichnen ohne Display: `TrackCanvas.repaintEnabled` (gebunden an MCE-Displayzustand);
+  Anfragen werden geparkt, beim Display-an genau ein Repaint. Zoom-`Behavior` nur bei Display an
+  (`enabled: displayOn`), GPS-Icon-Puls stoppt, wenn unsichtbar (eigene `SequentialAnimation`
+  mit `running: gpsIcon.visible`).
+- Nur neu rechnen, wenn sich die Position wirklich ändert (lat/lon/alt identisch → kein
+  `onNewPosition`, kein Repaint) — hilft, wenn der Receiver den letzten Fix wiederholt.
+- Canvas-Culling: `GPXJS.segmentBounds()` (getestet) + Sichtfenster-Culling im `onPaint`
+  (Segmente per Bounding-Box überspringen, „Stift absetzen“ außerhalb des Views, Sub-Pixel-Punkte
+  zusammenfassen) → Repaint-Kosten ∝ sichtbarem Trackteil statt Gesamtlänge.
+- Batterie-Polling (60 s, C++) nur bei Display an: `GpxFileList::setBatteryPolling(bool)`
+  (Q_INVOKABLE), geschaltet von `onDisplayOnChanged`; MCE-`battery_level_ind` aktualisiert weiter.
+- Logging weiter gedrosselt: Satelliten nur bei `inUse`-Wechsel (inView zappelt je Fix).
+
+### Layout ✅
+- Schriftgrößen (`Dims.l`, % der kleinsten Bildschirmkante; M600 240 px): Uhrzeit 6→7 (16,8 px),
+  Abstand 5→6 (14,4 px), Maßstab 4→5 (12 px), rechte Spalte 4,5→5,5 (13,2 px).
+- Rechte Spalte „nach oben rechts": geometrisch kann die **oberste** Ecke nicht weiter nach außen
+  (sie liegt bereits auf dem 45°-Punkt der Kreisscheibe). Deshalb Treppenlayout: jede Zeile
+  bekommt `rightMargin: page.bezelRightMargin(topY)` = `W/2 − sqrt(R² − (H/2 − y)²)` mit
+  `R = W/2 − Dims.l(1.5)`, d. h. die rechte Kante folgt der Rundung. Verifiziert im Host-Smoke-Test
+  (240×240): Batterie rechts 200,6 / Höhe 215,5 / SAT 225,5 (vorher alle 201,6); Eckenabstand
+  konstant 116,4 px (Radius 120). Nicht-runde Screens: unverändert `Dims.l(16)`.
+- Untere Labels (Abstand/Maßstab) behalten ihre 1.2.0-Ränder bewusst (Box-Ecke hängt über die
+  Lünette, Tinte liegt innen; der Nutzer will sie nicht nach innen).
+
+### Tests ✅
+- `tests/gpxtest.qml`: **55/55** (28 alt + 5 `segmentBounds` + 22 Zustandsmaschine). Stub für
+  libGLESv2 jetzt auch aus libQt6OpenGL/libQt6Quick (sonst fehlt `glGenerateMipmap`) — Rezept im
+  Testkopf aktualisiert.
+- **Neu: `tests/host/run.sh`** — UI-Smoke-Test des echten QML-Baums (main/NavPage/TrackCanvas)
+  gegen Stub-Module (`org.asteroid.controls`, `org.asteroid.utils`, `Nemo.Mce`, `Nemo.Ngf`,
+  `QtPositioning`, `TestProbe`) mit dem SDK-`qml`: kopiert `src/qml` nach /tmp, ersetzt die drei
+  Typ-Enums (`MceDisplay.DisplayOn`, `WallClock.Minute`,
+  `PositionSource.SatellitePositioningMethods` → 1; reine QML-Stubs können keine Typ-Enums),
+  lädt `main.qml` per Loader (Context-Property `gpxFiles` als Stub-QtObject) und fährt eine
+  Session durch: Track wählen → Start → Stale-Fix → On-track-Fix (armed) → Off-track innerhalb
+  10 s (gedrosselt) → nach 10,5 s Alarm (2 Buzzes, Alert an) → Display aus (10 s, Sats aus,
+  Canvas/NavPage gegated, Batterie-Polling aus) → zurück on track (Alert aus) → Pause (Reset) →
+  Neustart (IDLE, Off-track-Fix ohne Alarm). **23/23 PASS**, keine QML-Warnungen, kein
+  Binding-Loop. Dauert ~30 s (10-s-Rhythmus ist Echtzeit). Dims-Stub skaliert auf feste 240 px
+  (Offscreen-Screen meldet 800×800).
+- `qmllint` (SDK) parst alle QML ohne Syntaxfehler; Bitbake-Build (qmlcachegen inkl.
+  `offtrack.js`) ohne Warnungen.
+
+### Stromverbrauch: Einordnung (Frage nach MediaTek-Stromsparmodus) ℹ️
+- **Nicht messbar diese Session:** keine Uhr per adb verbunden (`adb devices` leer).
+- Was die App beeinflussen kann, ist jetzt umgesetzt: Zahl der Aufweckungen (GPS 10 s, Sats aus,
+  Batterie-Polling aus, keine Animation/Repaints) und Arbeit pro Aufweckung (Culling,
+  No-Change-Skip). Im Play-Modus mit Display aus ist der größte Verbraucher der **GPS-Chip selbst**
+  (MT6630 ~20–30 mA beim Tracking); CPU-seitig arbeitet die App nur noch ~ms pro 10 s.
+- CPU-Governor/cpuidle sind Kernel-Sache (Android-3.10-Kernel): zwischen den Aufweckungen geht die
+  CPU automatisch in Idle — das ist der „Stromsparmodus“, die App muss/kann ihn nicht anschalten.
+  Tiefere Suspend-Zustände (`/sys/power/state`, autosleep) blockiert unter AsteroidOS ohnehin, wer
+  Wakelocks hält (mnld/GPS-HAL, lipstick); OS-Ebene (laut Auftrag nicht anfassen).
+- **Mess-/Prüfbefehle für die nächste adb-Session (nur lesend):**
+  `cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor`,
+  `cat /sys/devices/system/cpu/cpu0/cpuidle/state*/name`,
+  `cat /sys/kernel/debug/suspend_stats` (ob überhaupt je suspendiert wurde),
+  `cat /sys/power/wake_lock` (wer Suspend blockiert),
+  `awk '{print $14+$15}' /proc/$(pidof asteroid-gpxhike)/stat` vor/nach 60 s Play-Display-aus
+  (App-CPU-Zeit), `cat /sys/class/power_supply/*/current_now` vor/nach.
+- Weitere (nicht umgesetzte) Hebel: GPS bei Display aus ganz pausieren (Schalter, s. u.),
+  Display-Timeout kürzer.
+
+### Build/Install
+- Rezept: PV 1.3.0, PR r1, `DEPENDS += libngf-qt`, `RDEPENDS += libngf-qt`. CMake: `offtrack.js`
+  in der QML-Modulliste. IPK:
+  `build/tmp/deploy/ipk/armv7vehf-neon/asteroid-gpxhike_1.3.0-r1_armv7vehf-neon.ipk` → nach
+  `~/asteroidos/gpxhike-dist/` kopiert (1.2.0-r2 dort ersetzt). **Noch nicht installiert** (keine
+  Uhr erreichbar). Installation wie gehabt via `gpxhike-dist/install.sh` (adb) — `libngf-qt6-1`
+  ist auf der Uhr bereits vorhanden (watch-packages.txt), `verify.sh` prüft die Abhängigkeiten.
+- **Offen für den Praxistest:** Vibration am Handgelenk (Stärke/Dauer „zwei mal mittellang“;
+  alternativ `notif_strong` = 2×500 ms auf dem Droid-Plugin), Layout der rechten Spalte (Treppen
+  → am Handgelenk prüfen, Screenshots sind weiter unbrauchbar), GPS-Rate 10 s im Journal
+  (`GPS interval = 10000 ms`) und Strommessung.
+
 
 ## 🧭🔋 08.12.2026 abend — Richtungs-Pfeil (1.2.0) + Akku-Maßnahmen
 
@@ -381,7 +492,8 @@ sofort sichtbar (kein closeClient im Journal).
 | Fertiges IPK | `~/asteroidos/asteroid-build/build/tmp/deploy/ipk/armv7vehf-neon/asteroid-gpxhike_1.0.0-r1_armv7vehf-neon.ipk` |
 | GPS-Runtime-IPKs | `~/asteroidos/gpxhike-dist/` — kuratierte Installationsmenge (10 IPKs + install.sh + verify.sh) |
 | Build-Logs | `/tmp/gpxhike-build*.log` (flüchtig) |
-| Logik-Tests | `tests/gpxtest.qml` (23 Checks, headless via SDK-`qml`, siehe README) |
+| Logik-Tests | `tests/gpxtest.qml` (55 Checks, headless via SDK-`qml`, siehe README) |
+| UI-Smoke-Test | `tests/host/run.sh` (echtes QML gegen Stub-Module, 23 Checks, ~30 s) |
 | AsteroidOS-Wissenskorpus | `~/asteroidos/asteroid-rag` (Clone von github.com/moWerk/asteroid-rag, s. unten) |
 | GPS-Rechte-Unit (reboot-stabil) | Uhr: `/etc/systemd/system/geoclue-hybris-gpsperms.service`; Vorlage: `~/asteroidos/asteroid-build/build/workspace/appends/geoclue-provider-hybris-hal/` (Provider-bbappend r7) |
 | EPO (AGPS) | Uhr: `/data/misc/gps/EPO.DAT` + `/usr/bin/mtk-gps-epo` (+ `.service/.timer`); Vorlagen im selben appends-Ordner; Upstream: AsteroidOS/meta-smartwatch PR #382 |
@@ -415,6 +527,9 @@ sofort sichtbar (kein closeClient im Journal).
 - [ ] Provider-bbappend r7 bauen (`bitbake geoclue-provider-hybris-hal`) und als IPK ausrollen,
       dann ist die Rechte-Frage paketiert; gpxhike 1.1.2-r2 (Connections-Fix) mitbauen.
 - [x] Provider r8 + gpxhike 1.2.0-r2 gebaut und auf Uhr 1 installiert (08.12. abend).
+- [ ] **1.3.0 auf Uhr 1 installieren** (`gpxhike-dist/install.sh`, adb) und Praxistest: Vibration
+      (zwei mal mittellang), Treppenlayout der rechten Spalte, Journal `GPS interval = 10000 ms`
+      beim Display-aus, Strommessung (Befehle s. o.).
 - [ ] Akku-Option „GPS bei Display-aus pausieren" (Schalter in der Trackliste) — nur auf
       Wunsch des Nutzers; bisher: adaptives Intervall 1 s/5 s.
 - [ ] GPX-Track pushen + GPS-Praxistest draußen:

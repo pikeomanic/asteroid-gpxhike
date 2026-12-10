@@ -1,0 +1,5 @@
+module Nemo.Mce
+singleton MceSim 1.0 MceSim.qml
+MceDisplay 1.0 MceDisplay.qml
+MceBatteryLevel 1.0 MceBatteryLevel.qml
+WallClock 1.0 WallClock.qml

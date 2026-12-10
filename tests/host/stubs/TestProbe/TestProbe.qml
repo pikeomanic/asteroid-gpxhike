@@ -1,0 +1,45 @@
+pragma Singleton
+import QtQuick
+import Nemo.Mce
+
+// Test plumbing for the host smoke test: the stub types register their
+// instances here, the harness injects GPS fixes / satellites / display state
+// and counts vibration requests.
+QtObject {
+    property var positionSource: null
+    property var satelliteSource: null
+    property int buzzCount: 0
+
+    function buzz(event) {
+        buzzCount++
+        console.log("SMOKE buzz (" + event + ") #" + buzzCount)
+    }
+
+    // ageMs: how old the fix is (0 = fresh); simulates the plugin's replayed
+    // cached position when > 0.
+    function emitFix(lat, lon, ageMs, alt, altValid) {
+        var src = positionSource
+        if (!src)
+            return
+        src.position = {
+            "coordinate": { "isValid": isFinite(lat) && isFinite(lon),
+                            "latitude": lat, "longitude": lon,
+                            "altitude": alt === undefined ? NaN : alt,
+                            "altitudeValid": altValid === undefined ? false : altValid },
+            "timestamp": new Date(Date.now() - (ageMs || 0)),
+            "horizontalAccuracy": 5
+        }
+    }
+
+    function emitSats(inView, inUse) {
+        var v = [], u = []
+        for (var i = 0; i < inView; i++) v.push({})
+        for (var j = 0; j < inUse; j++) u.push({})
+        satelliteSource.satellitesInView = v
+        satelliteSource.satellitesInUse = u
+    }
+
+    function setDisplayOn(on) {
+        MceSim.display.state = on ? 1 : 0
+    }
+}

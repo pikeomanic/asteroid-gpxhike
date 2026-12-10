@@ -1,0 +1,2 @@
+module TestProbe
+singleton TestProbe 1.0 TestProbe.qml

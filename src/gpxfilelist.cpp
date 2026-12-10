@@ -58,6 +58,19 @@ void GpxFileList::refreshBattery()
     updateBattery();
 }
 
+void GpxFileList::setBatteryPolling(bool enabled)
+{
+    // Called by the QML side with the MCE display state: while the display
+    // is off nobody reads the label, so the periodic wake-up is wasted.
+    if (enabled) {
+        updateBattery();
+        if (!m_batteryTimer.isActive())
+            m_batteryTimer.start();
+    } else {
+        m_batteryTimer.stop();
+    }
+}
+
 void GpxFileList::updateBattery()
 {
     // Same source MCE's battery-udev module derives its level from. Reading

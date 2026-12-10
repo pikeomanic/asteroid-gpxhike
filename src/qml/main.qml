@@ -18,9 +18,11 @@
 import QtQuick
 import QtPositioning
 import Nemo.Mce 1.0
+import Nemo.Ngf
 import org.asteroid.controls
 
 import "gpx.js" as GPXJS
+import "offtrack.js" as OffTrack
 
 Application {
     id: app
@@ -43,6 +45,11 @@ Application {
     property int satsInView: 0
     property int satsInUse: 0
 
+    // MCE display state (unknown = on). Drives the GPS rate, the satellite
+    // source, the zoom animation, canvas repaints and the battery polling.
+    readonly property bool displayOn:
+        !mceDisplay.valid || mceDisplay.state === MceDisplay.DisplayOn
+
     // Altitude from the GPS fix. Only trusted with a 3D fix, i.e. at least
     // four satellites in use; otherwise the NavPage shows "--".
     readonly property int minSatsForAltitude: 4
@@ -58,7 +65,10 @@ Application {
     // otherwise the middle of the track overview.
     readonly property var viewCenter: hasFix && position ? position : (overview ? overview.center : null)
 
+    // Zoom animation only while the display is on; with the display off the
+    // radius jumps straight to its new value (nothing is drawn anyway).
     Behavior on viewRadius {
+        enabled: app.displayOn
         NumberAnimation { duration: 700; easing.type: Easing.OutQuint }
     }
 
@@ -67,8 +77,9 @@ Application {
         // beroset's qtpositioning-geoclue plugin (geoclue 0.12 + hybris GNSS)
         name: "geoclue"
         // Battery: 1 Hz only while the display is on; with the display off
-        // (app resident, navigation continues) 5 s are plenty for a hiker
-        // and let the GNSS engine and the D-Bus/journal traffic idle more.
+        // (app resident, navigation continues) one fix every 10 s is plenty
+        // for a hiker. The interval is handed to the provider, which
+        // re-configures the GNSS engine with it (HybrisProvider::SetOptions).
         updateInterval: app.gpsIntervalMs
         active: app.navigating
         preferredPositioningMethods: PositionSource.SatellitePositioningMethods
@@ -86,12 +97,44 @@ Application {
             var c = positionSource.position.coordinate
             if (!c.isValid || !isFinite(c.latitude) || !isFinite(c.longitude))
                 return
+            var now = Date.now()
+
+            // The plugin replays its cached last known position when the
+            // source starts. That fix can be hours old (last hike) and must
+            // neither be shown nor count as "on track" for the alarm.
+            var ts = positionSource.position.timestamp
+            if (ts !== undefined && ts !== null && isFinite(ts.getTime())) {
+                var age = now - ts.getTime()
+                if (age > app.maxFixAgeMs && app.staleFixRejects < 3) {
+                    app.staleFixRejects++
+                    console.log("gpxhike: ignoring stale fix, age =", Math.round(age / 1000), "s")
+                    return
+                }
+            }
+
             app.gpsError = ""
             app.hasFix = true
+
+            // Safety net for the interval above: should the receiver keep
+            // pushing fixes faster, do the app's own work (distance,
+            // repaint) only once per interval. 200 ms tolerance for jitter.
+            if (now - app.lastFixMs < app.gpsIntervalMs - 200)
+                return
+            app.lastFixMs = now
+
             // Battery/logging: journald writes cost power on a watch, so log
             // the position only every 10th fix (still ~1/s when debugging).
             if ((app.positionLogCount++ % 10) === 0)
                 console.log("gpxhike: position", c.latitude, c.longitude)
+
+            // Nothing changed (receiver repeating its last fix while we
+            // stand still): no recalculation and no repaint needed.
+            var p = app.position
+            if (p && p.lat === c.latitude && p.lon === c.longitude
+                    && p.altValid === c.altitudeValid
+                    && (!c.altitudeValid || p.alt === c.altitude))
+                return
+
             app.position = {
                 "lat": c.latitude,
                 "lon": c.longitude,
@@ -105,25 +148,22 @@ Application {
 
     // Satellite diagnostics: the geoclue provider supports the Satellite
     // interface, so we can show how many satellites the receiver sees. The
-    // counts only feed a small label, so 5 s updates are enough (battery).
+    // counts only feed the status labels, so the source is only active
+    // while the display is on (battery); the last counts stay valid.
     SatelliteSource {
         id: satelliteSource
         name: "geoclue"
-        active: app.navigating
+        active: app.navigating && app.displayOn
         updateInterval: 5000
 
         onValidChanged: console.log("gpxhike: SatelliteSource valid =", valid)
         onActiveChanged: console.log("gpxhike: SatelliteSource active =", active)
         onSourceErrorChanged: console.log("gpxhike: SatelliteSource error =", sourceError)
 
-        onSatellitesInViewChanged: {
-            var n = satellitesInView.length
-            if (n !== app.satsInView)
-                console.log("gpxhike: satellites inView =", n, "inUse =", app.satsInUse)
-            app.satsInView = n
-        }
+        onSatellitesInViewChanged: app.satsInView = satellitesInView.length
         onSatellitesInUseChanged: {
             var n = satellitesInUse.length
+            // inView jitters with every fix; log only the count that matters
             if (n !== app.satsInUse)
                 console.log("gpxhike: satellites inUse =", n, "inView =", app.satsInView)
             app.satsInUse = n
@@ -136,11 +176,14 @@ Application {
     // not reachable) keeps the fast rate.
     MceDisplay { id: mceDisplay }
     readonly property int gpsIntervalOnMs: 1000
-    readonly property int gpsIntervalOffMs: 5000
-    readonly property int gpsIntervalMs:
-        mceDisplay.valid && mceDisplay.state !== MceDisplay.DisplayOn
-        ? gpsIntervalOffMs : gpsIntervalOnMs
+    readonly property int gpsIntervalOffMs: 10000
+    readonly property int gpsIntervalMs: displayOn ? gpsIntervalOnMs : gpsIntervalOffMs
     property int positionLogCount: 0
+    // Fix pacing / stale fix detection (see PositionSource.onPositionChanged)
+    property real lastFixMs: 0
+    property int staleFixRejects: 0
+    // Fixes older than this are the plugin's cached "last known position"
+    readonly property int maxFixAgeMs: 120000
 
     // ---------- keep resident across display-off ----------
     // lipstick closes the topmost app 5s after the display goes off, but
@@ -152,6 +195,72 @@ Application {
         app.setOverridesSystemGestures(app.track !== null)
     }
     onTrackChanged: syncOverrides()
+
+    // While the display is off nobody looks at the battery label: stop the
+    // kernel polling in GpxFileList (MCE's change signal still refreshes).
+    onDisplayOnChanged: gpxFiles.setBatteryPolling(displayOn)
+
+    // ---------- off-track alarm ----------
+    // Pure state machine in offtrack.js: it only sees the distance to the
+    // track (at most every 10 s) and says when to vibrate. Vibration goes
+    // through ngfd: "notif_normal" is the haptic "short" effect (a medium
+    // buzz of ~300 ms, no sound), played twice with a short pause.
+    property var offTrack: OffTrack.create()
+    property bool offTrackAlert: false
+
+    NonGraphicalFeedback {
+        id: offTrackFeedback
+        event: "notif_normal"
+    }
+
+    function vibrateTwice() {
+        offTrackFeedback.play()
+        secondBuzzTimer.start()
+    }
+
+    Timer {
+        id: secondBuzzTimer
+        interval: 600
+        onTriggered: offTrackFeedback.play()
+    }
+
+    // Reminder: still off track two minutes after the first alarm
+    Timer {
+        id: offTrackTimer
+        interval: OffTrack.REMIND_AFTER_MS
+        repeat: false
+        onTriggered: app.handleOffTrack(OffTrack.onReminder(app.offTrack, Date.now()))
+    }
+
+    function resetOffTrack() {
+        OffTrack.reset(offTrack)
+        offTrackAlert = false
+        offTrackTimer.stop()
+    }
+
+    function handleOffTrack(result) {
+        switch (result) {
+        case OffTrack.ALERT:
+            console.log("gpxhike: off-track alarm, distance =",
+                        Math.round(offTrack.lastDist), "m")
+            offTrackAlert = true
+            vibrateTwice()
+            offTrackTimer.restart()
+            break
+        case OffTrack.REMIND:
+            console.log("gpxhike: off-track reminder, monitoring paused until back on track")
+            vibrateTwice()
+            break
+        case OffTrack.CANCEL:
+            console.log("gpxhike: back on track, distance =", Math.round(offTrack.lastDist), "m")
+            offTrackAlert = false
+            offTrackTimer.stop()
+            break
+        case OffTrack.ARMED_NOW:
+            console.log("gpxhike: on track, off-track monitoring armed")
+            break
+        }
+    }
 
     Connections {
         target: layerStack
@@ -181,6 +290,8 @@ Application {
             "nextLon": res.next ? res.next.lon : NaN
         }
         updateScale(res.dist)
+        // Off-track alarm: evaluated right after the fix, at most every 10 s
+        handleOffTrack(OffTrack.onFix(offTrack, res.dist, Date.now()))
     }
 
     // Automatic zoom: the view radius follows the current distance to the
@@ -211,6 +322,9 @@ Application {
         navigating = false
         distanceToTrack = NaN
         nearestPoint = null
+        lastFixMs = 0
+        staleFixRejects = 0
+        resetOffTrack()
         viewRadius = overview.radius
         gpxFiles.lastTrackPath = file.path
         layerStack.push(navLayer)
@@ -223,6 +337,10 @@ Application {
         }
         console.log("gpxhike: startNavigation")
         gpsError = ""
+        // The alarm only arms once we have been on track in this play phase
+        resetOffTrack()
+        lastFixMs = 0
+        staleFixRejects = 0
         navigating = true
         // Ask the keeper daemon to bring us back on the next wake-up
         gpxFiles.setResumeFlag(true)
@@ -232,12 +350,14 @@ Application {
     function pauseNavigation() {
         navigating = false
         gpxFiles.setResumeFlag(false)
+        resetOffTrack()
     }
 
     // Called when the navigation page is popped (back swipe or arrow)
     function leaveNavPage() {
         navigating = false
         gpxFiles.setResumeFlag(false)
+        resetOffTrack()
         track = null
         overview = null
         position = null
@@ -252,6 +372,7 @@ Application {
     // into navigation with the last track.
     Component.onCompleted: {
         console.log("gpxhike: battery", gpxFiles.batteryPercent, "%")
+        gpxFiles.setBatteryPolling(displayOn)
         console.log("gpxhike: started, resumeFlag =", gpxFiles.hasResumeFlag(),
                     "lastTrack =", gpxFiles.lastTrackPath)
         if (gpxFiles.hasResumeFlag()) {
@@ -306,6 +427,8 @@ Application {
             satsInUse: app.satsInUse
             altitude: app.altitude
             altitudeAvailable: app.altitudeAvailable
+            displayOn: app.displayOn
+            offTrackAlert: app.offTrackAlert
             onStartRequested: app.startNavigation()
             onPauseRequested: app.pauseNavigation()
         }

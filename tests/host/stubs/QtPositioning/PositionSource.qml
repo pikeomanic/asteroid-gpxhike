@@ -1,0 +1,23 @@
+import QtQuick
+import TestProbe
+
+// Host-test stand-in for QtPositioning PositionSource. Fixes are injected by
+// the test harness (TestProbe.emitFix); position is a plain JS object with
+// the members main.qml reads, and every injected fix is a new object so the
+// auto-generated positionChanged signal fires.
+QtObject {
+    id: src
+    property string name: ""
+    property int updateInterval: 0
+    property bool active: false
+    property int preferredPositioningMethods: 0
+    property bool valid: active
+    property int sourceError: 0
+    property var position: {
+        "coordinate": { "isValid": false, "latitude": NaN, "longitude": NaN,
+                        "altitude": NaN, "altitudeValid": false },
+        "timestamp": new Date(0),
+        "horizontalAccuracy": NaN
+    }
+    Component.onCompleted: TestProbe.positionSource = src
+}

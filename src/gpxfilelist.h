@@ -57,6 +57,9 @@ public:
     /*! Re-reads the battery charge right away (e.g. when MCE reports a change). */
     Q_INVOKABLE void refreshBattery();
 
+    /*! Starts/stops the once-a-minute battery poll (display on/off). */
+    Q_INVOKABLE void setBatteryPolling(bool enabled);
+
     Q_INVOKABLE void rescan();
 
     /*! Reads a file as UTF-8 text. Returns a null string on error. */

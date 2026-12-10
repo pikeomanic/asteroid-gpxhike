@@ -1,0 +1,3 @@
+module QtPositioning
+PositionSource 1.0 PositionSource.qml
+SatelliteSource 1.0 SatelliteSource.qml

@@ -141,6 +141,30 @@ function trackOverview(track) {
 }
 
 /*!
+ * Lat/lon bounding box of every segment (used by the canvas to skip the
+ * segments that are outside the visible area): [{minLat, maxLat, minLon,
+ * maxLon}, ...] in segment order.
+ */
+function segmentBounds(segments) {
+    var bounds = []
+    for (var s = 0; s < segments.length; s++) {
+        var seg = segments[s]
+        var b = { minLat: Infinity, maxLat: -Infinity, minLon: Infinity, maxLon: -Infinity }
+        for (var i = 0; i < seg.length; i++) {
+            var p = seg[i]
+            if (p.lat < b.minLat) b.minLat = p.lat
+            if (p.lat > b.maxLat) b.maxLat = p.lat
+            if (p.lon < b.minLon) b.minLon = p.lon
+            if (p.lon > b.maxLon) b.maxLon = p.lon
+        }
+        if (seg.length === 0)
+            b = { minLat: NaN, maxLat: NaN, minLon: NaN, maxLon: NaN }
+        bounds.push(b)
+    }
+    return bounds
+}
+
+/*!
  * Distance in meters from (lat, lon) to the nearest point ON the track
  * (point-to-polyline, not just point-to-vertex).
  * Returns { dist: meters, point: {lat, lon} } or null for empty tracks.

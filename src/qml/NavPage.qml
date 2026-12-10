@@ -24,7 +24,7 @@ import "gpx.js" as GPXJS
 
 // Navigation page: track map centered on the own position, distance to the
 // track, start/pause control and back button. Top row: time (left) and
-// battery, altitude and satellite count (right).
+// battery, altitude and satellite count (right, following the round bezel).
 Item {
     id: page
 
@@ -46,6 +46,10 @@ Item {
     property string gpsErrorText: ""
     property int satsInView: 0
     property int satsInUse: 0
+    // MCE display state (unknown = on): nothing is drawn while it is off
+    property bool displayOn: true
+    // The off-track alarm has fired: highlight the distance to the track
+    property bool offTrackAlert: false
 
     signal startRequested()
     signal pauseRequested()
@@ -54,6 +58,21 @@ Item {
     readonly property real cornerMargin: DeviceSpecs.hasRoundScreen ? Dims.l(8) : Dims.iconButtonMargin
     readonly property real labelCornerMargin: DeviceSpecs.hasRoundScreen ? Dims.w(12) : Dims.w(5)
     readonly property real labelBottomMargin: DeviceSpecs.hasRoundScreen ? Dims.h(13) : Dims.h(4)
+
+    // Right margin for a label whose top edge is at topY, so that its
+    // top-right corner sits just inside the round bezel. On a round screen
+    // the lower a label is, the further right it may go; the labels of the
+    // right column therefore follow the curve (staircase) instead of
+    // sharing one margin, which would push them towards the center.
+    function bezelRightMargin(topY) {
+        if (!DeviceSpecs.hasRoundScreen)
+            return Dims.l(16)
+        var radius = Math.min(width, height) / 2 - Dims.l(1.5)
+        var dy = height / 2 - topY
+        if (dy <= 0)
+            return Dims.l(1.5)
+        return width / 2 - Math.sqrt(Math.max(0, radius * radius - dy * dy))
+    }
 
     TrackCanvas {
         id: map
@@ -64,6 +83,7 @@ Item {
         viewRadius: page.viewRadius
         nearestPoint: page.nearestPoint
         hasFix: page.hasFix
+        repaintEnabled: page.displayOn
     }
 
     // Data sources for the status labels
@@ -102,7 +122,7 @@ Item {
             leftMargin: Dims.w(1)
             verticalCenter: backButton.verticalCenter
         }
-        font.pixelSize: Dims.l(6)
+        font.pixelSize: Dims.l(7)
         font.bold: true
         color: "#ffffff"
         opacity: 0.9
@@ -118,9 +138,9 @@ Item {
             top: parent.top
             right: parent.right
             topMargin: Dims.l(15)
-            rightMargin: Dims.l(16)
+            rightMargin: page.bezelRightMargin(batteryLabel.anchors.topMargin)
         }
-        font.pixelSize: Dims.l(4.5)
+        font.pixelSize: Dims.l(5.5)
         color: "#ffffff"
         opacity: 0.85
         style: Text.Outline
@@ -135,9 +155,9 @@ Item {
             top: batteryLabel.bottom
             right: parent.right
             topMargin: Dims.l(1)
-            rightMargin: Dims.l(16)
+            rightMargin: page.bezelRightMargin(altitudeLabel.y)
         }
-        font.pixelSize: Dims.l(4.5)
+        font.pixelSize: Dims.l(5.5)
         color: "#ffffff"
         opacity: 0.85
         style: Text.Outline
@@ -166,15 +186,15 @@ Item {
             rightMargin: page.labelCornerMargin
             bottomMargin: page.labelBottomMargin
         }
-        font.pixelSize: Dims.l(5)
+        font.pixelSize: Dims.l(6)
         font.bold: true
-        color: "#ffd23f"
+        color: page.offTrackAlert ? "#ff7a70" : "#ffd23f"
         style: Text.Outline
         styleColor: "#000000"
         text: page.hasFix ? GPXJS.fmtDist(page.distanceToTrack) : ""
     }
 
-    // Current view radius as scale reference (bottom left, small font)
+    // Current view radius as scale reference (bottom left)
     Label {
         id: scaleLabel
         anchors {
@@ -183,7 +203,7 @@ Item {
             leftMargin: page.labelCornerMargin
             bottomMargin: page.labelBottomMargin
         }
-        font.pixelSize: Dims.l(4)
+        font.pixelSize: Dims.l(5)
         color: "#ffffff"
         opacity: 0.55
         style: Text.Outline
@@ -200,9 +220,9 @@ Item {
             top: altitudeLabel.bottom
             right: parent.right
             topMargin: Dims.l(1)
-            rightMargin: Dims.l(16)
+            rightMargin: page.bezelRightMargin(satsLabel.y)
         }
-        font.pixelSize: Dims.l(4.5)
+        font.pixelSize: Dims.l(5.5)
         color: page.satsInUse > 0 ? "#8aff5e" : "#ffffff"
         opacity: 0.8
         style: Text.Outline
@@ -228,10 +248,17 @@ Item {
             height: width
             color: "#ffffff"
 
-            SequentialAnimation on opacity {
+            // Pulse while waiting for the fix. A standalone animation with a
+            // bound running property (instead of "Animation on opacity") so
+            // it is guaranteed to stop while the icon is invisible: an
+            // infinite animation on a hidden item would otherwise keep the
+            // animation driver busy (battery).
+            SequentialAnimation {
+                id: gpsPulse
+                running: gpsIcon.visible
                 loops: Animation.Infinite
-                NumberAnimation { from: 1; to: 0.15; duration: 900; easing.type: Easing.InOutQuad }
-                NumberAnimation { from: 0.15; to: 1; duration: 900; easing.type: Easing.InOutQuad }
+                NumberAnimation { target: gpsIcon; property: "opacity"; from: 1; to: 0.15; duration: 900; easing.type: Easing.InOutQuad }
+                NumberAnimation { target: gpsIcon; property: "opacity"; from: 0.15; to: 1; duration: 900; easing.type: Easing.InOutQuad }
             }
         }
 

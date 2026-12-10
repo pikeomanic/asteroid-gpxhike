@@ -1,18 +1,22 @@
 import QtQuick
 import "../src/qml/gpx.js" as GPXJS
+import "../src/qml/offtrack.js" as OT
 
-// Logic test for gpx.js (GPX parsing, track geometry, formatting).
+// Logic test for gpx.js and offtrack.js (GPX parsing, track geometry,
+// formatting, off-track alarm state machine).
 // Run with the host Qt from the AsteroidOS SDK:
-//   QT_PLUGIN_PATH=<sdk>/usr/lib/plugins \
-//   QML2_IMPORT_PATH=<sdk>/usr/lib/qml \
+//   SDK=/usr/local/oecore-x86_64/sysroots/x86_64-oesdk-linux
+//   QT_PLUGIN_PATH=$SDK/usr/lib/plugins QML2_IMPORT_PATH=$SDK/usr/lib/qml \
 //   QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
-//   LD_LIBRARY_PATH=/tmp/qt-gl <sdk>/usr/bin/qml tests/gpxtest.qml
-// where <sdk> = /usr/local/oecore-x86_64/sysroots/x86_64-oesdk-linux
+//   LD_LIBRARY_PATH=/tmp/qt-gl $SDK/usr/bin/qml tests/gpxtest.qml
 // /tmp/qt-gl holds a stub libGLESv2.so.2 (the SDK lacks it). Recreate with:
-//   nm -D --undefined-only <sdk>/usr/lib/libQt6Gui.so.6 | awk '{print $2}' \
-//     | grep -E '^gl[A-Z]' | sort -u | while read s; do echo "void $s(void){abort();}"; done \
-//     > /tmp/stub.c && echo '#include <stdlib.h>' | cat - /tmp/stub.c > /tmp/stub2.c \
-//     && cc -shared -fPIC /tmp/stub2.c -o /tmp/qt-gl/libGLESv2.so.2
+//   (nm -D --undefined-only $SDK/usr/lib/libQt6Gui.so.6 \
+//      $SDK/usr/lib/libQt6OpenGL.so.6 $SDK/usr/lib/libQt6Quick.so.6 \
+//      | awk '{print $2}' | grep -E '^gl[A-Z]' | sort -u) \
+//    | while read s; do echo "void $s(void){abort();}"; done > /tmp/stub.c \
+//    && echo '#include <stdlib.h>' | cat - /tmp/stub.c > /tmp/stub2.c \
+//    && mkdir -p /tmp/qt-gl \
+//    && cc -shared -fPIC /tmp/stub2.c -o /tmp/qt-gl/libGLESv2.so.2
 
 Item {
     width: 4
@@ -105,6 +109,64 @@ Item {
 
         check("empty gpx -> null", GPXJS.parseGpx('<gpx></gpx>') === null)
         check("garbage -> null", GPXJS.parseGpx('not xml at all') === null)
+
+        // Bounding boxes per segment (canvas culling)
+        var sb = GPXJS.segmentBounds(t.segments)
+        check("bounds: one per segment", sb.length === 2)
+        check("bounds: segment 0 (north-south line)",
+              sb[0].minLat === 50.0 && sb[0].maxLat === 50.001 && sb[0].minLon === 8.0 && sb[0].maxLon === 8.0,
+              JSON.stringify(sb[0]))
+        check("bounds: segment 1 (east-west line)",
+              sb[1].minLat === 50.0 && sb[1].maxLat === 50.0 && sb[1].minLon === 8.0005 && sb[1].maxLon === 8.001,
+              JSON.stringify(sb[1]))
+        var emptyB = GPXJS.segmentBounds([[]])[0]
+        check("bounds: empty segment -> NaN box", emptyB.minLat !== emptyB.minLat)
+        check("bounds: no segments", GPXJS.segmentBounds([]).length === 0)
+
+        // ---- off-track alarm state machine --------------------------------
+        var T0 = 1700000000000
+        var m = OT.create()
+        check("ot: starts idle", m.state === OT.IDLE)
+        check("ot: off track while idle -> nothing", OT.onFix(m, 120, T0) === OT.NOTHING && m.state === OT.IDLE)
+        check("ot: still idle after 10 s off track", OT.onFix(m, 95, T0 + 10000) === OT.NOTHING && m.state === OT.IDLE)
+        check("ot: on track -> armed", OT.onFix(m, 7, T0 + 20000) === OT.ARMED_NOW && m.state === OT.ARMED)
+        check("ot: leaving the track within 10 s is throttled",
+              OT.onFix(m, 40, T0 + 25000) === OT.NOTHING && m.state === OT.ARMED)
+        check("ot: > 15 m after 10 s -> alert", OT.onFix(m, 16.5, T0 + 30000) === OT.ALERT && m.state === OT.ALERTED)
+        check("ot: reminder timer fires while alerted -> remind",
+              OT.onReminder(m, T0 + 150000) === OT.REMIND && m.state === OT.RESIGNED)
+        check("ot: resigned: off track stays quiet", OT.onFix(m, 50, T0 + 160000) === OT.NOTHING && m.state === OT.RESIGNED)
+        check("ot: resigned: between 10 and 15 m stays quiet",
+              OT.onFix(m, 12, T0 + 170000) === OT.NOTHING && m.state === OT.RESIGNED)
+        check("ot: resigned: back on track -> armed again",
+              OT.onFix(m, 9, T0 + 180000) === OT.ARMED_NOW && m.state === OT.ARMED)
+
+        // Second alarm cycle with return inside the 2 minutes
+        check("ot: alert again", OT.onFix(m, 30, T0 + 190000) === OT.ALERT && m.state === OT.ALERTED)
+        check("ot: hysteresis: 12 m does not cancel the alarm",
+              OT.onFix(m, 12, T0 + 200000) === OT.NOTHING && m.state === OT.ALERTED)
+        check("ot: back <= 10 m -> cancel", OT.onFix(m, 10, T0 + 210000) === OT.CANCEL && m.state === OT.ARMED)
+        check("ot: reminder timer after cancel -> nothing", OT.onReminder(m, T0 + 310000) === OT.NOTHING)
+        check("ot: 15 m exactly is not off track", OT.onFix(m, 15, T0 + 220000) === OT.NOTHING && m.state === OT.ARMED)
+
+        // Alert, no return: reminder after 2 min, then quiet until on track
+        check("ot: alert (3rd)", OT.onFix(m, 100, T0 + 230000) === OT.ALERT && m.state === OT.ALERTED)
+        check("ot: still off track at +2 min -> remind, then resigned",
+              OT.onReminder(m, T0 + 350000) === OT.REMIND && m.state === OT.RESIGNED)
+        check("ot: resigned: far off track -> nothing", OT.onFix(m, 500, T0 + 360000) === OT.NOTHING && m.state === OT.RESIGNED)
+
+        // Reset on start / pause / leaving the page
+        OT.reset(m)
+        check("ot: reset -> idle, next on-track fix arms", m.state === OT.IDLE
+              && OT.onFix(m, 3, T0 + 370000) === OT.ARMED_NOW && m.state === OT.ARMED)
+
+        // Unknown distance never changes the state
+        var m2 = OT.create()
+        check("ot: NaN while idle -> nothing", OT.onFix(m2, NaN, T0) === OT.NOTHING && m2.state === OT.IDLE)
+        OT.reset(m2)
+        check("ot: armed then NaN -> nothing, stays armed",
+              OT.onFix(m2, 2, T0 + 10000) === OT.ARMED_NOW && OT.onFix(m2, NaN, T0 + 20000) === OT.NOTHING
+              && m2.state === OT.ARMED)
 
         console.log(failures === 0 ? "ALL TESTS PASSED" : failures + " TESTS FAILED")
         Qt.quit()
