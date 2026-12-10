@@ -9,6 +9,21 @@ QtObject {
     property var positionSource: null
     property var satelliteSource: null
     property int buzzCount: 0
+    // BorderGestureArea stubs register here; the harness triggers the one
+    // with acceptsLeft (the NavPage's swipe-to-stats area).
+    property var gestureAreas: []
+
+    function registerGestureArea(area) {
+        gestureAreas.push(area)
+        gestureAreas = gestureAreas
+    }
+
+    // Delivers a "left" swipe as the real border gesture area does
+    function swipeLeft() {
+        for (var i = 0; i < gestureAreas.length; i++)
+            if (gestureAreas[i].acceptsLeft)
+                gestureAreas[i].trigger("left")
+    }
 
     function buzz(event) {
         buzzCount++

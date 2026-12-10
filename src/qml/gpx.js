@@ -170,17 +170,21 @@ function segmentBounds(segments) {
  * Returns { dist: meters, point: {lat, lon} } or null for empty tracks.
  */
 // Nearest point on the track to (lat, lon). Returns
-//   { dist, point, next }
+//   { dist, point, next, along }
 // dist: meters, point: {lat, lon} on the track (vertex or projected onto a
 // segment), next: {lat, lon} of the track point that FOLLOWS in track order
 // (so a direction arrow can point the way ahead). At the end of a segment
 // the heading of the last leg is extrapolated; for a single-point segment
-// next is null.
-function nearestOnTrack(segments, lat, lon) {
+// next is null. along: meters from the start of the track to the nearest
+// point, if a trackLengths() result is passed as the fourth argument
+// (NaN otherwise).
+function nearestOnTrack(segments, lat, lon, lengths) {
     var bestD2 = Infinity
     var bestPoint = null
     var bestNext = null
+    var bestAlong = NaN
     var cosLat = Math.cos(lat * DEG2RAD)
+    var haveLen = lengths !== undefined && lengths !== null
 
     // Track point ahead of seg[i] in track order
     function nextAhead(seg, i) {
@@ -190,6 +194,17 @@ function nearestOnTrack(segments, lat, lon) {
             return { lat: 2 * seg[i].lat - seg[i - 1].lat,
                      lon: 2 * seg[i].lon - seg[i - 1].lon }
         return null
+    }
+
+    // Meters along the whole track for vertex i of segment s, or for the
+    // point at parameter t (0..1) on the leg from vertex i-1 to vertex i.
+    function alongAt(s, i, t) {
+        if (!haveLen)
+            return NaN
+        var base = lengths.start[s] + lengths.cum[s][t === undefined ? i : i - 1]
+        if (t !== undefined)
+            base += t * (lengths.cum[s][i] - lengths.cum[s][i - 1])
+        return base
     }
 
     for (var s = 0; s < segments.length; s++) {
@@ -205,6 +220,7 @@ function nearestOnTrack(segments, lat, lon) {
                 bestD2 = d2
                 bestPoint = p
                 bestNext = nextAhead(seg, i)
+                bestAlong = alongAt(s, i)
             }
 
             // Distance to the line segment from the previous track point
@@ -230,6 +246,7 @@ function nearestOnTrack(segments, lat, lon) {
                     // Between q and p the way continues towards p; at the
                     // vertex itself (t == 1) the next point after p is meant.
                     bestNext = (t < 1 - 1e-9) ? p : nextAhead(seg, i)
+                    bestAlong = alongAt(s, i, t)
                 }
             }
         }
@@ -237,7 +254,51 @@ function nearestOnTrack(segments, lat, lon) {
 
     if (bestPoint === null)
         return null
-    return { dist: Math.sqrt(bestD2), point: bestPoint, next: bestNext }
+    return { dist: Math.sqrt(bestD2), point: bestPoint, next: bestNext, along: bestAlong }
+}
+
+// Distance in meters between two {lat, lon} points (same local
+// equirectangular approximation as nearestOnTrack).
+function distanceM(a, b) {
+    var dy = (b.lat - a.lat) * DEG2RAD * EARTH_RADIUS
+    var dx = (b.lon - a.lon) * DEG2RAD * EARTH_RADIUS
+             * Math.cos((a.lat + b.lat) / 2 * DEG2RAD)
+    return Math.sqrt(dx * dx + dy * dy)
+}
+
+/*!
+ * Cumulative lengths of a track for progress statistics:
+ *   { cum:   [ [meters from the segment's first point to vertex i, ...], ... ],
+ *     start: [ meters along the whole track at the first vertex of each segment ],
+ *     total: meters }
+ * Segments are treated as one continuous line: the gap between the end of a
+ * segment and the start of the next one (a GPS dropout in a recording) counts
+ * as a leg. Pass the result to nearestOnTrack() to get the projected position
+ * "along" the track.
+ */
+function trackLengths(segments) {
+    var cum = [], start = [], total = 0
+    for (var s = 0; s < segments.length; s++) {
+        var seg = segments[s], c = [0]
+        for (var i = 1; i < seg.length; i++)
+            c.push(c[i - 1] + distanceM(seg[i - 1], seg[i]))
+        start.push(total)
+        cum.push(c)
+        if (c.length > 0)
+            total += c[c.length - 1]
+        if (s + 1 < segments.length && seg.length > 0 && segments[s + 1].length > 0)
+            total += distanceM(seg[seg.length - 1], segments[s + 1][0])
+    }
+    return { cum: cum, start: start, total: total }
+}
+
+/*!
+ * Progress along the track of a nearestOnTrack() result that was computed
+ * with the optional lengths argument: meters from the start of the track.
+ * NaN if the lengths were not passed.
+ */
+function progressAlong(res) {
+    return res && isFinite(res.along) ? res.along : NaN
 }
 
 // Human readable distance, rounded to reduce display jitter.

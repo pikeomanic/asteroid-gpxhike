@@ -6,3 +6,4 @@ IconButton 1.0 IconButton.qml
 Label 1.0 Label.qml
 LayerStack 1.0 LayerStack.qml
 ListItem 1.0 ListItem.qml
+BorderGestureArea 1.0 BorderGestureArea.qml

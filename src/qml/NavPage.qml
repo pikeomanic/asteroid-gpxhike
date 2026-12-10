@@ -23,18 +23,21 @@ import org.asteroid.utils
 import "gpx.js" as GPXJS
 
 // Navigation page: track map centered on the own position, distance to the
-// track, start/pause control and back button. Top row: time (left) and
-// battery, altitude and satellite count (right, following the round bezel).
+// track, start/pause control, zoom toggle and back button. Top row: time
+// (left) and battery, altitude and satellite count (top right corner, same
+// margins as the two bottom labels). A swipe from the right edge to the
+// left opens the statistics page (StatsPage).
 Item {
     id: page
 
     property int depth
     property var pop
 
-    // Altitude (meters) from the GPS position; altitudeAvailable is only
-    // true with a 3D fix (see main.qml: minSatsForAltitude).
+    // Altitude (meters) from the GPS fix. altitudeCurrent is only true with
+    // a 3D fix (see main.qml: minSatsForAltitude); otherwise the last known
+    // value is shown in grey, "--" if there never was one.
     property real altitude: NaN
-    property bool altitudeAvailable: false
+    property bool altitudeCurrent: false
 
     property var track: null
     property var viewCenter: null
@@ -43,35 +46,49 @@ Item {
     property bool navigating: false
     property real distanceToTrack: NaN
     property var nearestPoint: null
+    // Colour of the own-position dot (see main.qml: positionColor)
+    property color positionColor: "#9a9a9a"
     property string gpsErrorText: ""
     property int satsInView: 0
     property int satsInUse: 0
     // MCE display state (unknown = on): nothing is drawn while it is off
     property bool displayOn: true
+    // The stats page lies on top of this layer: nothing to draw either
+    property bool covered: false
     // The off-track alarm has fired: highlight the distance to the track
     property bool offTrackAlert: false
+    // Zoom toggle state (main.qml: toggleZoom)
+    property bool zoomManual: false
+    property bool zoomFar: false
+
+    readonly property color colorGreen: "#8aff5e"
+    readonly property color colorGrey: "#9a9a9a"
 
     signal startRequested()
     signal pauseRequested()
+    signal zoomToggleRequested()
+    signal statsRequested()
 
     // Padding that keeps controls inside the bezel on round screens
     readonly property real cornerMargin: DeviceSpecs.hasRoundScreen ? Dims.l(8) : Dims.iconButtonMargin
     readonly property real labelCornerMargin: DeviceSpecs.hasRoundScreen ? Dims.w(12) : Dims.w(5)
     readonly property real labelBottomMargin: DeviceSpecs.hasRoundScreen ? Dims.h(13) : Dims.h(4)
+    // The status block sits in the top right corner like the two bottom
+    // labels, mirrored: same distance from the right edge, the first line
+    // as far from the top as the bottom labels are from the bottom.
+    readonly property real statusTopMargin: labelBottomMargin + Dims.l(1)
+    readonly property real statusFontSize: Dims.l(6.5)
 
-    // Right margin for a label whose top edge is at topY, so that its
-    // top-right corner sits just inside the round bezel. On a round screen
-    // the lower a label is, the further right it may go; the labels of the
-    // right column therefore follow the curve (staircase) instead of
-    // sharing one margin, which would push them towards the center.
-    function bezelRightMargin(topY) {
-        if (!DeviceSpecs.hasRoundScreen)
-            return Dims.l(16)
-        var radius = Math.min(width, height) / 2 - Dims.l(1.5)
-        var dy = height / 2 - topY
-        if (dy <= 0)
-            return Dims.l(1.5)
-        return width / 2 - Math.sqrt(Math.max(0, radius * radius - dy * dy))
+    // Swipe from the right edge to the left: open the statistics page.
+    // Presses outside the border strip are not accepted and reach the
+    // buttons; the left edge belongs to the LayerStack's back gesture.
+    BorderGestureArea {
+        anchors.fill: parent
+        acceptsLeft: true
+        onGestureFinished: (gesture) => {
+            if (gesture === "left")
+                page.statsRequested()
+        }
     }
 
     TrackCanvas {
@@ -83,7 +100,8 @@ Item {
         viewRadius: page.viewRadius
         nearestPoint: page.nearestPoint
         hasFix: page.hasFix
-        repaintEnabled: page.displayOn
+        userColor: page.positionColor
+        repaintEnabled: page.displayOn && !page.covered
     }
 
     // Data sources for the status labels
@@ -131,39 +149,57 @@ Item {
         text: Qt.formatDateTime(wallClock.time, "HH:mm")
     }
 
-    // Battery charge in percent (top right, inside the round bezel)
+    // Battery charge in percent (top right corner, above the altitude)
     Label {
         id: batteryLabel
+        objectName: "statusLabel"
         anchors {
             top: parent.top
             right: parent.right
-            topMargin: Dims.l(15)
-            rightMargin: page.bezelRightMargin(batteryLabel.anchors.topMargin)
+            topMargin: page.statusTopMargin
+            rightMargin: page.labelCornerMargin
         }
-        font.pixelSize: Dims.l(5.5)
+        font.pixelSize: page.statusFontSize
         color: "#ffffff"
-        opacity: 0.85
+        opacity: 0.9
         style: Text.Outline
         styleColor: "#000000"
         text: gpxFiles.batteryPercent >= 0 ? gpxFiles.batteryPercent + " %" : "-- %"
     }
 
-    // Altitude from the GPS fix; "--" without a 3D fix (below the battery)
+    // Altitude from the GPS fix: green while the current fix provides one,
+    // grey for the last known value, "--" if there never was one.
     Label {
         id: altitudeLabel
+        objectName: "statusLabel"
         anchors {
             top: batteryLabel.bottom
             right: parent.right
             topMargin: Dims.l(1)
-            rightMargin: page.bezelRightMargin(altitudeLabel.y)
+            rightMargin: page.labelCornerMargin
         }
-        font.pixelSize: Dims.l(5.5)
-        color: "#ffffff"
-        opacity: 0.85
+        font.pixelSize: page.statusFontSize
+        color: !isFinite(page.altitude) ? page.colorGrey
+               : (page.altitudeCurrent ? page.colorGreen : page.colorGrey)
+        opacity: 0.9
         style: Text.Outline
         styleColor: "#000000"
-        text: page.altitudeAvailable && isFinite(page.altitude)
-              ? Math.round(page.altitude) + " m" : "--"
+        text: isFinite(page.altitude) ? Math.round(page.altitude) + " m" : "--"
+    }
+
+    // Zoom toggle (left edge, vertically centred - free of the back button,
+    // the play button, the bottom labels and the edge indicators): switches
+    // between 500 m (zoomed out) and 50 m (zoomed in) and stays there for
+    // the lifetime of the app. The icon shows what the next press does.
+    IconButton {
+        id: zoomButton
+        iconName: page.zoomFar ? "ios-add-circle-outline" : "ios-remove-circle-outline"
+        anchors {
+            left: parent.left
+            verticalCenter: parent.verticalCenter
+            leftMargin: page.cornerMargin
+        }
+        onClicked: page.zoomToggleRequested()
     }
 
     IconButton {
@@ -211,20 +247,22 @@ Item {
         text: page.viewCenter ? GPXJS.fmtDist(page.viewRadius) : ""
     }
 
-    // Satellite reception indicator (right column, below the altitude):
-    // satellites in view / used in fix. 0/0 = receiver gets no signal.
+    // Satellite reception indicator (top right corner, below the altitude):
+    // satellites in view / used in fix. 0/0 = receiver gets no signal
+    // (grey, like the position dot).
     Label {
         id: satsLabel
+        objectName: "statusLabel"
         visible: page.navigating
         anchors {
             top: altitudeLabel.bottom
             right: parent.right
             topMargin: Dims.l(1)
-            rightMargin: page.bezelRightMargin(satsLabel.y)
+            rightMargin: page.labelCornerMargin
         }
-        font.pixelSize: Dims.l(5.5)
-        color: page.satsInUse > 0 ? "#8aff5e" : "#ffffff"
-        opacity: 0.8
+        font.pixelSize: page.statusFontSize
+        color: page.satsInUse > 0 ? page.colorGreen : page.colorGrey
+        opacity: 0.9
         style: Text.Outline
         styleColor: "#000000"
         text: "SAT " + page.satsInView + "/" + page.satsInUse

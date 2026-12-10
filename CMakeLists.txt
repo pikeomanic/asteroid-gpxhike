@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.20)
 
 project(
 	asteroid-gpxhike
-	VERSION 1.3.0
+	VERSION 1.4.0
 	DESCRIPTION "GPX track navigation app for AsteroidOS"
 )
 

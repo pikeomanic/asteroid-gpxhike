@@ -22,6 +22,7 @@
 #include <QString>
 #include <QStringList>
 #include <QTimer>
+#include <QVariant>
 #include <QVariantList>
 
 /*!
@@ -73,6 +74,11 @@ public:
 
     /*! Creates/removes the resume flag read by the gpxhike-keeper daemon. */
     Q_INVOKABLE void setResumeFlag(bool active);
+
+    /*! Small persisted values (QSettings) for the QML side, e.g. the hike
+     *  statistics that must survive the keeper relaunching the app. */
+    Q_INVOKABLE QVariant settingValue(const QString &key, const QVariant &def) const;
+    Q_INVOKABLE void setSetting(const QString &key, const QVariant &value);
 
 signals:
     void filesChanged();

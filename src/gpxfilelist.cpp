@@ -203,3 +203,14 @@ void GpxFileList::setResumeFlag(bool active)
         file.close();
     }
 }
+
+QVariant GpxFileList::settingValue(const QString &key, const QVariant &def) const
+{
+    return m_settings.value(key, def);
+}
+
+void GpxFileList::setSetting(const QString &key, const QVariant &value)
+{
+    m_settings.setValue(key, value);
+    m_settings.sync();
+}

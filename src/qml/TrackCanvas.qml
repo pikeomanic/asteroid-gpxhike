@@ -44,7 +44,9 @@ Canvas {
     readonly property color trackColor: "#00c2ff"
     readonly property color waypointColor: "#ffffff"
     readonly property color nearestColor: "#ffd23f"
-    readonly property color userColor: "#8aff5e"
+    // Set by the NavPage: grey without reception, green on track, yellow
+    // slightly beside, red off track (see main.qml: positionColor).
+    property color userColor: "#8aff5e"
 
     // Bounding box (lat/lon) of every segment, for culling off-screen parts
     property var segBounds: []
@@ -90,6 +92,7 @@ Canvas {
     }
     onNearestPointChanged: schedulePaint()
     onHasFixChanged: schedulePaint()
+    onUserColorChanged: schedulePaint()
     onWidthChanged: schedulePaint()
     onHeightChanged: schedulePaint()
     onVisibleChanged: if (visible) schedulePaint()
@@ -267,16 +270,17 @@ Canvas {
             }
         }
 
-        // Own position: always in the center of the screen
+        // Own position: always in the center of the screen, coloured by
+        // reception and distance to the track (see userColor).
         if (hasFix) {
             ctx.fillStyle = userColor
             ctx.beginPath()
-            ctx.arc(cx, cy, 4.5, 0, 2 * Math.PI)
+            ctx.arc(cx, cy, 5.5, 0, 2 * Math.PI)
             ctx.fill()
             ctx.strokeStyle = "#000000"
             ctx.lineWidth = 1.6
             ctx.beginPath()
-            ctx.arc(cx, cy, 6.5, 0, 2 * Math.PI)
+            ctx.arc(cx, cy, 7.5, 0, 2 * Math.PI)
             ctx.stroke()
         }
     }

@@ -1,10 +1,94 @@
 # Projektstatus asteroid-gpxhike
 
-> Stand: 10.12.2026 (nachmittags) — **1.3.0-r3 AUF UHR 1 INSTALLIERT und per Journal verifiziert:
-> Abweichungs-Alarm per Vibration, GPS 10 s bei Display aus, keine Repaints/Animationen ohne
-> Display, größere Statusschrift, rechte Spalte entlang der Lünette. Logiktests 55/55, UI-Smoke-Test
-> 26/26 auf dem Host; Stale-Fix-Verwurf und GPS an/aus auf dem Gerät bestätigt; Strombefunde
-> (Autosuspend funktioniert, App-CPU 0 ms/60 s im Play-Modus) s. u.**
+> Stand: 10.12.2026 (abend) — **1.4.0-r1 GEBAUT, noch NICHT auf der Uhr (keine adb-Verbindung; IPK liegt in
+> `gpxhike-dist`, Installation via `install.sh`): Statistikseite per Wisch nach links, gefärbter
+> Positionspunkt, Höhe grün/grau, Zoom-Toggle 500 m ⇄ 50 m, Statusblock in der Ecke mit größerer Schrift,
+> dunkler AsteroidOS-Hintergrund. Logiktests 87/87, UI-Smoke-Test 69/69 auf dem Host.**
+> Auf Uhr 1 läuft 1.3.0-r3 (vom Nutzer getestet: Alarm ok, Akku „etwas besser“).
+
+## 🧭 10.12.2026 abend — 1.4.0: Statistikseite, Farben, Zoom-Toggle, Look
+
+### Statistikseite (`src/qml/StatsPage.qml`, `src/qml/stats.js` — neu) ✅
+- Öffnen per **Wisch vom rechten Rand nach links** auf der Kartenseite (`BorderGestureArea` mit
+  `acceptsLeft` in NavPage → Signal `statsRequested` → `layerStack.push(statsLayer)`), zurück per
+  üblichem Wisch nach rechts (LayerStack-Idiom). Der rechte Rand-Indikator der Application
+  (`rightIndicVisible`) ist nur sichtbar, solange die Kartenseite oben liegt (AsteroidOS-Konvention).
+  Die StatsPage deklariert `depth`/`pop` wie jede Layer-Seite (der echte LayerStack setzt sie beim
+  Push — der Stub hat das als Erstes bemerkt).
+- Inhalt: Uhrzeit (WallClock, Minuten), zuletzt ermittelte Höhe (grün/grau), vier Zeilen
+  Beschriftung/Wert: Gegangen, Bis Ziel, Dauer, Restzeit (ids `id-stat-*`, Übersetzungen im `.ts`).
+- **Definitionen (stats.js, rein, getestet):** Start mit dem ersten On-track-Fix (≤ 10 m);
+  *gegangen* = Odometer über den projizierten Fortschritt entlang des Tracks mit 20-m-Totband
+  (Zappeln zählt nicht, Rückweg zählt); *bis Ziel* = Tracklänge ab der Projektion (Segmente als
+  ein Weg, Lücken zwischen trkseg als Verbindungsstück — `GPXJS.trackLengths()` + `along` aus
+  `nearestOnTrack(…, lengths)`); *Dauer* = Summe der Play-Zeit seit dem ersten On-track-Fix
+  (Pausen aus); *Restzeit* = Rest / Durchschnittstempo, erst ab 50 m und 60 s, sonst „--“.
+- **Persistenz:** Record (JSON) in QSettings via neue `GpxFileList::settingValue/setSetting`
+  (generisch), gespeichert alle 5 min (Timer läuft mit `navigating`), bei Display-aus und Pause;
+  gelöscht beim Verlassen der Kartenseite; Wiederherstellung nur für denselben Track und ≤ 12 h
+  (Keeper-Relaunch nach App-Kill), immer als „pausiert“ (laufendes Intervall geht verloren, max.
+  5 min). Zoom-Toggle bleibt bewusst NICHT persistent (Nutzerwunsch: App-Laufzeit).
+- Seite pausiert nichts am Navigationssystem: PositionSource läuft weiter, die Karte darunter
+  zeichnet nicht (`covered` → `repaintEnabled` false, ein Nachhol-Repaint beim Zurückkehren).
+
+### Positionspunkt gefärbt ✅
+- `positionColor` in main.qml: grau ohne Satellitenempfang (`satsInUse === 0`), sonst grün ≤ 10 m,
+  gelb 10–15 m („leicht neben“, vor dem Alarm), rot > 15 m (Alarmschwellen aus offtrack.js).
+  TrackCanvas.`userColor` ist jetzt setzbar (vorher readonly), Punkt etwas größer (r 5,5 + Ring).
+- Hinweis: Gelb ist ein schmales Band (5 m) und kann bei GPS-Zappeln im Grenzbereich flackern;
+  Schwellen sind eine Zeile in main.qml, falls der Nutzer ein breiteres Gelb möchte.
+
+### Höhe grün/grau ✅
+- `lastAltitude` (gemerkt), `altitudeCurrent` (= altitudeAvailable && endlich); NavPage: grün wenn
+  aktuell, grau mit letztem Wert wenn nicht, „--“ nur wenn nie eine Höhe ermittelt wurde (Reset bei
+  neuem Track). SAT-Zeile ebenfalls grau bei 0 Satelliten in Verwendung (konsistent zum Punkt).
+
+### Zoom ✅
+- Auto-Zoom-Untergrenze 25 m → **50 m** (`minViewRadius`). Toggle-Button (IconButton, links neben
+  der Bildmitte, frei von Zurück-/Play-Button, Eckentexten und Indikatoren): erster Druck → 500 m
+  (herauszoomen), weiterer Druck → 50 m (hineinzoomen), dann wieder 500 m … `zoomManual` schaltet
+  `updateScale` ab; gilt für die App-Laufzeit, auch über Trackwechsel (`selectTrack` setzt dann
+  den manuellen Radius statt der Übersicht). Icon zeigt die nächste Aktion
+  (`ios-remove-circle-outline` = herauszoomen, `ios-add-circle-outline` = hineinzoomen).
+- Fallstrick beim Testen: `Behavior on viewRadius` animiert auch Zuweisungen aus dem Test
+  (700 ms) — Werte erst nach einer Wartezeit prüfen.
+
+### Statusblock in der Ecke, größere Schrift ✅
+- Schrift `Dims.l(5.5)` → `l(6.5)` (13 → 16 px auf 240 px, QFont rundet). Block rechts oben mit den
+  gespiegelten Rändern der unteren Beschriftungen: `rightMargin = labelCornerMargin (w(12))`,
+  `topMargin = labelBottomMargin (h(13)) + l(1)`; gerader rechter Rand statt Treppung. Erste Zeile
+  endet an der Lünette (Box-Ecke hängt wie bei den unteren Labels über die Scheibe, Tinte inside).
+- Geometrie-Check im Smoke-Test umgestellt: Prüfung an der vertikalen Mittellinie jedes Labels
+  gegen die Kreishalbbreite (±1,5 px), untere Labels weiter nur Info.
+
+### Hintergrund: AsteroidOS-Look ✅
+- Recherche: Alle Apps nutzen den `Application`-Typ mit FlatMesh (C++ `FlatMesh`, Dreiecksnetz mit
+  Farbfacetten zwischen `centerColor` und `outerColor`); Beispiele: health `#0097A6/#00060C`,
+  gps-test `#b04d1c/#421c0a`, skedaddle `#181f54/#031cfc`, FirstRun `#222222/#000000`.
+  Neu: `centerColor "#2c3138"` (dunkles Blaugrau zur Karte passend), `outerColor "#070809"`.
+- **FlatMesh animiert dauerhaft** (QTimer 90 ms, `setAnimated(true)` im Konstruktor, solange
+  sichtbar) — auf der stundenlang betrachteten Kartenseite wird sie eingefroren
+  (`findFlatMesh()` über `children` mit `animated`/`centerColor` → `animated = !navPageOpen`);
+  auf der Trackliste läuft sie wie überall. Mit Display aus waren es vorher schon 0 ms CPU
+  (gemessen), der Gewinn liegt in den Blicken bei Display an.
+
+### Tests ✅
+- `tests/gpxtest.qml` **87/87** (+32: trackLengths/along/distanceM, stats.js komplett inkl.
+  Totband, Pause/Resume, ETA, serialize/restore, Formatierung).
+- `tests/host/run.sh` **69/69** (+43: Zoom-Toggle/Untergrenze/Halt über Trackwechsel, Punkt-
+  farben grün/gelb/rot/grau + Canvas-Binding, Höhe grün/grau/„--“, Statistikwerte, Persistierung
+  bei Display-aus, Wisch nach links (Stub `BorderGestureArea.trigger`), StatsPage-Inhalt und
+  Geometrie, covered→kein Repaint, Zurück, Verlassen löscht Record, Restore-Regeln, FlatMesh
+  eingefroren/animiert, rechter Indikator). Neue Stubs: `BorderGestureArea`, Application-Stub mit
+  Indikatoren + FlatMesh-Kind, DeviceSpecs.borderGestureWidth, TestProbe.registerGestureArea.
+- Keine QML-Warnungen, keine Binding-Loops. Bitbake 1.4.0-r1 sauber (qmlcachegen ohne Warnung).
+
+### Build/Install
+- IPK `asteroid-gpxhike_1.4.0-r1_armv7vehf-neon.ipk` in `~/asteroidos/gpxhike-dist/`,
+  `C:\Users\Heino\apps-dist`, `C:\Users\Heino\gpxhike-dist` (1.3.0-r3 dort entfernt), `verify.sh`
+  grün. **Noch nicht installiert** — Uhr war nicht per adb erreichbar; `install.sh` nimmt das IPK
+  per Glob. Nach der Installation: Journal auf QML-Fehler prüfen (`systemd-run`-Pfad s. Fallstrick 13),
+  StatsPage per Wisch am Handgelenk prüfen (Schriftgrößen/Schriftart der Uhr weichen vom Host ab).
 
 ## 🧭🔋 10.12.2026 — 1.3.0: Off-track-Vibrationsalarm, GPS 10 s, Strom sparen
 
@@ -505,7 +589,7 @@ sofort sichtbar (kein closeClient im Journal).
 | GPS-Runtime-IPKs | `~/asteroidos/gpxhike-dist/` — kuratierte Installationsmenge (10 IPKs + install.sh + verify.sh) |
 | Build-Logs | `/tmp/gpxhike-build*.log` (flüchtig) |
 | Logik-Tests | `tests/gpxtest.qml` (55 Checks, headless via SDK-`qml`, siehe README) |
-| UI-Smoke-Test | `tests/host/run.sh` (echtes QML gegen Stub-Module, 26 Checks, ~30 s) |
+| UI-Smoke-Test | `tests/host/run.sh` (echtes QML gegen Stub-Module, 69 Checks, ~45 s) |
 | AsteroidOS-Wissenskorpus | `~/asteroidos/asteroid-rag` (Clone von github.com/moWerk/asteroid-rag, s. unten) |
 | GPS-Rechte-Unit (reboot-stabil) | Uhr: `/etc/systemd/system/geoclue-hybris-gpsperms.service`; Vorlage: `~/asteroidos/asteroid-build/build/workspace/appends/geoclue-provider-hybris-hal/` (Provider-bbappend r7) |
 | EPO (AGPS) | Uhr: `/data/misc/gps/EPO.DAT` + `/usr/bin/mtk-gps-epo` (+ `.service/.timer`); Vorlagen im selben appends-Ordner; Upstream: AsteroidOS/meta-smartwatch PR #382 |
@@ -543,6 +627,11 @@ sofort sichtbar (kein closeClient im Journal).
       Verwurf und GPS an/aus im Journal/dmesg bestätigt). Praxistest draußen weiter offen:
       Vibration (zwei mal mittellang), Treppenlayout der rechten Spalte, Alarm-Logik am Track,
       Strommessung ohne USB (bei USB suspendiert die Uhr nicht).
+- [ ] **1.4.0-r1 auf Uhr 1 installieren** (`gpxhike-dist/install.sh`, adb) und am Handgelenk prüfen:
+      Statusblock in der Ecke (16 px, Tinte der ersten Zeile an der Lünette), Punkt-/Höhenfarben,
+      Zoom-Button links (Erreichbarkeit, Icon verständlich?), Wisch nach links zur Statistikseite
+      (Wisch-Erkennung am rechten Rand vs. Zoom-Button), Restzeit-Plausibilität draußen. Nutzer-
+      Rückmeldung zu 1.3.0: Vibrationsalarm ok, Akku „etwas besser“.
 - [ ] Akku-Option „GPS bei Display-aus pausieren" (Schalter in der Trackliste) — nur auf
       Wunsch des Nutzers; bisher: adaptives Intervall 1 s/5 s.
 - [ ] GPX-Track pushen + GPS-Praxistest draußen:
@@ -550,7 +639,8 @@ sofort sichtbar (kein closeClient im Journal).
 - [ ] Rückmeldung verarbeiten: erster GPS-Fix dauert ggf. Minuten (drinnen
       teils gar nicht — Fehlerfall zeigt „GPS-Quelle nicht verfügbar").
 - [ ] Danach ggf.: Kompassrotation der Karte, Genauigkeitsanzeige, Aufzeichnung
-      des gelaufenen Wegs, „verbleibende Distanz bis Ziel" entlang des Tracks.
+      des gelaufenen Wegs („verbleibende Distanz bis Ziel" entlang des Tracks ist seit 1.4.0
+      auf der Statistikseite).
 
 ## Installations-Menge (Stand 05.12.2026, Schließung per verify.sh gegen die echte Uhren-Liste geprüft)
 
@@ -620,7 +710,23 @@ Neu bauen bei Bedarf:
    `rm /run/user/1000/asteroid-gpxhike.resume`, sonst startet der Keeper sie beim Wake in die
    Navigation. Mit Resume-Flag + `lastTrackPath` startet die App direkt in der Navigation
    (guter Testpfad, GPS geht an — drinnen kommt `PositionSource error = 4` = UpdateTimeout).
-14. **Qt 6 `PositionSource.sourceError`-Enum:** `AccessError 0, ClosedError 1, UnknownSourceError 2,
+14. QML-Property-Namen dürfen nicht mit einem Großbuchstaben beginnen (`RESTORE_MAX_AGE_MS` →
+    „Property names cannot begin with an upper case letter“); JS-Bibliotheken brauchen exakt
+    `.pragma library` (ein Tippfehler `.prag` meldet der QML-Parser als „Syntax error“ an der
+   Pragma-Zeile, nicht am Ende).
+15. Jede Seite, die per `layerStack.push()` geöffnet wird, muss `property int depth` und
+    `property var pop` deklarieren (der echte LayerStack setzt sie als Initial Properties, sonst
+    „Setting initial properties failed“; der Host-Stub wirft deshalb). In Tests ist die Karte nicht
+    mehr `navPage().children[0]` (der BorderGestureArea liegt davor), sondern per Eigenschaft
+    `repaintEnabled` zu finden.
+16. `Behavior on viewRadius` animiert auch Zuweisungen aus dem Test (700 ms): Werte erst im
+    nächsten Schritt (≥ 1 s) prüfen. Aufeinanderfolgende Test-Fixes brauchen ≥ 800 ms Abstand
+    (App-Drossel 1 s − 200 ms Toleranz) und unterschiedliche Koordinaten (identische Fixes werden
+    übersprungen). Der Testtrack verläuft nach Norden — ein „neben dem Track“-Offset muss in
+    Länge (Ost/West) erfolgen. `font.pixelSize` ist int (15,6 → 16).
+17. `tests/host/run.sh` kopiert `src/qml/*` per Glob: neue QML/JS-Dateien müssen zusätzlich in
+    `src/CMakeLists.txt` (qml_module) stehen, sonst fehlen sie im IPK.
+18. **Qt 6 `PositionSource.sourceError`-Enum:** `AccessError 0, ClosedError 1, UnknownSourceError 2,
    NoError 3, UpdateTimeoutError 4` (andere Reihenfolge als Qt 5!). 4 ist „noch kein Fix“, kein
    Fehlerbild. QML-Stub-Typen für Host-Tests können keine Typ-Enums → Konstanten per sed ersetzen
    (tests/host/run.sh).

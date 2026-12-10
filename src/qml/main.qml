@@ -23,12 +23,16 @@ import org.asteroid.controls
 
 import "gpx.js" as GPXJS
 import "offtrack.js" as OffTrack
+import "stats.js" as Stats
 
 Application {
     id: app
 
-    centerColor: "#0e4a52"
-    outerColor: "#031b20"
+    // Dark, almost black flat mesh like the other AsteroidOS apps (AMOLED:
+    // dark pixels save power, white text and the map stay readable); a
+    // hint of blue-grey towards the center matches the track colour.
+    centerColor: "#2c3138"
+    outerColor: "#070809"
 
     // ---------- state ----------
 
@@ -51,15 +55,105 @@ Application {
         !mceDisplay.valid || mceDisplay.state === MceDisplay.DisplayOn
 
     // Altitude from the GPS fix. Only trusted with a 3D fix, i.e. at least
-    // four satellites in use; otherwise the NavPage shows "--".
+    // four satellites in use; otherwise the NavPage shows the last known
+    // value in grey ("--" if there never was one).
     readonly property int minSatsForAltitude: 4
     readonly property bool altitudeAvailable: hasFix && satsInUse >= minSatsForAltitude
                                               && position !== null && position.altValid === true
     readonly property real altitude: (position !== null && isFinite(position.alt))
                                      ? position.alt : NaN
+    readonly property bool altitudeCurrent: altitudeAvailable && isFinite(altitude)
+    property real lastAltitude: NaN
     onAltitudeAvailableChanged: console.log("gpxhike: altitude", altitude,
                                              "available =", altitudeAvailable,
                                              "satsInUse =", satsInUse)
+    onAltitudeCurrentChanged: if (altitudeCurrent) lastAltitude = altitude
+
+    // Colour of the own-position dot: grey without satellite reception,
+    // otherwise green on track (<= 10 m), yellow slightly beside the track
+    // (10-15 m, no alarm yet) and red off track (> 15 m, the alarm's
+    // thresholds from offtrack.js).
+    readonly property color posColorNoRecv: "#9a9a9a"
+    readonly property color posColorOnTrack: "#8aff5e"
+    readonly property color posColorNear: "#ffd23f"
+    readonly property color posColorOff: "#ff5a4f"
+    readonly property color positionColor: {
+        if (satsInUse === 0 || !isFinite(distanceToTrack))
+            return posColorNoRecv
+        if (distanceToTrack <= OffTrack.ON_TRACK_M)
+            return posColorOnTrack
+        if (distanceToTrack <= OffTrack.OFF_TRACK_M)
+            return posColorNear
+        return posColorOff
+    }
+
+    // ---------- zoom ----------
+    // Automatic zoom follows the distance to the track between minViewRadius
+    // and maxViewRadius. The toggle button on the NavPage switches to a
+    // manual radius (500 m zoomed out / 50 m zoomed in) that stays put for
+    // the lifetime of the app, also across track changes, until the button
+    // is pressed again.
+    readonly property real minViewRadius: 50
+    readonly property real maxViewRadius: 20000
+    readonly property real zoomFarRadius: 500
+    readonly property real zoomNearRadius: 50
+    property bool zoomManual: false       // the toggle has been used
+    property bool zoomFar: false          // manual state: true = 500 m, false = 50 m
+
+    function toggleZoom() {
+        zoomManual = true
+        zoomFar = !zoomFar
+        viewRadius = zoomFar ? zoomFarRadius : zoomNearRadius
+        console.log("gpxhike: manual zoom", viewRadius, "m")
+    }
+
+    function manualRadius() {
+        return zoomFar ? zoomFarRadius : zoomNearRadius
+    }
+
+    // ---------- hike statistics (stats page) ----------
+    // Pure state in stats.js; see there for the definitions. The record is
+    // persisted (throttled) so that it survives the keeper relaunching the
+    // app after lipstick closed it; it is dropped when the user leaves the
+    // navigation page, and only restored for the same track within
+    // restoreMaxAgeMs.
+    property var stats: Stats.create()
+    property var trackLengths: null       // GPXJS.trackLengths() of the loaded track
+    readonly property int restoreMaxAgeMs: 12 * 3600 * 1000
+    readonly property string statsSettingKey: "hikeStats"
+
+    function restoreStats(path) {
+        stats = Stats.create()
+        var rec = gpxFiles.settingValue(statsSettingKey, "")
+        if (rec === "")
+            return
+        try {
+            rec = typeof rec === "string" ? JSON.parse(rec) : rec
+        } catch (e) {
+            console.log("gpxhike: stats record unreadable, starting fresh")
+            return
+        }
+        if (!rec || rec.trackPath !== path || !rec.savedAtMs
+                || Date.now() - rec.savedAtMs > restoreMaxAgeMs)
+            return
+        stats = Stats.restore(rec.stats)
+        console.log("gpxhike: stats restored, elapsed =", Math.round(stats.elapsedMs / 1000), "s")
+    }
+
+    function persistStats() {
+        if (!stats.started)
+            return
+        gpxFiles.setSetting(statsSettingKey, JSON.stringify({
+            "trackPath": track ? track.path : "",
+            "savedAtMs": Date.now(),
+            "stats": Stats.serialize(stats)
+        }))
+    }
+
+    function clearStats() {
+        stats = Stats.create()
+        gpxFiles.setSetting(statsSettingKey, "")
+    }
 
     // Map center: own position once a fix is available,
     // otherwise the middle of the track overview.
@@ -228,7 +322,45 @@ Application {
 
     // While the display is off nobody looks at the battery label: stop the
     // kernel polling in GpxFileList (MCE's change signal still refreshes).
-    onDisplayOnChanged: gpxFiles.setBatteryPolling(displayOn)
+    onDisplayOnChanged: {
+        gpxFiles.setBatteryPolling(displayOn)
+        // Cheap moment to save the hike statistics (the app is about to idle)
+        if (!displayOn)
+            persistStats()
+    }
+
+    // Background: the flat mesh of the Application type animates its
+    // triangles at ~11 Hz as long as it is visible, like in every AsteroidOS
+    // app. The track list keeps that; the navigation page is looked at for
+    // hours during a hike, so the mesh is frozen there (battery) - it still
+    // shows the same facets.
+    property Item flatMesh: null
+    property bool navPageOpen: false
+    property var navItem: null       // the pushed NavPage instance
+    onNavPageOpenChanged: if (flatMesh) flatMesh.animated = !navPageOpen
+    // AsteroidOS convention: the edge indicator shows that a swipe leads to
+    // another page. The right one appears when the stats page can be opened.
+    readonly property bool navOnTop: navItem !== null && layerStack.currentLayer === navItem
+
+    function findFlatMesh() {
+        for (var i = 0; i < children.length; i++)
+            if (children[i].animated !== undefined && children[i].centerColor !== undefined)
+                flatMesh = children[i]
+        if (flatMesh)
+            flatMesh.animated = !navPageOpen
+    }
+
+    // Hike statistics: persisted every five minutes while navigating (and
+    // on display-off/pause), so a kill by lipstick costs at most that.
+    // Started with the navigation, not with the first on-track fix: the
+    // inner fields of the stats object do not notify, persistStats() itself
+    // returns early until the statistics have started.
+    Timer {
+        interval: 5 * 60 * 1000
+        running: app.navigating
+        repeat: true
+        onTriggered: app.persistStats()
+    }
 
     // ---------- off-track alarm ----------
     // Pure state machine in offtrack.js: it only sees the distance to the
@@ -307,9 +439,10 @@ Application {
     function onNewPosition() {
         if (!track || !position)
             return
-        var res = GPXJS.nearestOnTrack(track.segments, position.lat, position.lon)
+        var res = GPXJS.nearestOnTrack(track.segments, position.lat, position.lon, trackLengths)
         if (!res)
             return
+        var along = GPXJS.progressAlong(res)
         distanceToTrack = res.dist
         // Copy the point (it may be a shared vertex object) and carry the
         // direction of travel: the track point that follows the nearest one.
@@ -320,16 +453,23 @@ Application {
             "nextLon": res.next ? res.next.lon : NaN
         }
         updateScale(res.dist)
+        // Hike statistics start with the first on-track fix and then follow
+        // the projected position along the track.
+        if (res.dist <= OffTrack.ON_TRACK_M)
+            Stats.onTrack(stats, along, navigating, Date.now())
+        Stats.onProgress(stats, along)
         // Off-track alarm: evaluated right after the fix, at most every 10 s
         handleOffTrack(OffTrack.onFix(offTrack, res.dist, Date.now()))
     }
 
     // Automatic zoom: the view radius follows the current distance to the
     // track so that at least a part of it stays visible. Hysteresis avoids
-    // constant zoom jitter.
+    // constant zoom jitter. Switched off as soon as the zoom toggle was used.
     function updateScale(d) {
-        var minR = 25
-        var maxR = 20000
+        if (zoomManual)
+            return
+        var minR = minViewRadius
+        var maxR = maxViewRadius
         if (d > 0.85 * viewRadius)
             viewRadius = Math.min(maxR, Math.max(d / 0.7, minR))
         else if (viewRadius > minR && d < 0.35 * viewRadius)
@@ -345,8 +485,10 @@ Application {
             return
         }
         t.fileName = file.name
+        t.path = file.path
         track = t
         overview = GPXJS.trackOverview(t)
+        trackLengths = GPXJS.trackLengths(t.segments)
         hasFix = false
         position = null
         navigating = false
@@ -354,10 +496,13 @@ Application {
         nearestPoint = null
         lastFixMs = 0
         staleFixRejects = 0
+        lastAltitude = NaN
         resetOffTrack()
-        viewRadius = overview.radius
+        restoreStats(file.path)
+        viewRadius = zoomManual ? manualRadius() : overview.radius
         gpxFiles.lastTrackPath = file.path
-        layerStack.push(navLayer)
+        navPageOpen = true
+        navItem = layerStack.push(navLayer)
     }
 
     function startNavigation() {
@@ -375,6 +520,7 @@ Application {
         gpsEnabled = true
         gpsRestartTimer.stop()
         navigating = true
+        Stats.setPlaying(stats, true, Date.now())
         // Ask the keeper daemon to bring us back on the next wake-up
         gpxFiles.setResumeFlag(true)
         updateGpsError()
@@ -386,6 +532,8 @@ Application {
         resetOffTrack()
         gpsRestartTimer.stop()
         gpsEnabled = true
+        Stats.setPlaying(stats, false, Date.now())
+        persistStats()
     }
 
     // Called when the navigation page is popped (back swipe or arrow)
@@ -394,11 +542,16 @@ Application {
         gpxFiles.setResumeFlag(false)
         resetOffTrack()
         track = null
+        trackLengths = null
         overview = null
         position = null
         hasFix = false
         nearestPoint = null
         distanceToTrack = NaN
+        navPageOpen = false
+        navItem = null
+        // The hike is over: the statistics of this track start anew next time
+        clearStats()
         gpxFiles.rescan()
     }
 
@@ -408,6 +561,7 @@ Application {
     Component.onCompleted: {
         console.log("gpxhike: battery", gpxFiles.batteryPercent, "%")
         gpxFiles.setBatteryPolling(displayOn)
+        findFlatMesh()
         console.log("gpxhike: started, resumeFlag =", gpxFiles.hasResumeFlag(),
                     "lastTrack =", gpxFiles.lastTrackPath)
         if (gpxFiles.hasResumeFlag()) {
@@ -457,15 +611,40 @@ Application {
             navigating: app.navigating
             distanceToTrack: app.distanceToTrack
             nearestPoint: app.hasFix ? app.nearestPoint : null
+            positionColor: app.positionColor
             gpsErrorText: app.gpsError
             satsInView: app.satsInView
             satsInUse: app.satsInUse
-            altitude: app.altitude
-            altitudeAvailable: app.altitudeAvailable
+            altitude: app.lastAltitude
+            altitudeCurrent: app.altitudeCurrent
             displayOn: app.displayOn
             offTrackAlert: app.offTrackAlert
+            // The stats page is on top of us (swipe left): nothing to draw
+            covered: !app.navOnTop
+            zoomManual: app.zoomManual
+            zoomFar: app.zoomFar
             onStartRequested: app.startNavigation()
             onPauseRequested: app.pauseNavigation()
+            onZoomToggleRequested: app.toggleZoom()
+            onStatsRequested: layerStack.push(statsLayer)
         }
     }
+
+    // Statistics page (swipe left on the navigation page, swipe right to
+    // get back). Plain layer on the stack, so the back gesture, the
+    // indicators and the keep-resident flag of the LayerStack apply.
+    Component {
+        id: statsLayer
+        StatsPage {
+            // The stats object is re-read by the page every second (its inner
+            // properties do not notify), like the clock-driven durations.
+            stats: app.stats
+            totalM: app.trackLengths ? app.trackLengths.total : NaN
+            altitude: app.lastAltitude
+            altitudeCurrent: app.altitudeCurrent
+            displayOn: app.displayOn
+        }
+    }
+
+    rightIndicVisible: navOnTop
 }

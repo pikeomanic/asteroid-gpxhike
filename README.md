@@ -11,21 +11,44 @@ getestet für Polar M600 / „pike").
   pausierbar (GPS wird dann komplett abgeschaltet → Akku sparen) und
   fortsetzbar.
 * Der Track wird als Linienzug relativ zur eigenen GPS-Position gezeichnet,
-  **die eigene Position steht immer in der Bildschirmmitte** (grüner Punkt).
+  **die eigene Position steht immer in der Bildschirmmitte** und ist
+  gefärbt (seit 1.4.0): **grün** bei Satellitenempfang und on track
+  (≤ 10 m), **gelb** bei Empfang und leicht neben dem Track (10–15 m,
+  vor dem Alarm), **rot** bei Empfang und off track (> 15 m), **grau** ohne
+  Satellitenempfang.
 * **Automatische Skalierung**: Der sichtbare Radius (unten links ablesbar:
   Maßstab des Kartenausschnitts, nicht die GPS-Genauigkeit) folgt dem
   aktuellen Abstand zum Track — man entfernt sich, zoomt die Karte
   raus; man läuft auf dem Track, zoomt sie rein (mit Hysterese gegen
-  Zappeln). So bleibt immer mindestens ein Teil des Tracks sichtbar.
+  Zappeln, seit 1.4.0 höchstens bis 50 m ran). So bleibt immer mindestens
+  ein Teil des Tracks sichtbar.
+* **Zoom-Toggle** (seit 1.4.0): Der Button links neben der Mitte schaltet
+  zwischen 500 m (herausgezoomt) und 50 m (hineingezoomt) um; die
+  Einstellung bleibt für die Laufzeit der App (auch über einen
+  Trackwechsel), bis der Button erneut gedrückt wird, und schaltet den
+  automatischen Zoom ab. Das Icon zeigt, was der nächste Druck tut.
+* **Statistikseite** (seit 1.4.0): Wisch vom rechten Rand nach links
+  (rechter Rand-Indikator zeigt es an; zurück mit dem üblichen Wisch nach
+  rechts) zeigt die aktuelle Uhrzeit, die zuletzt ermittelte Höhe, die
+  seit dem ersten „on track“ gemäß nächstliegender Trackposition
+  gegangenen Kilometer (eine Nachkommastelle), die noch bis zum Trackende
+  zu gehenden Kilometer, die bisherige Dauer (Summe der Play-Zeit seit dem
+  ersten „on track“) und die daraus hochgerechnete Restdauer
+  (Reststrecke / Durchschnittstempo). Siehe unten.
 * Der **Abstand zum nächstgelegenen Punkt auf dem Track** wird unten rechts
   in kleiner Schrift angezeigt (Punkt-auf-Linie-Distanz, nicht nur
   Punkt-zu-Punkt).
-* **Statuszeile** (seit 1.1.3): Uhrzeit oben links; oben rechts Batterie in
-  Prozent, darunter die GPS-Höhe (`--`, solange kein 3D-Fix mit mindestens
-  4 Satelliten vorliegt) und die Satellitenzahl (in Sicht/in Verwendung).
-  Seit 1.3.0 etwas größere Schrift, und die rechte Spalte folgt der runden
-  Lünette (jede Zeile hat einen eigenen rechten Rand), sodass sie weiter
-  oben rechts sitzt, ohne abgeschnitten zu werden.
+* **Statuszeile** (seit 1.1.3): Uhrzeit oben links; oben rechts in der Ecke
+  (seit 1.4.0, wie die beiden unteren Beschriftungen) Batterie in Prozent,
+  darunter die GPS-Höhe und die Satellitenzahl (in Sicht/in Verwendung),
+  Schrift seit 1.4.0 6,5 % der Bildschirmbreite (zuvor 5,5 %). Die Höhe
+  ist grün, solange der aktuelle Fix sie liefert (3D-Fix mit mindestens
+  4 Satelliten), grau, wenn der letzte Wert stehen gelassen wird, „--“,
+  wenn noch nie eine ermittelt wurde.
+* **Hintergrund** (seit 1.4.0): das AsteroidOS-Flat-Mesh in dunklem Grau/
+  Schwarz (AMOLED-sparend, weiße Schrift bleibt lesbar); auf der
+  Kartenseite ist die Mesh-Animation eingefroren (die Facetten bleiben
+  sichtbar), auf der Trackliste läuft sie wie in jeder AsteroidOS-App.
 * **Richtungspfeil** (seit 1.2.0): Auf dem nächstgelegenen Trackpunkt zeigt
   eine gelbe Pfeilspitze in Gehrichtung des Tracks (Richtung des nächsten
   GPX-Punkts), damit man abschätzen kann, wo es weitergeht.
@@ -153,16 +176,23 @@ lösen kein erneutes `do_configure` aus — dann vorher
 1. App „GPX Wanderung“ im Launcher starten → Trackliste.
 2. Track antippen → Kartenvorschau.
 3. Play (unten) → GPS wird aktiv, nach dem Fix zentriert die Karte auf die
-   eigene Position und skaliert automatisch.
+   eigene Position und skaliert automatisch (mindestens 50 m Radius).
 4. Pause (unten) → GPS aus. Play → weiter.
-5. Pfeil oben links oder Wischen vom linken Rand → zurück zur Trackliste
-   (GPS wird dabei automatisch gestoppt).
+5. Zoom-Button (links neben der Mitte) → schaltet zwischen 500 m und 50 m
+   um (bleibt so, bis er erneut gedrückt wird).
+6. Wisch vom rechten Rand nach links → Statistikseite (Uhrzeit, Höhe,
+   gegangen, bis Ziel, Dauer, Restzeit); Wisch nach rechts → zurück.
+7. Pfeil oben links oder Wischen vom linken Rand → zurück zur Trackliste
+   (GPS wird dabei automatisch gestoppt, die Statistik dieser Wanderung
+   verworfen).
 
 ## Logik-Tests (ohne Uhr)
 
 `tests/gpxtest.qml` testet GPX-Parsing, Track-Geometrie, die
-Bounding-Boxes fürs Karten-Culling und die Zustandsmaschine des
-Abweichungs-Alarms mit dem Host-Qt aus dem SDK (55 Checks, läuft headless):
+Bounding-Boxes fürs Karten-Culling, die Zustandsmaschine des
+Abweichungs-Alarms und die Wanderungs-Statistik (`stats.js`, Track-Längen,
+Projektions-Fortschritt) mit dem Host-Qt aus dem SDK (87 Checks, läuft
+headless):
 
 ```bash
 SDK=/usr/local/oecore-x86_64/sysroots/x86_64-oesdk-linux
@@ -179,14 +209,22 @@ Erzeugung siehe Kopf von `tests/gpxtest.qml`.)
 ### UI-Smoke-Test (ebenfalls ohne Uhr)
 
 `tests/host/run.sh` lädt das **echte** QML (`main.qml`, `NavPage.qml`,
-`TrackCanvas.qml`) mit dem SDK-`qml` gegen Stub-Module
+`StatsPage.qml`, `TrackCanvas.qml`) mit dem SDK-`qml` gegen Stub-Module
 (`org.asteroid.controls`, `org.asteroid.utils`, `Nemo.Mce`, `Nemo.Ngf`,
 `QtPositioning`) und fährt eine komplette Session durch: Track wählen →
-Start → verworfener Cache-Fix → On-track-Fix (Alarm scharf) → Off-track
-innerhalb von 10 s (gedrosselt) → nach 10 s Doppel-Vibration → Display aus
-(GPS 10 s, Satelliten aus, kein Repaint, Batterie-Polling aus) → zurück auf
-dem Track → Pause → Neustart. Zusätzlich wird die Geometrie der rechten
-Spalte gegen die 240-px-Kreisscheibe geprüft. 26 Checks, ~30 s Laufzeit:
+Zoom-Toggle (500 m / 50 m, Auto-Zoom-Untergrenze) → Start (inkl. simuliertem
+Quellen-Fehler mit Neuaufbau) → verworfener Cache-Fix → On-track-Fix (Alarm
+scharf, Punkt grün, Höhe grün, Statistik startet) → 12 m daneben (gelb) →
+kein Empfang (grau, letzter Höhenwert grau) → Off-track (rot) innerhalb von
+10 s (gedrosselt) → nach 10 s Doppel-Vibration → Display aus (GPS 10 s,
+Satelliten aus, kein Repaint, Batterie-Polling aus, Statistik gespeichert) →
+zurück auf dem Track (Punkt grün, Rückweg zählt) → Pause → Wisch nach links
+(Statistikseite: Uhrzeit, Höhe, gegangen / bis Ziel / Dauer / Restzeit,
+Karte pausiert) → zurück → Trackliste (Statistik gelöscht, Mesh animiert
+wieder) → Zoom-Status hält über Trackwechsel → Wiederherstellung einer
+unterbrochenen Wanderung. Zusätzlich wird die Geometrie aller Beschriftungen
+der Karten- und der Statistikseite gegen die 240-px-Kreisscheibe geprüft.
+69 Checks, ~45 s Laufzeit:
 
 ```bash
 tests/host/run.sh     # erwartet: "SMOKE ALL PASSED"
@@ -194,6 +232,22 @@ tests/host/run.sh     # erwartet: "SMOKE ALL PASSED"
 
 ## Design-Hinweise / Grenzen
 
+* **Statistik-Definitionen** (`src/qml/stats.js`): Alles beginnt mit dem
+  ersten „on track“-Fix der Wanderung (≤ 10 m zum Track). *Gegangen* ist
+  ein Odometer über die auf den Track projizierte Position (nächstliegender
+  Trackpunkt, Fortschritt entlang des Tracks); GPS-Zappeln unter 20 m wird
+  nicht gezählt, Hin- und Rückweg zählen beide. *Bis Ziel* ist die
+  Restlänge des Tracks ab der projizierten Position (Segmente werden als
+  ein durchgehender Weg behandelt, Lücken zwischen `<trkseg>` zählen als
+  Verbindungsstück). *Dauer* ist die Summe der Play-Zeit seit dem ersten
+  „on track“ (Pausen zählen nicht). *Restzeit* = Reststrecke /
+  Durchschnittstempo, erst ab 50 m gegangen und 60 s Dauer (sonst „--“).
+  Die Statistik wird alle 5 Minuten, bei Display-aus und bei Pause in den
+  QSettings gesichert und nach einem App-Neustart durch den Keeper
+  fortgesetzt (gleicher Track, höchstens 12 h alt); wer die Kartenseite
+  verlässt, verwirft sie.
+* **Zoom-Toggle** gilt für die Laufzeit der App (nicht persistent); die
+  erste Betätigung schaltet den automatischen Zoom ab.
 * Die Karte ist **nordausgerichtet** (keine Kompassrotation) — bewusst
   einfach gehalten; das GPS-Heading beim Wandern ist zu unzuverlässig.
 * Projektion: lokale equirectangular-Näherung um den Kartenmittelpunkt

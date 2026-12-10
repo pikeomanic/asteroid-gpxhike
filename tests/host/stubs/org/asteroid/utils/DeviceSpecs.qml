@@ -5,4 +5,5 @@ import QtQuick
 QtObject {
     property bool hasRoundScreen: true
     property int flatTireHeight: 0
+    property real borderGestureWidth: 0.1
 }

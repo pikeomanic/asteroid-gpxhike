@@ -14,9 +14,11 @@ asteroid_app_qml_module(${CMAKE_PROJECT_NAME}
 	qml/main.qml
 	qml/SelectPage.qml
 	qml/NavPage.qml
+	qml/StatsPage.qml
 	qml/TrackCanvas.qml
 	qml/gpx.js
 	qml/offtrack.js
+	qml/stats.js
 )
 
 set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES PREFIX "")

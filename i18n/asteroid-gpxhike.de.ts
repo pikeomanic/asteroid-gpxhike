@@ -31,5 +31,21 @@
         <source>Tap to start navigation</source>
         <translation>Tippen für Start</translation>
     </message>
+    <message id="id-stat-walked">
+        <source>Walked</source>
+        <translation>Gegangen</translation>
+    </message>
+    <message id="id-stat-togo">
+        <source>To go</source>
+        <translation>Bis Ziel</translation>
+    </message>
+    <message id="id-stat-elapsed">
+        <source>Elapsed</source>
+        <translation>Dauer</translation>
+    </message>
+    <message id="id-stat-left">
+        <source>Time left</source>
+        <translation>Restzeit</translation>
+    </message>
 </context>
 </TS>

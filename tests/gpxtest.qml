@@ -1,9 +1,10 @@
 import QtQuick
 import "../src/qml/gpx.js" as GPXJS
 import "../src/qml/offtrack.js" as OT
+import "../src/qml/stats.js" as ST
 
-// Logic test for gpx.js and offtrack.js (GPX parsing, track geometry,
-// formatting, off-track alarm state machine).
+// Logic test for gpx.js, offtrack.js and stats.js (GPX parsing, track geometry,
+// formatting, off-track alarm state machine, hike statistics).
 // Run with the host Qt from the AsteroidOS SDK:
 //   SDK=/usr/local/oecore-x86_64/sysroots/x86_64-oesdk-linux
 //   QT_PLUGIN_PATH=$SDK/usr/lib/plugins QML2_IMPORT_PATH=$SDK/usr/lib/qml \
@@ -167,6 +168,80 @@ Item {
         check("ot: armed then NaN -> nothing, stays armed",
               OT.onFix(m2, 2, T0 + 10000) === OT.ARMED_NOW && OT.onFix(m2, NaN, T0 + 20000) === OT.NOTHING
               && m2.state === OT.ARMED)
+
+        // Track lengths / progress along the track (statistics)
+        var L = GPXJS.trackLengths(t.segments)
+        check("len: segment 0 = 2 x 55.6 m", Math.abs(L.cum[0][2] - 111.195) < 0.5, L.cum[0][2].toFixed(2))
+        check("len: segment 1 = 35.7 m (cos 50 deg)", Math.abs(L.cum[1][1] - 35.74) < 0.5, L.cum[1][1].toFixed(2))
+        check("len: start offsets", L.start[0] === 0 && Math.abs(L.start[1] - (111.195 + 116.8)) < 1.5,
+              L.start[1].toFixed(2))
+        check("len: total ~263.7 m incl. the connector", Math.abs(L.total - 263.7) < 1.5, L.total.toFixed(2))
+        check("len: without lengths along is NaN", isNaN(GPXJS.nearestOnTrack(t.segments, 50.0005, 8.0).along))
+        var rL = GPXJS.nearestOnTrack(t.segments, 50.0005, 8.0, L)
+        check("along: vertex = 55.6 m", Math.abs(GPXJS.progressAlong(rL) - 55.6) < 0.1, GPXJS.progressAlong(rL).toFixed(2))
+        var rM = GPXJS.nearestOnTrack(t.segments, 50.00025, 7.9999, L)
+        check("along: projected mid-leg = 27.8 m", Math.abs(GPXJS.progressAlong(rM) - 27.8) < 0.6,
+              GPXJS.progressAlong(rM).toFixed(2))
+        var rS = GPXJS.nearestOnTrack(t.segments, 50.0, 8.00075, L)
+        check("along: second segment = start + 17.9 m", Math.abs(GPXJS.progressAlong(rM) - 27.8) < 1
+              && Math.abs(GPXJS.progressAlong(rS) - (L.start[1] + 17.87)) < 0.6, GPXJS.progressAlong(rS).toFixed(2))
+        check("along: end of the track = total", Math.abs(GPXJS.progressAlong(GPXJS.nearestOnTrack(t.segments, 50.0, 8.002, L)) - L.total) < 0.1)
+        check("dist: distanceM", Math.abs(GPXJS.distanceM({ lat: 50, lon: 8 }, { lat: 50, lon: 8.001 }) - 71.47) < 0.2
+              && Math.abs(GPXJS.distanceM({ lat: 50, lon: 8 }, { lat: 50.001, lon: 8 }) - 111.19) < 0.2)
+        var L1 = GPXJS.trackLengths([[{ lat: 1, lon: 1 }]])
+        check("len: single point -> 0", L1.total === 0 && L1.cum[0].length === 1)
+
+        // Hike statistics (stats.js)
+        var s = ST.create()
+        check("st: fresh -> not started", s.started === false && isNaN(ST.remaining(s, 1000)) && isNaN(ST.etaMs(s, 1000, 0)))
+        ST.onProgress(s, 500)
+        check("st: progress before the first on-track fix ignored", s.started === false && s.walkedM === 0)
+        check("st: first on-track fix starts", ST.onTrack(s, 500, true, 1000000) === true && s.started === true
+              && s.progress === 500 && s.refProgress === 500 && s.playSinceMs === 1000000)
+        check("st: second on-track fix does not restart", ST.onTrack(s, 600, true, 1005000) === false && s.progress === 500)
+        ST.onProgress(s, 512)
+        check("st: 12 m jitter below the dead band", s.walkedM === 0 && s.refProgress === 500 && s.progress === 512)
+        ST.onProgress(s, 520)
+        check("st: exactly 20 m counts", Math.abs(s.walkedM - 20) < 1e-9 && s.refProgress === 520)
+        ST.onProgress(s, 470)
+        check("st: walking back counts too", Math.abs(s.walkedM - 70) < 1e-9 && s.refProgress === 470)
+        ST.onProgress(s, NaN)
+        check("st: NaN progress ignored", s.progress === 470 && Math.abs(s.walkedM - 70) < 1e-9)
+        check("st: remaining", ST.remaining(s, 1000) === 530)
+        check("st: elapsed while playing", ST.elapsed(s, 1300000) === 300000)
+        ST.setPlaying(s, false, 1300000)
+        check("st: pause accumulates", s.elapsedMs === 300000 && isNaN(s.playSinceMs) && ST.elapsed(s, 2000000) === 300000)
+        ST.setPlaying(s, false, 1400000)
+        check("st: pause twice is harmless", s.elapsedMs === 300000)
+        ST.setPlaying(s, true, 1600000)
+        check("st: resume counts from now, not from the pause", ST.elapsed(s, 1700000) === 400000)
+        ST.setPlaying(s, false, 1800000)
+        check("st: elapsed = 500 s", s.elapsedMs === 500000)
+        check("st: eta needs 50 m walked / 60 s elapsed", isNaN(ST.etaMs(ST.create(), 1000, 0)))
+        var s2 = ST.create()
+        ST.onTrack(s2, 0, true, 0)
+        ST.onProgress(s2, 30)
+        ST.setPlaying(s2, false, 30000)
+        check("st: eta NaN with too little walked", isNaN(ST.etaMs(s2, 1000, 30000)))
+        ST.setPlaying(s2, true, 40000)
+        ST.onProgress(s2, 100)
+        ST.setPlaying(s2, false, 130000)
+        // 100 m in 120 s -> 1080 s for the remaining 900 m
+        check("st: eta from average speed", Math.abs(ST.etaMs(s2, 1000, 130000) - 1080000) < 1,
+              ST.etaMs(s2, 1000, 130000).toFixed(0))
+        // Persistence round trip (restored as paused)
+        var r = ST.restore(JSON.parse(JSON.stringify(ST.serialize(s))))
+        check("st: serialize/restore", r.started === true && r.progress === 470 && r.refProgress === 470
+              && Math.abs(r.walkedM - 70) < 1e-9 && r.elapsedMs === 500000 && isNaN(r.playSinceMs))
+        check("st: restore of garbage -> fresh", ST.restore(null).started === false
+              && ST.restore("x").started === false && ST.restore({ started: "yes" }).started === false
+              && ST.restore({ started: true, walkedM: -5, elapsedMs: "a" }).walkedM === 0)
+        ST.reset(s)
+        check("st: reset", s.started === false && s.walkedM === 0 && s.elapsedMs === 0)
+        check("st: fmtKm", ST.fmtKm(0) === "0.0 km" && ST.fmtKm(1234) === "1.2 km" && ST.fmtKm(12400) === "12.4 km"
+              && ST.fmtKm(NaN) === "")
+        check("st: fmtDuration", ST.fmtDuration(0) === "0:00 h" && ST.fmtDuration(59000) === "0:00 h"
+              && ST.fmtDuration(6300000) === "1:45 h" && ST.fmtDuration(36000000) === "10:00 h" && ST.fmtDuration(NaN) === "")
 
         console.log(failures === 0 ? "ALL TESTS PASSED" : failures + " TESTS FAILED")
         Qt.quit()
