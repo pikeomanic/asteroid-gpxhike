@@ -34,8 +34,9 @@ Item {
     property var pop
 
     // Altitude (meters) from the GPS fix. altitudeCurrent is only true with
-    // a 3D fix (see main.qml: minSatsForAltitude); otherwise the last known
-    // value is shown in grey, "--" if there never was one.
+    // a reliable, recent fix that carries an altitude (HAL flag, see
+    // main.qml: altitudeAvailable); otherwise the last known value is shown
+    // in grey, "--" if there never was one.
     property real altitude: NaN
     property bool altitudeCurrent: false
 
@@ -49,18 +50,18 @@ Item {
     // Colour of the own-position dot (see main.qml: positionColor)
     property color positionColor: "#9a9a9a"
     property string gpsErrorText: ""
-    // Satellites in view (diagnostics) and whether a reliable fix exists.
-    // The receiver's "in use" count is not shown: the MTK HAL's mask is
-    // unreliable (0-2 while the fix is 2 m accurate).
+    // Satellite counts "in use / in view" and whether a reliable, recent
+    // fix exists (main.qml: fixReliable). Only the latter drives the colour:
+    // the MTK HAL's "in use" mask is unreliable (0-2 while the fix is 2 m
+    // accurate), the number is shown as the receiver reports it.
     property int satsInView: 0
+    property int satsInUse: 0
     property bool fixReliable: false
     // MCE display state (unknown = on): nothing is drawn while it is off
     property bool displayOn: true
     // The stats page lies on top of this layer: nothing to draw either
     property bool covered: false
-    // The off-track alarm has fired: highlight the distance to the track
-    property bool offTrackAlert: false
-    // Zoom toggle state (main.qml: toggleZoom)
+   // Zoom toggle state (main.qml: toggleZoom)
     property bool zoomManual: false
     property bool zoomFar: false
 
@@ -226,9 +227,12 @@ Item {
         onClicked: page.navigating ? page.pauseRequested() : page.startRequested()
     }
 
-    // Distance to the nearest point of the track (bottom right, small font)
+    // Distance to the nearest point of the track (bottom right, small font,
+    // whole metres) in the colour of the position dot (grey = no reception,
+    // green on track, yellow near, red off track).
     Label {
         id: distanceLabel
+        objectName: "distanceLabel"
         anchors {
             right: parent.right
             bottom: parent.bottom
@@ -237,10 +241,10 @@ Item {
         }
         font.pixelSize: Dims.l(6)
         font.bold: true
-        color: page.offTrackAlert ? "#ff7a70" : "#ffd23f"
+        color: page.positionColor
         style: Text.Outline
         styleColor: "#000000"
-        text: page.hasFix ? GPXJS.fmtDist(page.distanceToTrack) : ""
+        text: page.hasFix ? GPXJS.fmtDistM(page.distanceToTrack) : ""
     }
 
     // Current view radius as scale reference (bottom left)
@@ -261,8 +265,8 @@ Item {
     }
 
     // Satellite reception indicator (top right corner, below the altitude):
-    // satellites in view / used in fix. 0/0 = receiver gets no signal
-    // (grey, like the position dot).
+    // satellites in use / in view, green with a reliable, recent fix, grey
+    // without reception (like the position dot).
     Label {
         id: satsLabel
         objectName: "statusLabel"
@@ -278,7 +282,7 @@ Item {
         opacity: 0.9
         style: Text.Outline
         styleColor: "#000000"
-        text: "SAT " + page.satsInView
+        text: "SAT " + page.satsInUse + "/" + page.satsInView
     }
 
     // Waiting for the first GPS fix
@@ -320,7 +324,7 @@ Item {
             font.pixelSize: Dims.l(5)
             //% "Waiting for GPS"
             text: qsTrId("id-searching-gps")
-                  + (page.navigating ? "\nSAT " + page.satsInView : "")
+                  + (page.navigating ? "\nSAT " + page.satsInUse + "/" + page.satsInView : "")
         }
     }
 

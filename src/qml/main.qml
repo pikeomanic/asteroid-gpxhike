@@ -60,7 +60,19 @@ Application {
     // count is NOT usable for that: the MTK HAL's used_in_fix_mask flips
     // between 0 and 2 satellites while the fix is 2 m accurate with 11 in
     // view (journal 11.12. 13:36-13:41) - a 3D fix needs at least four.
-    readonly property bool fixReliable: hasFix && position !== null && position.reliable === true
+    //
+    // ... and the fix must be recent: a receiver without reception simply
+    // stops delivering fixes, the last one (2 m accurate) then stayed "reliable"
+    // forever and SAT remained green inside the house (journal 11.12. 14:39:
+    // last fix, then nothing until geoclue's timeout 30 s later). fixWatch
+    // turns the display to "no reception" (grey) when no fix arrives within
+    // fixTimeoutMs; the position itself is kept (map centre, distance).
+    property bool fixTimedOut: false
+    property int fixTimeoutOverrideMs: 0      // host tests only
+    readonly property int fixTimeoutMs: fixTimeoutOverrideMs > 0 ? fixTimeoutOverrideMs
+        : (gpsIntervalMs > 5000 ? 25000 : 15000)     // 10 s rate: two fixes + margin
+    readonly property bool fixReliable: hasFix && !fixTimedOut
+                                       && position !== null && position.reliable === true
 
     // Altitude from the GPS fix. Only trusted with a reliable fix whose
     // coordinate carries an altitude (HAL: GPS_LOCATION_HAS_ALTITUDE, i.e. a
@@ -254,6 +266,10 @@ Application {
             app.gpsError = ""
             app.hasFix = true
             app.gpsRestarts = 0
+            if (app.fixTimedOut)
+                console.log("gpxhike: fix back after", Math.round((now - app.lastFixMs) / 1000), "s")
+            app.fixTimedOut = false
+            fixWatch.restart()
 
             // Safety net for the interval above: should the receiver keep
             // pushing fixes faster, do the app's own work (distance,
@@ -264,10 +280,17 @@ Application {
 
             // Battery/logging: journald writes cost power on a watch, so log
             // the position only every 10th fix (still ~1/s when debugging).
+            // Altitude: shown as soon as the first fix carries one (diagnostics
+            // for the MTK HAL's GPS_LOCATION_HAS_ALTITUDE flag).
             if ((app.positionLogCount++ % 10) === 0)
                 console.log("gpxhike: position", c.latitude, c.longitude,
                             "accuracy =", isFinite(acc) ? Math.round(acc) + " m" : "none",
-                            reliable ? "" : "-> no evidence")
+                            reliable ? "" : "-> no evidence",
+                            c.altitudeValid ? "alt = " + Math.round(c.altitude) : "no altitude")
+            if (c.altitudeValid && !app.altitudeLogged) {
+                app.altitudeLogged = true
+                console.log("gpxhike: first fix with altitude", Math.round(c.altitude), "m")
+            }
             if (!reliable && app.lastFixReliable)
                 console.log("gpxhike: fix without evidence, accuracy =",
                             isFinite(acc) ? Math.round(acc) + " m" : "none",
@@ -356,6 +379,20 @@ Application {
         }
     }
 
+    // No fix for a while -> no reception (see fixReliable)
+    Timer {
+        id: fixWatch
+        interval: app.fixTimeoutMs
+        repeat: false
+        onTriggered: {
+            if (!app.fixTimedOut) {
+                app.fixTimedOut = true
+                console.log("gpxhike: fix lost, no update for", Math.round(interval / 1000),
+                            "s - no reception (grey)")
+            }
+        }
+    }
+
     Timer {
         id: satRestartTimer
         interval: 1500
@@ -387,6 +424,7 @@ Application {
     property real lastFixTsMs: 0        // timestamp of the last accepted fix
     property int staleFixRejects: 0     // only throttles the log
     property bool lastFixReliable: false
+    property bool altitudeLogged: false   // one log line per navigation session
     // Fixes older than this are the plugin's cached "last known position"
     readonly property int maxFixAgeMs: 120000
     // Horizontal accuracy up to which a fix counts as evidence for the
@@ -668,6 +706,9 @@ Application {
         lastFixMs = 0
         staleFixRejects = 0
         lastFixReliable = false
+        fixTimedOut = false
+        altitudeLogged = false
+        fixWatch.stop()
         gpsRestarts = 0
         satRestarts = 0
         satEnabled = true
@@ -686,6 +727,7 @@ Application {
         gpxFiles.setResumeFlag(false)
         resetOffTrack()
         gpsRestartTimer.stop()
+        fixWatch.stop()
         gpsEnabled = true
         Stats.setPlaying(stats, false, Date.now())
         persistStats()
@@ -780,11 +822,11 @@ Application {
             positionColor: app.positionColor
             gpsErrorText: app.gpsError
             satsInView: app.satsInView
+            satsInUse: app.satsInUse
             fixReliable: app.fixReliable
             altitude: app.lastAltitude
             altitudeCurrent: app.altitudeCurrent
             displayOn: app.displayOn
-            offTrackAlert: app.offTrackAlert
             // The stats page is on top of us (swipe left): nothing to draw
             covered: !app.navOnTop
             zoomManual: app.zoomManual

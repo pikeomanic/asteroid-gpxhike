@@ -262,6 +262,9 @@ Item {
             check("restart counter cleared by a fix", app.gpsRestarts === 0)
             check("position dot green on track (canvas bound)", app.positionColor === app.posColorOnTrack
                   && canvas().userColor === app.posColorOnTrack)
+            check("SAT label: in use / in view, green with a reliable fix",
+                  findLabel(navPage(), "SAT 4/6") !== null && findLabel(navPage(), "SAT 4/6").visible
+                  && findLabel(navPage(), "SAT 4/6").color === app.posColorOnTrack)
             check("altitude current: remembered, label green", Math.abs(app.lastAltitude - 612.3) < 0.01
                   && app.altitudeCurrent === true && findLabel(navPage(), "612 m") !== null
                   && findLabel(navPage(), "612 m").color === app.posColorOnTrack)
@@ -278,6 +281,8 @@ Item {
             check("position dot yellow 10-15 m beside the track", app.distanceToTrack > 10
                   && app.distanceToTrack < 15 && app.positionColor === app.posColorNear
                   && canvas().userColor === app.posColorNear, "dist=" + app.distanceToTrack.toFixed(1))
+            check("distance label: whole metres, colour of the dot",
+                  findLabel(navPage(), "12 m") !== null && findLabel(navPage(), "12 m").color === app.posColorNear)
             check("stats: 12 m below the dead band, nothing counted",
                   Math.abs(app.stats.walkedM) < 0.01, "walked=" + app.stats.walkedM)
             TestProbe.emitSats(3, 0)                               // reception lost
@@ -315,12 +320,22 @@ Item {
             // The display-off GPS rate kicks in after 30 s (no GNSS engine
             // reconfiguration on every wrist movement); shortened here.
             app.gpsSlowAfterMs = 300
+            // No further fix until case 16: the receiver "stops delivering"
+            // (indoors). The fix timeout (15 s) is shortened for the test
+            // (below the 900 ms until the next check).
+            app.fixTimeoutOverrideMs = 400
             TestProbe.emitFix(50.0101, 8.0000, 0, undefined, undefined, 8)   // evaluated now (slightly moved)
             break
         case 14:
             runner.interval = 300
             check("alarm: two buzzes, alert shown", TestProbe.buzzCount === 2 && app.offTrackAlert === true,
                   "buzz=" + TestProbe.buzzCount)
+            check("no fix for a while -> reception lost: SAT and dot grey, position kept",
+                  app.fixTimedOut === true && app.fixReliable === false && app.hasFix === true
+                  && isFinite(app.distanceToTrack)
+                  && findLabel(navPage(), "SAT 4/6").color === app.posColorNoRecv
+                  && app.positionColor === app.posColorNoRecv && canvas().userColor === app.posColorNoRecv
+                  && app.altitudeCurrent === false, "timedOut=" + app.fixTimedOut)
             check("elapsed counts play time since the first on-track fix",
                   Stats.elapsed(app.stats, Date.now()) > 8000, "elapsed=" + Stats.elapsed(app.stats, Date.now()))
             // Short display-off phases keep the 1 s rate (no GNSS engine
@@ -345,11 +360,15 @@ Item {
         case 16:
             runner.interval = 300
             TestProbe.setDisplayOn(true)
+            app.fixTimeoutOverrideMs = 0
             TestProbe.emitFix(50.0005, 8.0000, 0, 612.3, true)   // back on the track
             break
         case 17:
             check("back on track: alert cleared, armed", app.offTrackAlert === false && app.offTrack.state === 1)
             check("position dot green again", app.positionColor === app.posColorOnTrack)
+            check("fix back: timeout cleared, SAT green again",
+                  app.fixTimedOut === false && app.fixReliable === true
+                  && findLabel(navPage(), "SAT 4/6").color === app.posColorOnTrack)
             check("stats: walking back counts too (2 x ~56 m)", app.stats.walkedM > 100 && app.stats.walkedM < 125,
                   "walked=" + app.stats.walkedM.toFixed(1))
             app.pauseNavigation()

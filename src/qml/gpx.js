@@ -342,6 +342,15 @@ function progressAlong(res) {
 }
 
 // Human readable distance, rounded to reduce display jitter.
+// Like fmtDist, but whole metres below 1 km (distance to the track)
+function fmtDistM(meters) {
+    if (!isFinite(meters))
+        return ""
+    if (meters < 1000)
+        return Math.round(meters) + " m"
+    return fmtDist(meters)
+}
+
 function fmtDist(meters) {
     if (!isFinite(meters))
         return ""

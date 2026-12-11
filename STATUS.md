@@ -1,8 +1,8 @@
 # Projektstatus asteroid-gpxhike
 
-> Stand: 11.12.2026 — **1.4.3-r3 AUF UHR 1 INSTALLIERT (Sat-Quelle läuft durchgehend, GPS-Takt erst nach 30 s
-> Display-aus langsamer, Alarm nur mit Evidenz, „in use“ des MTK-HAL ignoriert → SAT zeigt nur inView, Punkt/Höhe nach
-> Evidenz; Logiktests 109/109, Smoke 78/78). Davor 1.4.2-r3 (Keeper nur noch auf Verlangen der App, auf der Uhr
+> Stand: 11.12.2026 — **1.4.3-r4 AUF UHR 1 INSTALLIERT (Sat-Quelle läuft durchgehend, GPS-Takt erst nach 30 s
+> Display-aus langsamer, Alarm nur mit Evidenz, Fix gilt nur 15 s/25 s als aktuell → SAT/Punkt/Entfernung grau ohne
+> Empfang, SAT „in use/in view“, Entfernung in Punktfarbe und in Metern; Logiktests 109/109, Smoke 82/82). Davor 1.4.3-r3 (Keeper nur noch auf Verlangen der App, auf der Uhr
 > durchgetestet: Start bei Play, Socket-Verbindung, Self-Exit bei User-Beenden, Relaunch nach lipstick-Kill im
 > Display-aus, Self-Exit ohne App). Vorher 1.4.1-r1 (Feedback-Runde: Track komplett sichtbar, Pfeil zur
 > Statistik, Statistik-Start/Stetigkeit). Logiktests 97/97, UI-Smoke-Test 71/71.**
@@ -41,6 +41,26 @@
   Display-Signal `get_display_status` ab (`m_displayKnown`), sonst hätte sie das Flag bei lipstick-Kill gelöscht.
 - Genauigkeit kommt 1:1 aus dem HAL-Fix (`GPS_LOCATION_HAS_ACCURACY` → `location->accuracy`), ohne Fix
   kein Attribut → NaN. Was MTK für schwache Fixes meldet, sehen wir jetzt im Journal (drinnen kein Fix).
+
+### Nutzer-Test 14:34–14:41 mit r3 → „drinnen bleibt SAT grün“ ✅ (r4)
+- Draußen wie gewünscht: 15 m → 5 m an den Track, Entfernung unten rechts korrekt, SAT dauernd grün (Fixes 1 Hz,
+  1–2 m Genauigkeit, 11 in view, `inUse` wieder 0/1/2 — auch bei bestem Empfang, also nicht „Wetter“).
+- Drinnen: letzter Fix ~14:39:07, danach **keine Positions-Updates mehr** (Positions-Log endet 14:38:59 = jeder
+  10. Fix), geoclue meldet erst 14:39:37 `error = 4` (UpdateTimeout). Die Sat-Listen laufen weiter (11 in view,
+  drinnen ebenso — „in view“ heißt nur: Signal über der Schwelle). `hasFix`/`reliable` blieben vom letzten Fix
+  stehen → grün. Die App hatte keinen „Fix zu alt“-Zustand.
+- r4: `fixWatch`-Timer — `fixReliable` verlangt einen Fix jünger als `fixTimeoutMs` (15 s bei 1 Hz, 25 s bei
+  10 s); ohne Update → `fixTimedOut` → SAT, Punkt, Entfernung grau, Höhe „letzter Wert grau“, Position bleibt
+  (Karte/Entfernung); neuer Fix → sofort grün, Log `fix lost …` / `fix back after N s`. Alarm unbetroffen
+  (eigene 60-s-Regel in offtrack.js). Die Farbe hängt weiterhin **nicht** an `inUse`.
+- r4 auf Wunsch: SAT-Label wieder **`inUse/inView`** („SAT 2/11“, wie skedaddle, nur die Zahl — Farbe nach
+  Evidenz+Aktualität), Entfernung in der **Farbe des Punktes** (Alarm-Sonderfarbe entfernt) und in **Metern**
+  (`fmtDistM`, statt 5-m-Schritten; Maßstabslabel bleibt 5-m-gerastert).
+- Höhe: nach wie vor kein Fix mit Höhe (`GPS_LOCATION_HAS_ALTITUDE` des MTK-HAL wird nie gesetzt — der Provider
+  reicht sie nur mit diesem Flag durch). Positions-Log zeigt jetzt `alt = N` / `no altitude`, einmalig
+  `first fix with altitude`. Unter WearOS kam die Höhe offenbar erst nach Minuten (3D-Fix des Motors).
+- Smoke 82/82 (+4: SAT-Label 4/6 grün, Entfernung „12 m“ in Punktfarbe, Fix-Timeout → grau bei gehaltener
+  Position, Fix zurück → grün; `fixTimeoutOverrideMs` nur für den Host-Test, 400 ms unter dem 900-ms-Schritt).
 
 ### Nutzer-Test 13:34–13:41 mit r2 → „SAT x/0 grau, aber Entfernung ändert sich korrekt“ ✅ (r3)
 - Journal: durchgehend **11 in view, Positionen mit 1–2 m Genauigkeit** (draußen offensichtlich guter Empfang),
@@ -993,6 +1013,12 @@ Neu bauen bei Bedarf:
     „Satelliten in Use“ nie als Fix-/Empfangskriterium verwenden, nur die Genauigkeit des Fixes (`fixReliable`).
     `pkill -f adb.exe` in der WSL-Shell killt die eigene Shell (Kommandozeile enthält das Muster) → adb hängt
     scheinend; adb-Commands immer mit `timeout`.
+32. **„Kein Empfang“ heißt: keine Fixes mehr** — der Empfänger liefert drinnen einfach nichts nach, und die
+    Sat-Listen („in view“) laufen weiter. Ein letzter Fix bleibt ohne Altersprüfung für immer „reliable“ →
+    Anzeige grün. Jede „aktueller Fix“-Aussage braucht ein Ablaufdatum (Timer; `Date.now()` in einem Binding
+    allein reicht nicht) — und das Ablaufdatum muss über dem langsamen GPS-Takt liegen (10 s bei Display-aus).
+    Edit-Skripte mit `"""`-Strings durch JSON + Heredoc: Anführungszeichen werden doppelt escapet → für
+    zitatreiche Änderungen den Editor direkt nehmen.
 
 ## GPS-Kette (Wichtig!)
 
