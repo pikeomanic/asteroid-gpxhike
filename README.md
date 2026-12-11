@@ -83,11 +83,35 @@ getestet für Polar M600 / „pike").
 * Geprüft wird energiesparend **höchstens alle 10 s**, und zwar direkt
   nach einem neuen GPS-Fix (Logik in `src/qml/offtrack.js`, per
   `tests/gpxtest.qml` geprüft).
+* **Nur mit Evidenz** (seit 1.4.3): Ein Fix zählt nur, wenn der Empfänger
+  eine horizontale Genauigkeit von höchstens **50 m** meldet (ohne Fix meldet
+  er keine). Ohne Evidenz bewegt sich zwar der Punkt (grau), aber Alarm,
+  Statistik und Zoom bleiben unberührt. Alarm gibt es außerdem erst, wenn
+  *Distanz − Genauigkeit* > 15 m bleibt (der Fehlerkreis liegt ganz außerhalb
+  der 15-m-Grenze); bei typischen 5–10 m Genauigkeit also ab etwa 20–25 m.
+  Die Erinnerung nach zwei Minuten vibriert nur, wenn der letzte verlässliche
+  Fix höchstens 60 s alt ist — drinnen ohne Empfang bleibt die Uhr stumm.
+* Fixes ohne neuen Zeitstempel (vom Plugin wiederholte Cache-Position) werden
+  grundsätzlich verworfen, nicht nur die ersten drei.
 * Die Vibration läuft über den ngfd-Daemon (`Nemo.Ngf`); ist Vibration in
   den AsteroidOS-Einstellungen deaktiviert, bleibt sie stumm.
 * Der zwischengespeicherte „last known position“-Fix des QtPositioning-
   Plugins (kann von der letzten Wanderung stammen) wird verworfen (> 2 min
   alt), damit er weder angezeigt wird noch den Alarm scharfschaltet.
+
+## Satellitenanzeige und GPS-Takt
+
+* Die Sat-Quelle (`SatelliteSource`) läuft **durchgehend**, solange die
+  Navigation läuft — bewusst unabhängig vom Display. Bis 1.4.2 wurde sie mit
+  jedem Display-aus/-an ein- und ausgeschaltet; das geoclue-Plugin baut dabei
+  jede Satelliten-Session neu auf, liefert in den ersten Sekunden **leere
+  Listen** („SAT 0/0“) und starb nach einigen Zyklen mit AccessError (Anzeige
+  eingefroren). Leere Listen (Lücken des Plugins) werden bis 15 s lang nicht
+  als „0 Satelliten“ angezeigt.
+* Das GPS-Intervall fällt erst nach **30 s** Display-aus von 1 s auf 10 s
+  zurück, denn jeder Wechsel konfiguriert den GNSS-Chip neu
+  (`set_position_mode`), was die Satellitensuche neu startet. Kurzes
+  Handgelenk-hoch/-runter bleibt damit ohne Wirkung auf den Empfänger.
 
 ## GPX-Dateien auf die Uhr bringen
 

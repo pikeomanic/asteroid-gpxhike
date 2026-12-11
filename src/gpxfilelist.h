@@ -112,6 +112,7 @@ private:
     void startKeeper();
     void connectKeeper();
     void disconnectKeeper();
+    void queryDisplayState();
     static QString keeperSocketPath();
 
     QStringList m_directories;
@@ -123,6 +124,7 @@ private:
 
     bool m_keepAlive = false;
     bool m_displayOff = false;
+    bool m_displayKnown = false;   // a display_status_ind was received
     int m_keeperRetries = 0;
     QTimer m_keeperRetryTimer;
     QLocalSocket *m_keeperSocket = nullptr;

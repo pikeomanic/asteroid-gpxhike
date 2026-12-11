@@ -31,11 +31,18 @@
 //    follows and the watch stops monitoring until we are on track again.
 //  * Between 10 m and 15 m nothing changes (hysteresis against GPS jitter).
 //  * Distances are evaluated at most every CHECK_INTERVAL_MS (battery).
+//  * Evidence: a fix only counts when the receiver reports a horizontal
+//    accuracy of at most MAX_ACCURACY_M, and it only raises the alarm when
+//    the distance MINUS the accuracy is still beyond OFF_TRACK_M (the error
+//    circle lies outside the band). The reminder needs a recent reliable fix
+//    (EVIDENCE_MAX_AGE_MS); without reception nothing vibrates.
 
 var ON_TRACK_M = 10
 var OFF_TRACK_M = 15
 var REMIND_AFTER_MS = 2 * 60 * 1000
 var CHECK_INTERVAL_MS = 10 * 1000
+var MAX_ACCURACY_M = 50
+var EVIDENCE_MAX_AGE_MS = 60 * 1000
 
 // States
 var IDLE = 0       // waiting for the first on-track fix of this play phase
@@ -51,7 +58,8 @@ var CANCEL = "cancel"       // back on track, stop the reminder timer
 var REMIND = "remind"       // second vibration, monitoring paused
 
 function create() {
-    return { state: IDLE, lastCheckMs: -1e12, lastDist: NaN, alertedAtMs: 0 }
+    return { state: IDLE, lastCheckMs: -1e12, lastDist: NaN, alertedAtMs: 0,
+             lastFixMs: -1e12, lastAccuracyM: NaN }
 }
 
 // Navigation (re)started, paused or the page was left: forget everything.
@@ -60,12 +68,29 @@ function reset(m) {
     m.lastCheckMs = -1e12
     m.lastDist = NaN
     m.alertedAtMs = 0
+    m.lastFixMs = -1e12
+    m.lastAccuracyM = NaN
+}
+
+// True if the fix may be used as evidence at all: the receiver must report
+// a horizontal accuracy (NaN without reception / without a fix) that is not
+// too coarse.
+function reliable(accuracyM) {
+    return isFinite(accuracyM) && accuracyM >= 0 && accuracyM <= MAX_ACCURACY_M
 }
 
 // A new GPS fix arrived: dist = meters to the nearest point on the track
-// (NaN if it could not be computed), nowMs = Date.now().
-// The distance is only evaluated every CHECK_INTERVAL_MS.
-function onFix(m, dist, nowMs) {
+// (NaN if it could not be computed), nowMs = Date.now(), accuracyM = the
+// fix's horizontal accuracy in meters (see reliable()). Fixes without
+// evidence leave the state untouched. The distance is only evaluated every
+// CHECK_INTERVAL_MS.
+function onFix(m, dist, nowMs, accuracyM) {
+    if (!reliable(accuracyM)) {
+        m.lastAccuracyM = NaN
+        return NOTHING
+    }
+    m.lastFixMs = nowMs
+    m.lastAccuracyM = accuracyM
     if (isFinite(dist))
         m.lastDist = dist
     if (nowMs - m.lastCheckMs < CHECK_INTERVAL_MS)
@@ -76,6 +101,8 @@ function onFix(m, dist, nowMs) {
 
 // The reminder timer fired: if we have not seen the user back on track
 // since the alarm, vibrate once more and give up until they return.
+// Only with a recent reliable fix: without reception there is no evidence
+// that the user is still off track, so nothing vibrates.
 function onReminder(m, nowMs) {
     if (m.state !== ALERTED)
         return NOTHING
@@ -85,6 +112,8 @@ function onReminder(m, nowMs) {
         m.state = ARMED
         return CANCEL
     }
+    if (nowMs - m.lastFixMs > EVIDENCE_MAX_AGE_MS)
+        return NOTHING
     return REMIND
 }
 
@@ -102,7 +131,8 @@ function evaluate(m, dist, nowMs) {
         return NOTHING
 
     case ARMED:
-        if (dist > OFF_TRACK_M) {
+        // Off track only beyond the fix's error circle
+        if (dist - m.lastAccuracyM > OFF_TRACK_M) {
             m.state = ALERTED
             m.alertedAtMs = nowMs
             return ALERT

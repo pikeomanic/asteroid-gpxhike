@@ -1,9 +1,65 @@
 # Projektstatus asteroid-gpxhike
 
-> Stand: 11.12.2026 — **1.4.2-r3 AUF UHR 1 INSTALLIERT (Keeper nur noch auf Verlangen der App, auf der Uhr
+> Stand: 11.12.2026 — **1.4.3-r2 AUF UHR 1 INSTALLIERT (Sat-Quelle läuft durchgehend, GPS-Takt erst nach 30 s
+> Display-aus langsamer, Alarm nur mit Evidenz; Logiktests 109/109, Smoke 78/78). Davor 1.4.2-r3 (Keeper nur noch auf Verlangen der App, auf der Uhr
 > durchgetestet: Start bei Play, Socket-Verbindung, Self-Exit bei User-Beenden, Relaunch nach lipstick-Kill im
 > Display-aus, Self-Exit ohne App). Vorher 1.4.1-r1 (Feedback-Runde: Track komplett sichtbar, Pfeil zur
 > Statistik, Statistik-Start/Stetigkeit). Logiktests 97/97, UI-Smoke-Test 71/71.**
+
+## 🧭 11.12.2026 — 1.4.3: SAT 0/0/Einfrieren und Alarm ohne Empfang (Nutzer-Fehlermeldung, Draußen-Test 12:21–12:38)
+
+### Befund aus dem Journal der Nutzersitzung ✅
+- Nutzer: „Anfangs gut, nach ein paar Minuten friert die Sat-Anzeige ein / springt spontan auf 0/0,
+  obwohl gerade 12/2 da war; skedaddle hält die Satelliten. Drinnen ohne Empfang kam der Vibrationsalarm.“
+- Journal: `SatelliteSource active = true/false` **14× in 7 Minuten** (jeder Display-Weck, Display-Timeout
+  ~5–10 s). Plugin-Quelle (`qtpositioning-geoclue/qgeosatelliteinfosource_geocluemaster.cpp`):
+  `startUpdates()`/`stopUpdates()` reißen die geoclue-Satelliten-Session ab/neu auf; `requestUpdateTimeout()`
+  **emittiert leere Listen**, wenn innerhalb des Intervalls (5 s) kein Update kam → „0/0“ immer 5 s nach
+  einem Restart (12:31:36, 12:32:08). Nach vielen Zyklen: `SatelliteSource error = 0` (AccessError,
+  12:38:03) → Quelle tot, Anzeige eingefroren. Skedaddle toggelt nichts (Display via `Nemo.KeepAlive` an).
+- Dazu: jeder Display-Wechsel schaltete das GPS-Intervall 1 s ↔ 10 s → `HybrisProvider::SetOptions` →
+  HAL `set_position_mode` (GNSS-Chip neu konfiguriert).
+- Alarm: 12:32:56 `off-track alarm, distance = 18 m` mit schwachem Fix (kurz vorher 0/0), 12:34:56 Reminder
+  per Timer — die Genauigkeit des Fixes ging nie in die Bewertung ein.
+
+### Fixes (`main.qml`, `offtrack.js`, `gpxfilelist.cpp`; 1.4.3-r2) ✅
+- **Sat-Quelle durchgehend** während der Navigation (`active: navigating && satEnabled`, kein Display-Bezug);
+  Zähler sind nur zwei ints. Defensive Neuerstellung bei AccessError/UnknownSourceError (max. 3, wie bei der
+  PositionSource). **Lückenfilter**: leere `satellitesInView` innerhalb 15 s nach einer nicht-leeren Liste
+  wird ignoriert (auch das zugehörige leere `satellitesInUse`, Flag `satGap`).
+- **GPS-Takt**: `gpsSlow` erst nach `gpsSlowAfterMs` = 30 s Display-aus (Timer), bei Display-an sofort zurück
+  auf 1 s. Kurz-Wechsel berühren den Chip nicht mehr.
+- **Evidenz** (`offtrack.js`): `reliable(acc)` = Genauigkeit endlich, 0…50 m (`MAX_ACCURACY_M`); unzuverlässige
+  Fixes ändern den Zustand nicht, `lastAccuracyM`/`lastFixMs` im Zustand; **Alarm nur wenn `dist − acc > 15 m`**;
+  **Reminder nur mit Fix < 60 s** (`EVIDENCE_MAX_AGE_MS`), sonst `RESIGNED` ohne Vibration. `main.qml`: Fix
+  ohne Evidenz → `distanceToTrack = NaN` (Punkt grau), kein `onNewPosition`-Rest (Alarm/Statistik/Zoom);
+  Position-Log jetzt mit Genauigkeit; Wechsel zu „ohne Evidenz“ wird geloggt.
+- **Stale Fixes**: immer verwerfen, wenn älter als 2 min **oder** Zeitstempel ≤ letzter akzeptierter
+  (`lastFixTsMs`); `staleFixRejects` drosselt nur noch das Log (1.4.2: nach 3 wurden sie akzeptiert!).
+- **r2**: App-Start bei ausgeschaltetem Display (im Gerätetest passiert): `shutdown()` fragt bei fehlendem
+  Display-Signal `get_display_status` ab (`m_displayKnown`), sonst hätte sie das Flag bei lipstick-Kill gelöscht.
+- Genauigkeit kommt 1:1 aus dem HAL-Fix (`GPS_LOCATION_HAS_ACCURACY` → `location->accuracy`), ohne Fix
+  kein Attribut → NaN. Was MTK für schwache Fixes meldet, sehen wir jetzt im Journal (drinnen kein Fix).
+
+### Tests ✅
+- Logik +12 (reliable, ohne/80 m/60 m Genauigkeit, 20 m/10 m, 30 m/10 m → Alarm, Reminder mit/ohne frischen
+  Fix) = **109/109**; alte onFix-Aufrufe mit 5 m Genauigkeit, „16,5 m“ ist mit 5 m Genauigkeit kein Alarm mehr.
+- Smoke +7 (Lückenfilter, Sat-Quelle bei Display-aus aktiv, GPS bleibt 1 s, unzuverlässige Fixes ohne Alarm
+  mit grauem Punkt/NaN, 20 m bei 40 m, 90 m bei 8 m → Alarm) = **78/78**. Fallstricke dabei: Fixes brauchen
+  ≥ 800 ms Abstand (Pacing) **und** der Alarm wird nur alle 10 s bewertet → `lateFix`-Timer 10,5 s.
+
+### Gerätetest (Uhr 1, 1.4.3-r2) ✅
+| Fall | Journal |
+|---|---|
+| 4× schnell Display aus/an (Wisch-Simulation) | `SatelliteSource active = true` genau einmal, `GPS interval = 1000 ms` bleibt, App lebt, Keeper verbunden |
+| App bei Display-aus gestartet → lipstick-Kill nach 5 s | `app gone with the display off`, **Flag bleibt** (r1: weg → kein Relaunch) |
+| Wake danach | `display on, relaunch pending` → `relaunched asteroid-gpxhike` → App resumpt, `app connected (1)` |
+| Beenden bei Display-an | `app ended with the display on` → Keeper inactive, nichts übrig |
+- Nicht per adb prüfbar: der 30-s-Wechsel auf 10 s (die nach einem D-Bus-Weck gestartete App wird beim
+  nächsten Display-aus von lipstick gekillt, bekanntes Wake-Problem) → Smoke-Test deckt ihn ab; echte
+  Werte der MTK-Genauigkeit draußen im Journal (`gpxhike: position … accuracy = N m`) prüfen.
+- Der Nutzer-Test 12:21–12:38 lief noch unter 1.4.2 (alte .so im Booster): reproduziert das SAT-Problem
+  (error 0 bei 13:10:32 nochmal in der alten Instanz sichtbar).
 
 ## 🧭 11.12.2026 — 1.4.2: Keeper läuft nur noch, wenn die App ihn braucht (Nutzer-Fehlermeldung)
 
@@ -904,6 +960,18 @@ Neu bauen bei Bedarf:
     asteroid-gpxhike-keeper` beendet sie mit (wie Pitfall 12). Der Keeper exitet deshalb nur nach dem
     Verbindungsabbruch der App; kein `stop` aus der App heraus. Falls künftig nötig: `systemd-run --user
     --unit=… --collect /usr/bin/asteroid-gpxhike` (Pitfall 13) statt startDetached.
+
+27. **QML `property int` für `Date.now()`**: 1.79e12 passt nicht in 32 Bit → Überlauf, Vergleiche laufen ins Leere
+    (der Lückenfilter „funktionierte“ im Smoke-Test dadurch nie). Zeitstempel immer `property real`.
+28. **App-Start nah nach einem D-Bus-Wecken** (< ~5 s): Fenster verliert das Gesture-Override-Flag und lipstick
+    killt sie beim nächsten Display-aus (Wake-Problem). Für Keep-resident-Tests: Wecken, Status prüfen,
+    ≥ 5 s warten, dann starten. Start bei Display-aus: lipstick killt nach ≤ 5 s (delayTimer läuft schon).
+29. **Zwei App-Instanzen per systemd-run bei laufender (Relaunch-)Instanz**: lipstick schließt die alte beim
+    `onWindowAdded` der neuen → Keeper sieht „app gone“, evtl. mit Display-aus → Relaunch einer dritten Instanz.
+    Vor Tests immer `ps | grep asteroid-gpxhike.so` und Keeper-Zustand prüfen.
+30. `satellitesInView`/`satellitesInUse` des geoclue-Plugins: **leere Liste ≠ 0 Satelliten** — das Plugin
+    emittiert sie bei `requestUpdateTimeout` (kein Update im Intervall) und in den ersten Sekunden nach
+    `start()`; nach vielen start/stop-Zyklen `error = 0` (AccessError). Quelle deshalb nie toggeln.
 
 ## GPS-Kette (Wichtig!)
 

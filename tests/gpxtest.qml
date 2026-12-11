@@ -128,46 +128,76 @@ Item {
         var T0 = 1700000000000
         var m = OT.create()
         check("ot: starts idle", m.state === OT.IDLE)
-        check("ot: off track while idle -> nothing", OT.onFix(m, 120, T0) === OT.NOTHING && m.state === OT.IDLE)
-        check("ot: still idle after 10 s off track", OT.onFix(m, 95, T0 + 10000) === OT.NOTHING && m.state === OT.IDLE)
-        check("ot: on track -> armed", OT.onFix(m, 7, T0 + 20000) === OT.ARMED_NOW && m.state === OT.ARMED)
+        check("ot: off track while idle -> nothing", OT.onFix(m, 120, T0, 5) === OT.NOTHING && m.state === OT.IDLE)
+        check("ot: still idle after 10 s off track", OT.onFix(m, 95, T0 + 10000, 5) === OT.NOTHING && m.state === OT.IDLE)
+        check("ot: on track -> armed", OT.onFix(m, 7, T0 + 20000, 5) === OT.ARMED_NOW && m.state === OT.ARMED)
         check("ot: leaving the track within 10 s is throttled",
-              OT.onFix(m, 40, T0 + 25000) === OT.NOTHING && m.state === OT.ARMED)
-        check("ot: > 15 m after 10 s -> alert", OT.onFix(m, 16.5, T0 + 30000) === OT.ALERT && m.state === OT.ALERTED)
+              OT.onFix(m, 40, T0 + 25000, 5) === OT.NOTHING && m.state === OT.ARMED)
+        check("ot: 16.5 m with 5 m accuracy -> not off track (error circle)", OT.onFix(m, 16.5, T0 + 30000, 5) === OT.NOTHING && m.state === OT.ARMED)
+        check("ot: > 15 m + accuracy after 10 s -> alert", OT.onFix(m, 21, T0 + 40000, 5) === OT.ALERT && m.state === OT.ALERTED)
         check("ot: reminder timer fires while alerted -> remind",
-              OT.onReminder(m, T0 + 150000) === OT.REMIND && m.state === OT.RESIGNED)
-        check("ot: resigned: off track stays quiet", OT.onFix(m, 50, T0 + 160000) === OT.NOTHING && m.state === OT.RESIGNED)
+              OT.onFix(m, 45, T0 + 140000, 5) === OT.NOTHING && OT.onReminder(m, T0 + 150000) === OT.REMIND && m.state === OT.RESIGNED)
+        check("ot: resigned: off track stays quiet", OT.onFix(m, 50, T0 + 160000, 5) === OT.NOTHING && m.state === OT.RESIGNED)
         check("ot: resigned: between 10 and 15 m stays quiet",
-              OT.onFix(m, 12, T0 + 170000) === OT.NOTHING && m.state === OT.RESIGNED)
+              OT.onFix(m, 12, T0 + 170000, 5) === OT.NOTHING && m.state === OT.RESIGNED)
         check("ot: resigned: back on track -> armed again",
-              OT.onFix(m, 9, T0 + 180000) === OT.ARMED_NOW && m.state === OT.ARMED)
+              OT.onFix(m, 9, T0 + 180000, 5) === OT.ARMED_NOW && m.state === OT.ARMED)
 
         // Second alarm cycle with return inside the 2 minutes
-        check("ot: alert again", OT.onFix(m, 30, T0 + 190000) === OT.ALERT && m.state === OT.ALERTED)
+        check("ot: alert again", OT.onFix(m, 30, T0 + 190000, 5) === OT.ALERT && m.state === OT.ALERTED)
         check("ot: hysteresis: 12 m does not cancel the alarm",
-              OT.onFix(m, 12, T0 + 200000) === OT.NOTHING && m.state === OT.ALERTED)
-        check("ot: back <= 10 m -> cancel", OT.onFix(m, 10, T0 + 210000) === OT.CANCEL && m.state === OT.ARMED)
+              OT.onFix(m, 12, T0 + 200000, 5) === OT.NOTHING && m.state === OT.ALERTED)
+        check("ot: back <= 10 m -> cancel", OT.onFix(m, 10, T0 + 210000, 5) === OT.CANCEL && m.state === OT.ARMED)
         check("ot: reminder timer after cancel -> nothing", OT.onReminder(m, T0 + 310000) === OT.NOTHING)
-        check("ot: 15 m exactly is not off track", OT.onFix(m, 15, T0 + 220000) === OT.NOTHING && m.state === OT.ARMED)
+        check("ot: 15 m exactly is not off track", OT.onFix(m, 15, T0 + 220000, 5) === OT.NOTHING && m.state === OT.ARMED)
 
         // Alert, no return: reminder after 2 min, then quiet until on track
-        check("ot: alert (3rd)", OT.onFix(m, 100, T0 + 230000) === OT.ALERT && m.state === OT.ALERTED)
+        check("ot: alert (3rd)", OT.onFix(m, 100, T0 + 230000, 5) === OT.ALERT && m.state === OT.ALERTED)
         check("ot: still off track at +2 min -> remind, then resigned",
-              OT.onReminder(m, T0 + 350000) === OT.REMIND && m.state === OT.RESIGNED)
-        check("ot: resigned: far off track -> nothing", OT.onFix(m, 500, T0 + 360000) === OT.NOTHING && m.state === OT.RESIGNED)
+              OT.onFix(m, 100, T0 + 340000, 5) === OT.NOTHING
+              && OT.onReminder(m, T0 + 350000) === OT.REMIND && m.state === OT.RESIGNED)
+        check("ot: resigned: far off track -> nothing", OT.onFix(m, 500, T0 + 360000, 5) === OT.NOTHING && m.state === OT.RESIGNED)
 
         // Reset on start / pause / leaving the page
         OT.reset(m)
         check("ot: reset -> idle, next on-track fix arms", m.state === OT.IDLE
-              && OT.onFix(m, 3, T0 + 370000) === OT.ARMED_NOW && m.state === OT.ARMED)
+              && OT.onFix(m, 3, T0 + 370000, 5) === OT.ARMED_NOW && m.state === OT.ARMED)
 
         // Unknown distance never changes the state
         var m2 = OT.create()
-        check("ot: NaN while idle -> nothing", OT.onFix(m2, NaN, T0) === OT.NOTHING && m2.state === OT.IDLE)
+        check("ot: NaN while idle -> nothing", OT.onFix(m2, NaN, T0, 5) === OT.NOTHING && m2.state === OT.IDLE)
         OT.reset(m2)
         check("ot: armed then NaN -> nothing, stays armed",
-              OT.onFix(m2, 2, T0 + 10000) === OT.ARMED_NOW && OT.onFix(m2, NaN, T0 + 20000) === OT.NOTHING
+              OT.onFix(m2, 2, T0 + 10000, 5) === OT.ARMED_NOW && OT.onFix(m2, NaN, T0 + 20000, 5) === OT.NOTHING
               && m2.state === OT.ARMED)
+
+        // Evidence (1.4.3): fixes without / with coarse accuracy never count
+        check("ot: reliable(): finite, 0..50 m", OT.reliable(50) && OT.reliable(0)
+              && !OT.reliable(50.5) && !OT.reliable(NaN) && !OT.reliable(-1))
+        var m3 = OT.create()
+        check("ot: fix without accuracy while idle -> nothing",
+              OT.onFix(m3, 5, T0, NaN) === OT.NOTHING && m3.state === OT.IDLE)
+        check("ot: fix with 80 m accuracy -> nothing",
+              OT.onFix(m3, 5, T0 + 10000, 80) === OT.NOTHING && m3.state === OT.IDLE)
+        check("ot: accurate on-track fix -> armed",
+              OT.onFix(m3, 5, T0 + 20000, 8) === OT.ARMED_NOW && m3.state === OT.ARMED)
+        check("ot: 20 m off with 10 m accuracy -> nothing (error circle)",
+              OT.onFix(m3, 20, T0 + 30000, 10) === OT.NOTHING && m3.state === OT.ARMED)
+        check("ot: 30 m off with 10 m accuracy -> alert",
+              OT.onFix(m3, 30, T0 + 40000, 10) === OT.ALERT && m3.state === OT.ALERTED)
+        check("ot: reminder without fix for > 60 s -> quiet",
+              OT.onReminder(m3, T0 + 160000) === OT.NOTHING && m3.state === OT.RESIGNED)
+        var m4 = OT.create()
+        check("ot: armed + alert with accuracy",
+              OT.onFix(m4, 5, T0 + 10000, 8) === OT.ARMED_NOW
+              && OT.onFix(m4, 40, T0 + 20000, 8) === OT.ALERT)
+        check("ot: reminder with fix < 60 s old -> remind",
+              OT.onFix(m4, 40, T0 + 110000, 8) === OT.NOTHING
+              && OT.onReminder(m4, T0 + 140000) === OT.REMIND)
+        var m5 = OT.create()
+        check("ot: coarse fix while armed does not arm/alert",
+              OT.onFix(m5, 5, T0, 60) === OT.NOTHING && OT.onFix(m5, 500, T0 + 10000, 60) === OT.NOTHING
+              && m5.state === OT.IDLE)
 
         // Track lengths / progress along the track (statistics)
         var L = GPXJS.trackLengths(t.segments)

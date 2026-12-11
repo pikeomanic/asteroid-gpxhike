@@ -19,6 +19,8 @@
 
 #include <QDBusConnection>
 #include <QDBusError>
+#include <QDBusInterface>
+#include <QDBusReply>
 #include <QDebug>
 #include <QDir>
 #include <QFile>
@@ -261,6 +263,8 @@ void GpxFileList::shutdown()
     // QCoreApplication::aboutToQuit reaches us before the teardown.
     m_keepAlive = false;
     m_keeperRetryTimer.stop();
+    if (!m_displayKnown)
+        queryDisplayState();   // started with the display off: no signal yet
     if (!m_displayOff) {
         // The user closed the app (or it crashed): no resume on the next
         // wake and no jump into navigation on the next manual start.
@@ -345,8 +349,24 @@ void GpxFileList::disconnectKeeper()
         m_keeperSocket->abort();
 }
 
+void GpxFileList::queryDisplayState()
+{
+    // Only used at shutdown when no display_status_ind has arrived yet
+    // (app started with the display off). get_display_status is the one
+    // mce request the D-Bus policy allows for the app user; unknown = on.
+    QDBusInterface mce(QStringLiteral("com.nokia.mce"),
+                       QStringLiteral("/com/nokia/mce/request"),
+                       QStringLiteral("com.nokia.mce.request"),
+                       QDBusConnection::systemBus());
+    const QDBusReply<QString> reply = mce.call(QStringLiteral("get_display_status"), QDBus::Block, 1000);
+    if (reply.isValid())
+        m_displayOff = (reply.value() != QLatin1String("on"));
+    qDebug() << "gpxhike: display status at shutdown" << (m_displayOff ? "off" : "on");
+}
+
 void GpxFileList::onDisplayStatus(const QString &state)
 {
+    m_displayKnown = true;
     m_displayOff = (state != QLatin1String("on"));
     qDebug() << "gpxhike: display" << (m_displayOff ? "off" : "on") << "(keep-alive)";
 }

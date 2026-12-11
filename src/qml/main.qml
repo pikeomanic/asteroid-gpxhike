@@ -222,17 +222,29 @@ Application {
             var now = Date.now()
 
             // The plugin replays its cached last known position when the
-            // source starts. That fix can be hours old (last hike) and must
-            // neither be shown nor count as "on track" for the alarm.
+            // source starts, and a receiver without reception does not
+            // produce new data either. Such a fix can be hours old (last
+            // hike) and must neither be shown nor count as "on track" for
+            // the alarm: every fix older than the last accepted one or older
+            // than maxFixAgeMs is dropped (up to 1.4.2 only the first three).
             var ts = positionSource.position.timestamp
             if (ts !== undefined && ts !== null && isFinite(ts.getTime())) {
-                var age = now - ts.getTime()
-                if (age > app.maxFixAgeMs && app.staleFixRejects < 3) {
-                    app.staleFixRejects++
-                    console.log("gpxhike: ignoring stale fix, age =", Math.round(age / 1000), "s")
+                var fixMs = ts.getTime()
+                var age = now - fixMs
+                if (age > app.maxFixAgeMs || (app.lastFixTsMs > 0 && fixMs <= app.lastFixTsMs)) {
+                    if (app.staleFixRejects++ < 3)
+                        console.log("gpxhike: ignoring stale fix, age =", Math.round(age / 1000), "s")
                     return
                 }
+                app.lastFixTsMs = fixMs
             }
+
+            // Evidence: the receiver's own accuracy estimate. Without a fix
+            // it reports none (NaN), indoors the values get coarse; only a
+            // plausibly accurate fix may drive the off-track alarm and the
+            // statistics (see offtrack.js).
+            var acc = positionSource.position.horizontalAccuracy
+            var reliable = isFinite(acc) && acc >= 0 && acc <= app.maxReliableAccuracyM
 
             app.gpsError = ""
             app.hasFix = true
@@ -248,7 +260,14 @@ Application {
             // Battery/logging: journald writes cost power on a watch, so log
             // the position only every 10th fix (still ~1/s when debugging).
             if ((app.positionLogCount++ % 10) === 0)
-                console.log("gpxhike: position", c.latitude, c.longitude)
+                console.log("gpxhike: position", c.latitude, c.longitude,
+                            "accuracy =", isFinite(acc) ? Math.round(acc) + " m" : "none",
+                            reliable ? "" : "-> no evidence")
+            if (!reliable && app.lastFixReliable)
+                console.log("gpxhike: fix without evidence, accuracy =",
+                            isFinite(acc) ? Math.round(acc) + " m" : "none",
+                            "- alarm and statistics paused")
+            app.lastFixReliable = reliable
 
             // Nothing changed (receiver repeating its last fix while we
             // stand still): no recalculation and no repaint needed.
@@ -261,7 +280,8 @@ Application {
             app.position = {
                 "lat": c.latitude,
                 "lon": c.longitude,
-                "accuracy": positionSource.position.horizontalAccuracy,
+                "accuracy": acc,
+                "reliable": reliable,
                 "alt": c.altitude,
                 "altValid": c.altitudeValid
             }
@@ -270,22 +290,60 @@ Application {
     }
 
     // Satellite diagnostics: the geoclue provider supports the Satellite
-    // interface, so we can show how many satellites the receiver sees. The
-    // counts only feed the status labels, so the source is only active
-    // while the display is on (battery); the last counts stay valid.
+    // interface, so we can show how many satellites the receiver sees.
+    //
+    // Deliberately NOT switched with the display (<= 1.4.2 did that to save
+    // power): every start/stop tears the geoclue satellite session down and
+    // rebuilds it. The plugin emits EMPTY lists ("SAT 0/0") when no update
+    // arrives within its interval, and after a few display toggles per
+    // minute the source was dead with AccessError - "SAT freezes / jumps to
+    // 0/0" (journal 11.12.). The GNSS engine reports the satellites anyway
+    // while navigating; the counts are just two integers here.
     SatelliteSource {
         id: satelliteSource
         name: "geoclue"
-        active: app.navigating && app.displayOn
+        active: app.navigating && app.satEnabled
         updateInterval: 5000
 
         onValidChanged: console.log("gpxhike: SatelliteSource valid =", valid)
         onActiveChanged: console.log("gpxhike: SatelliteSource active =", active)
-        onSourceErrorChanged: console.log("gpxhike: SatelliteSource error =", sourceError)
+        onSourceErrorChanged: {
+            console.log("gpxhike: SatelliteSource error =", sourceError)
+            // Qt 6 enum: AccessError 0, ClosedError 1, UnknownSourceError 2,
+            // NoError 3, UpdateTimeoutError 4 (see PositionSource above).
+            // A dead source (master client refused) is recreated a few times.
+            if ((sourceError === 0 || sourceError === 2) && app.navigating
+                    && app.satRestarts < 3) {
+                app.satRestarts++
+                console.log("gpxhike: recreating SatelliteSource, attempt", app.satRestarts)
+                app.satEnabled = false
+                satRestartTimer.start()
+            }
+        }
 
-        onSatellitesInViewChanged: app.satsInView = satellitesInView.length
+        onSatellitesInViewChanged: {
+            var n = satellitesInView.length
+            // The plugin emits empty lists when its request timed out (a gap
+            // in the provider's signal), not because the satellites vanished.
+            // Right after a (re)start that is normal; keep the last counts
+            // for a short while instead of flashing "SAT 0/0".
+            if (n === 0 && app.satsInView > 0 && Date.now() - app.satsInViewMs < 15000) {
+                console.log("gpxhike: empty satellite update (gap), keeping", app.satsInView, app.satsInUse)
+                app.satGap = true
+                return
+            }
+            app.satGap = false
+            if (n > 0)
+                app.satsInViewMs = Date.now()
+            app.satsInView = n
+        }
         onSatellitesInUseChanged: {
             var n = satellitesInUse.length
+            if (app.satGap && n === 0) {
+                // the empty in-view list above: same gap, same decision
+                app.satGap = false
+                return
+            }
             // inView jitters with every fix; log only the count that matters
             if (n !== app.satsInUse)
                 console.log("gpxhike: satellites inUse =", n, "inView =", app.satsInView)
@@ -293,20 +351,47 @@ Application {
         }
     }
 
+    Timer {
+        id: satRestartTimer
+        interval: 1500
+        onTriggered: if (app.navigating) app.satEnabled = true
+    }
+
     // ---------- battery: adaptive GPS rate ----------
     // MCE's display state decides how often we ask for positions while
     // navigating (see PositionSource.updateInterval). Unknown state (MCE
-    // not reachable) keeps the fast rate.
+    // not reachable) keeps the fast rate. Changing the interval makes the
+    // provider reconfigure the GNSS engine (HAL set_position_mode), so the
+    // display-off rate is only used after the display has been off for a
+    // while: wrist up/down every few seconds must not touch the receiver
+    // (satellite acquisition starts over on every reconfiguration).
     MceDisplay { id: mceDisplay }
     readonly property int gpsIntervalOnMs: 1000
     readonly property int gpsIntervalOffMs: 10000
-    readonly property int gpsIntervalMs: displayOn ? gpsIntervalOnMs : gpsIntervalOffMs
+    property int gpsSlowAfterMs: 30 * 1000
+    property bool gpsSlow: false         // display off long enough for 10 s
+    readonly property int gpsIntervalMs: (!displayOn && gpsSlow) ? gpsIntervalOffMs : gpsIntervalOnMs
+    Timer {
+        id: gpsSlowTimer
+        interval: app.gpsSlowAfterMs
+        onTriggered: if (!app.displayOn) app.gpsSlow = true
+    }
     property int positionLogCount: 0
     // Fix pacing / stale fix detection (see PositionSource.onPositionChanged)
     property real lastFixMs: 0
-    property int staleFixRejects: 0
+    property real lastFixTsMs: 0        // timestamp of the last accepted fix
+    property int staleFixRejects: 0     // only throttles the log
+    property bool lastFixReliable: false
     // Fixes older than this are the plugin's cached "last known position"
     readonly property int maxFixAgeMs: 120000
+    // Horizontal accuracy up to which a fix counts as evidence for the
+    // off-track alarm and the statistics (offtrack.js MAX_ACCURACY_M)
+    readonly property real maxReliableAccuracyM: 50
+    // Satellite diagnostics (see SatelliteSource)
+    property bool satEnabled: true
+    property int satRestarts: 0
+    property real satsInViewMs: 0       // Date.now() does not fit an int
+    property bool satGap: false
     // PositionSource recreation after a fatal start error (see onSourceErrorChanged)
     property bool gpsEnabled: true
     property int gpsRestarts: 0
@@ -340,6 +425,12 @@ Application {
     // kernel polling in GpxFileList (MCE's change signal still refreshes).
     onDisplayOnChanged: {
         gpxFiles.setBatteryPolling(displayOn)
+        if (displayOn) {
+            gpsSlowTimer.stop()
+            gpsSlow = false
+        } else {
+            gpsSlowTimer.start()
+        }
         // Cheap moment to save the hike statistics (the app is about to idle)
         if (!displayOn)
             persistStats()
@@ -455,6 +546,13 @@ Application {
     function onNewPosition() {
         if (!track || !position)
             return
+        if (!position.reliable) {
+            // No evidence (no accuracy reported or far too coarse, e.g.
+            // indoors without reception): the dot moves (grey), but the
+            // alarm, the statistics and the zoom leave it alone.
+            distanceToTrack = NaN
+            return
+        }
         // Where the track runs close to itself (round tours, switchbacks)
         // several track positions are almost equally close: stay on the one
         // we were on (continuity) instead of jumping to the other.
@@ -495,7 +593,7 @@ Application {
         // the projected position along the track.
         Stats.onProgress(stats, along)
         // Off-track alarm: evaluated right after the fix, at most every 10 s
-        handleOffTrack(OffTrack.onFix(offTrack, dist, Date.now()))
+        handleOffTrack(OffTrack.onFix(offTrack, dist, Date.now(), position.accuracy))
     }
 
     // Candidates for the nearest track position that lie within this
@@ -537,7 +635,9 @@ Application {
         distanceToTrack = NaN
         nearestPoint = null
         lastFixMs = 0
+        lastFixTsMs = 0
         staleFixRejects = 0
+        lastFixReliable = false
         lastAltitude = NaN
         resetOffTrack()
         restoreStats(file.path)
@@ -562,7 +662,11 @@ Application {
         resetOffTrack()
         lastFixMs = 0
         staleFixRejects = 0
+        lastFixReliable = false
         gpsRestarts = 0
+        satRestarts = 0
+        satEnabled = true
+        gpsSlow = false
         gpsEnabled = true
         gpsRestartTimer.stop()
         navigating = true

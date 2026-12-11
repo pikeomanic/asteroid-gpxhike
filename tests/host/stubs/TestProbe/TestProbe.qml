@@ -31,8 +31,9 @@ QtObject {
     }
 
     // ageMs: how old the fix is (0 = fresh); simulates the plugin's replayed
-    // cached position when > 0.
-    function emitFix(lat, lon, ageMs, alt, altValid) {
+    // cached position when > 0. acc: horizontal accuracy in meters (NaN =
+    // the receiver reports none, i.e. no evidence).
+    function emitFix(lat, lon, ageMs, alt, altValid, acc) {
         var src = positionSource
         if (!src)
             return
@@ -42,7 +43,7 @@ QtObject {
                             "altitude": alt === undefined ? NaN : alt,
                             "altitudeValid": altValid === undefined ? false : altValid },
             "timestamp": new Date(Date.now() - (ageMs || 0)),
-            "horizontalAccuracy": 5
+            "horizontalAccuracy": acc === undefined ? 5 : acc
         }
     }
 

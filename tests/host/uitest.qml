@@ -121,6 +121,17 @@ Item {
         onTriggered: root.next()
     }
 
+    // Delivers a fix between two steps. 10.5 s after the previous fix: the
+    // alarm is evaluated at most every 10 s, and fixes need >= 800 ms spacing.
+    Timer {
+        id: lateFix
+        interval: 10500
+        property real fixLat: NaN
+        property real fixLon: NaN
+        property var fixAcc: undefined
+        onTriggered: TestProbe.emitFix(fixLat, fixLon, 0, undefined, undefined, fixAcc)
+    }
+
     // Layout check for the 240x240 round display: a label must fit into the
     // circle at its vertical centre line. The status block sits in the top
     // right corner like the bottom labels (its box corner hangs over the
@@ -280,11 +291,15 @@ Item {
                   && Math.abs(app.lastAltitude - 612.3) < 0.01
                   && findLabel(navPage(), "612 m") !== null && findLabel(navPage(), "612 m").color === app.posColorNoRecv)
             TestProbe.emitSats(6, 4)
-            TestProbe.emitFix(50.0100, 8.0000, 0)                // ~1 km off, < 10 s later
+            TestProbe.emitFix(50.0100, 8.0000, 0, undefined, undefined, 8)   // ~1 km off, < 10 s later
             runner.interval = 300
             break
         case 12:
             check("position dot red off track", app.positionColor === app.posColorOff)
+            // The plugin emits empty lists when its request timed out: not "0 sats"
+            TestProbe.emitSats(0, 0)
+            check("empty satellite update (gap) keeps the last counts",
+                  app.satsInView === 6 && app.satsInUse === 4)
             check("off track within 10 s: throttled, no alarm", TestProbe.buzzCount === 0
                   && app.offTrackAlert === false, "buzz=" + TestProbe.buzzCount)
             check("stats: walked ~56 m to the end of segment 1",
@@ -296,7 +311,10 @@ Item {
             break
         case 13:
             runner.interval = 900
-            TestProbe.emitFix(50.0101, 8.0000, 0)                // evaluated now (slightly moved: identical fixes are skipped)
+            // The display-off GPS rate kicks in after 30 s (no GNSS engine
+            // reconfiguration on every wrist movement); shortened here.
+            app.gpsSlowAfterMs = 300
+            TestProbe.emitFix(50.0101, 8.0000, 0, undefined, undefined, 8)   // evaluated now (slightly moved)
             break
         case 14:
             runner.interval = 300
@@ -304,12 +322,17 @@ Item {
                   "buzz=" + TestProbe.buzzCount)
             check("elapsed counts play time since the first on-track fix",
                   Stats.elapsed(app.stats, Date.now()) > 8000, "elapsed=" + Stats.elapsed(app.stats, Date.now()))
+            // Short display-off phases keep the 1 s rate (no GNSS engine
+            // reconfiguration on every wrist movement)
             TestProbe.setDisplayOn(false)
+            check("display off: gps stays 1 s right away", app.gpsIntervalMs === 1000)
+            runner.interval = 1200
             break
         case 15:
-            check("display off -> gps 10 s", app.gpsIntervalMs === 10000
+            check("display off > 30 s -> gps 10 s", app.gpsIntervalMs === 10000
                   && TestProbe.positionSource.updateInterval === 10000)
-            check("display off -> satellite source off", TestProbe.satelliteSource.active === false)
+            check("display off -> satellite source keeps running (no 0/0 on wake)",
+                  TestProbe.satelliteSource.active === true)
             check("display off -> nav page/canvas gated", navPage().displayOn === false
                   && canvas().repaintEnabled === false)
             check("display off -> battery polling off", gpxFiles.polling === false)
@@ -406,6 +429,45 @@ Item {
         case 26:
             check("off track at start -> no alarm (never on track)", TestProbe.buzzCount === 2
                   && app.offTrack.state === 0 && app.stats.started === false)
+            // fixes need >= 800 ms spacing: the on-track fix comes via lateFix
+            lateFix.fixLat = 50.0005; lateFix.fixLon = 8.0000; lateFix.fixAcc = undefined
+            lateFix.restart()
+            runner.interval = 12000                 // 1.5 s after the late fix
+            break
+        case 27:
+            check("armed again for the evidence checks", app.offTrack.state === 1,
+                  "state=" + app.offTrack.state)
+            TestProbe.emitFix(50.0100, 8.0000, 0, undefined, undefined, NaN)   // 1 km off, NO accuracy
+            runner.interval = 1100
+            break
+        case 28:
+            check("fix without accuracy: no alarm, dot grey, no distance",
+                  TestProbe.buzzCount === 2 && app.offTrackAlert === false && app.offTrack.state === 1
+                  && app.positionColor === app.posColorNoRecv && !isFinite(app.distanceToTrack),
+                  "buzz=" + TestProbe.buzzCount + " dist=" + app.distanceToTrack)
+            TestProbe.emitFix(50.0099, 8.0000, 0, undefined, undefined, 80)   // coarse (80 m)
+            runner.interval = 1100
+            break
+        case 29:
+            check("fix with 80 m accuracy: no alarm", TestProbe.buzzCount === 2 && app.offTrack.state === 1)
+            TestProbe.emitFix(50.0005, 8.000279, 0, undefined, undefined, 40)   // 20 m EAST of the track, 40 m accuracy
+            runner.interval = 1100
+            break
+        case 30:
+            check("20 m off with 40 m accuracy: no alarm (error circle), distance shown",
+                  TestProbe.buzzCount === 2 && app.offTrack.state === 1
+                  && isFinite(app.distanceToTrack) && app.distanceToTrack > 15 && app.distanceToTrack < 25,
+                  "dist=" + app.distanceToTrack)
+            // the alarm is evaluated at most every 10 s: wait, then go clearly off
+            runner.interval = 10500
+            break
+        case 31:
+            TestProbe.emitFix(50.0005, 8.001255, 0, undefined, undefined, 8)    // ~90 m EAST, 8 m accuracy
+            runner.interval = 1100
+            break
+        case 32:
+            check("90 m off with 8 m accuracy after > 10 s: alarm", TestProbe.buzzCount === 4
+                  && app.offTrackAlert === true && app.offTrack.state === 2, "buzz=" + TestProbe.buzzCount)
             runner.stop()
             console.log(failures === 0 ? "SMOKE ALL PASSED" : "SMOKE " + failures + " FAILED")
             Qt.quit()
