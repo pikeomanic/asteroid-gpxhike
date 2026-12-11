@@ -327,7 +327,10 @@ Application {
     // (with our compositor patch) skips windows that override system
     // gestures. Set that flag whenever the navigation page is open so the
     // app survives display-off and is back instantly on the next wake.
-    // LayerStack toggles the flag itself on push/pop, hence the re-sync.
+    // Should lipstick close it anyway, the gpxhike-keeper helper (started
+    // on demand by setResumeFlag(true), see gpxfilelist.cpp) brings it
+    // back on the next wake. LayerStack toggles the flag itself on
+    // push/pop, hence the re-sync.
     function syncOverrides() {
         app.setOverridesSystemGestures(app.track !== null)
     }

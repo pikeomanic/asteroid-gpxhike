@@ -18,6 +18,9 @@
 #pragma once
 
 #include <QObject>
+#include <QObject>
+#include <QLocalSocket>
+#include <QProcess>
 #include <QSettings>
 #include <QString>
 #include <QStringList>
@@ -32,6 +35,10 @@
  * the app user (ceres on current nightlies). A couple of fallback
  * locations are scanned as well so the app also works on images that
  * still use the old "defaultuser".
+ *
+ * Also owns the keep-alive towards the gpxhike-keeper helper: the resume
+ * flag plus the "app is alive" socket connection (see setResumeFlag and
+ * keeper.cpp).
  *
  * The object is exposed to QML as the "gpxFiles" context property.
  */
@@ -72,8 +79,18 @@ public:
     /*! Absolute path of the resume flag (for diagnostics). */
     Q_INVOKABLE QString resumeFlagPath() const;
 
-    /*! Creates/removes the resume flag read by the gpxhike-keeper daemon. */
+    /*! Creates/removes the resume flag read by the gpxhike-keeper helper
+     *  and starts/stops the keep-alive: while the flag is set, the app
+     *  holds a connection to the keeper's local socket open (that
+     *  connection tells the keeper the app is alive, see keeper.cpp). */
     Q_INVOKABLE void setResumeFlag(bool active);
+
+    /*! Application shutdown (QCoreApplication::aboutToQuit). Called for
+     *  lipstick's close (swipe or 5 s after display off) as well: with the
+     *  display off the flag stays (the keeper brings the app back on the
+     *  next wake), with the display on the user closed the app and the
+     *  flag is dropped. */
+    void shutdown();
 
     /*! Small persisted values (QSettings) for the QML side, e.g. the hike
      *  statistics that must survive the keeper relaunching the app. */
@@ -85,8 +102,17 @@ signals:
     void lastTrackPathChanged();
     void batteryPercentChanged();
 
+private slots:
+    void onDisplayStatus(const QString &state);
+
 private:
     void updateBattery();
+
+    // keep-alive (see setResumeFlag)
+    void startKeeper();
+    void connectKeeper();
+    void disconnectKeeper();
+    static QString keeperSocketPath();
 
     QStringList m_directories;
     QString m_hint;
@@ -94,4 +120,11 @@ private:
     QSettings m_settings;
     int m_batteryPercent = -1;
     QTimer m_batteryTimer;
+
+    bool m_keepAlive = false;
+    bool m_displayOff = false;
+    int m_keeperRetries = 0;
+    QTimer m_keeperRetryTimer;
+    QLocalSocket *m_keeperSocket = nullptr;
+    QProcess m_systemctl;
 };

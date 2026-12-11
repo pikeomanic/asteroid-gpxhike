@@ -236,6 +236,22 @@ tests/host/run.sh     # erwartet: "SMOKE ALL PASSED"
 
 ## Design-Hinweise / Grenzen
 
+* **Keep-alive (`gpxhike-keeper`):** lipstick schließt die oberste App 5 s nach
+  Display-aus. Mit dem Launcher-Patch (`!topmostWindowRequestsGesturesDisabled`)
+  bleibt die App über Display-aus resident (Flag `overridesSystemGestures`,
+  gesetzt solange ein Track geladen ist). Schließt lipstick sie trotzdem,
+  bringt sie der kleine Helfer `/usr/libexec/gpxhike-keeper` beim nächsten
+  Display-an zurück (Resume-Flag + letzter Track → direkt Navigation). Der
+  Helfer läuft **nicht** ab Boot, sondern wird von der App bei Play per
+  `systemctl --user start asteroid-gpxhike-keeper` gestartet; die App hält
+  eine Local-Socket-Verbindung (`$XDG_RUNTIME_DIR/asteroid-gpxhike.keeper`)
+  als „ich lebe“-Signal. Verbindungsabbruch bei Display-aus → Relaunch beim
+  nächsten Wake (1 s verzögert, gegen den CSD-Fensterrahmen); Abbruch bei
+  Display-an (User hat die App geschlossen) → Resume-Flag löschen und
+  beenden; keine Verbindung nach 10 s → beenden. Pause/Zurück zur Trackliste
+  beendet ihn ebenfalls. Bis 1.4.1 war er ein Boot-Dienst und hat die App
+  bei jedem Wake aus einem hängen gebliebenen Resume-Flag neu gestartet
+  („App kommt spontan mit Fensterrahmen hoch“).
 * **Statistik-Definitionen** (`src/qml/stats.js`): Alles beginnt mit dem
   ersten „on track“-Fix der Wanderung (≤ 10 m zum Track). dessen Startpunkt
   ist die **früheste Trackposition innerhalb des 10-m-Radius** (projiziert

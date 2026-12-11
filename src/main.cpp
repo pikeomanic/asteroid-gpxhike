@@ -34,6 +34,10 @@ int main(int argc, char *argv[])
     GpxFileList gpxFiles;
     view->rootContext()->setContextProperty("gpxFiles", &gpxFiles);
 
+    // lipstick closes apps gracefully (swipe, or 5 s after display off):
+    // drop the keeper resume flag when the user closed the app.
+    QObject::connect(app.data(), &QCoreApplication::aboutToQuit, &gpxFiles, &GpxFileList::shutdown);
+
     view->setSource(QUrl(QStringLiteral("qrc:/Gpxhike/qml/main.qml")));
     view->resize(app->primaryScreen()->size());
     view->show();

@@ -10,6 +10,11 @@ set(
 
 add_library(${CMAKE_PROJECT_NAME} ${SRC} ${HEADERS})
 
+# The app talks to MCE (QDBusConnection) and to the keep-alive helper
+# (QLocalSocket), see gpxfilelist.cpp.
+find_package(Qt6 REQUIRED COMPONENTS Core DBus Network)
+target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE Qt6::DBus Qt6::Network)
+
 asteroid_app_qml_module(${CMAKE_PROJECT_NAME}
 	qml/main.qml
 	qml/SelectPage.qml
@@ -35,14 +40,14 @@ install(
 	DESTINATION ${CMAKE_INSTALL_LIBDIR}
 )
 
-# --- keep-in-foreground helper daemon -----------------------------------
-# Listens for MCE display-on signals and relaunches the app while the
-# navigation resume flag is set (see keeper.cpp).
-find_package(Qt6 REQUIRED COMPONENTS Core DBus)
-
+# --- keep-alive helper (started on demand) -------------------------------
+# The app starts this user service when navigation begins and keeps a
+# connection to its socket open; the helper exits by itself when the app
+# ends (see keeper.cpp). NOT enabled at boot on purpose: a boot-time daemon
+# relaunched the app on every wake from a stale resume flag (<= 1.4.1).
 add_executable(gpxhike-keeper keeper.cpp)
 set_target_properties(gpxhike-keeper PROPERTIES PREFIX "")
-target_link_libraries(gpxhike-keeper PRIVATE Qt6::Core Qt6::DBus)
+target_link_libraries(gpxhike-keeper PRIVATE Qt6::Core Qt6::DBus Qt6::Network)
 
 install(
 	TARGETS gpxhike-keeper
@@ -53,13 +58,3 @@ install(
 	FILES asteroid-gpxhike-keeper.service
 	DESTINATION ${CMAKE_INSTALL_PREFIX}/lib/systemd/user
 )
-
-# Auto-enable the user service (equivalent of "systemctl --user enable")
-install(CODE "
-	set(_userdir \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/lib/systemd/user\")
-	file(MAKE_DIRECTORY \"\${_userdir}/default.target.wants\")
-	file(CREATE_LINK
-		\"../asteroid-gpxhike-keeper.service\"
-		\"\${_userdir}/default.target.wants/asteroid-gpxhike-keeper.service\"
-		SYMBOLIC)
-")

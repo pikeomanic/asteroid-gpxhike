@@ -1,10 +1,63 @@
 # Projektstatus asteroid-gpxhike
 
-> Stand: 11.12.2026 — **1.4.1-r1 AUF UHR 1 INSTALLIERT (Ladelog sauber, Resume → NavPage, GPS an/aus ok) –
-> Nutzer-Feedback zu 1.4.0 umgesetzt: Track nach (Wieder-)Auswahl
-> komplett sichtbar (Zoom-Toggle pro Navigationssitzung), Pfeil rechts neben der Uhrzeit öffnet die Statistikseite,
-> Statistik-Startpunkt = früheste Trackposition im 10-m-Radius (Rundtouren), Stetigkeit bei nahe liegenden
-> Trackpositionen (8 m), „Bis Ziel“/Restzeit nur ab dem Start. Logiktests 97/97, UI-Smoke-Test 71/71.**
+> Stand: 11.12.2026 — **1.4.2-r3 AUF UHR 1 INSTALLIERT (Keeper nur noch auf Verlangen der App, auf der Uhr
+> durchgetestet: Start bei Play, Socket-Verbindung, Self-Exit bei User-Beenden, Relaunch nach lipstick-Kill im
+> Display-aus, Self-Exit ohne App). Vorher 1.4.1-r1 (Feedback-Runde: Track komplett sichtbar, Pfeil zur
+> Statistik, Statistik-Start/Stetigkeit). Logiktests 97/97, UI-Smoke-Test 71/71.**
+
+## 🧭 11.12.2026 — 1.4.2: Keeper läuft nur noch, wenn die App ihn braucht (Nutzer-Fehlermeldung)
+
+### Symptom (Nutzer) und Befund auf der Uhr ✅
+- „Keeper-Daemon läuft ständig, auch ohne App; die App kommt nach dem Beenden nach einer Zeit von selbst
+  wieder hoch, zwischendurch spontan **mit Fensterrahmen**.“
+- Uhr-Zustand vor dem Fix: `gpxhike-keeper` PID 367 ab Boot aktiv, **Resume-Flag von 11:56 vorhanden,
+  keine App-Instanz**. Zwei Enable-Symlinks: Paket (`/usr/lib/systemd/user/default.target.wants/`,
+  aus dem alten CMake-`install(CODE)`) **und** `~/.config/systemd/user/default.target.wants/` (vom
+  manuellen `systemctl --user enable` am 05.12.).
+- Ursache: altes Keeper-Design = Boot-Dienst + „Flag existiert“ ⇒ Relaunch bei jedem Display-on. Das Flag
+  klebt aber, wenn die App nicht über Pause/Zurück geht (User-Wisch, lipstick-Kill, Teardown-Absturz).
+  Der Fensterrahmen ist der bekannte CSD-Effekt eines Fensters, das während des Display-Übergangs
+  entsteht (Relaunch direkt im `display_status_ind on`).
+
+### Neues Design (`keeper.cpp`, `gpxfilelist.*`, `main.cpp`, Service, CMake, Rezept) ✅
+- Keeper startet **nicht mehr ab Boot** (kein `[Install]`, kein Wants-Symlink mehr im Paket; Unit „static“).
+  Die App startet ihn bei Play: `setResumeFlag(true)` → `systemctl --user start asteroid-gpxhike-keeper`
+  (asynchron per QProcess, Exit-Code nur geloggt; XDG_RUNTIME_DIR/DBUS_SESSION_BUS_ADDRESS notfalls
+  ergänzt) und hält eine **QLocalSocket-Verbindung** zu `$XDG_RUNTIME_DIR/asteroid-gpxhike.keeper` offen
+  (Retry 1 s × 15). Diese Verbindung ist das „App lebt“-Signal — kein PID-Polling, kein klebriger Zustand.
+- Keeper-Regeln: Abbruch der Verbindung bei **Display-aus** → „lipstick hat sie gekillt“, `relaunchPending`;
+  beim nächsten Display-on (+1 s, gegen den Fensterrahmen) Start von `/usr/bin/asteroid-gpxhike`, aber nur
+  wenn das Resume-Flag noch existiert. Abbruch bei **Display-an** → „User hat geschlossen“ → Flag löschen,
+  Exit 0. Keine Verbindung 10 s nach Start → Exit 0 (`Restart=on-failure` greift dann nicht;
+  `StartLimitBurst=3/60 s`). Zweiter Keeper auf dem Socket → Exit 0. Display-Status per
+  `get_display_status` beim Start (einziges für ceres erlaubte MCE-Request!) + `display_status_ind`.
+- App: `GpxFileList::shutdown()` hängt an `QCoreApplication::aboutToQuit` (lipstick schließt graceful:
+  `sendQuitMessage`/`close`, im lipstick-Quelltext geprüft; `delayTimer.stop()` bei vorzeitigem Wake).
+  Display-an → Flag löschen; Display-aus → Flag behalten (Keeper übernimmt). MCE-Status per eigenem
+  D-Bus-Abo in `GpxFileList` (`m_displayOff`), unknown = an. `pauseNavigation`/`leaveNavPage` →
+  `setResumeFlag(false)` → Keeper beendet sich (Display-an-Pfad). QML-API unverändert, Smoke-Test 71/71.
+- Rezept: PV 1.4.2, **postinst** (r3): Resume-Flag löschen, `systemctl --user disable/stop` + `daemon-reload`
+  **per `su ceres`** — als root kommt „Failed to connect to user scope bus … Operation not permitted“
+  (r1 auf der Uhr gesehen), kein machined für `-M`. r2/r3 = postinst-Fix + `get_display_status`.
+- Qt6: `QLocalSocket` braucht `Qt6::Network` (App + Keeper gelinkt), `find_package` in `src/CMakeLists.txt`.
+
+### Gerätetest (Uhr 1, per adb, App-Start über Resume-Flag + `systemd-run --unit=gpxhike-check`) ✅
+| Fall | Ergebnis (Journal) |
+|---|---|
+| Play (Resume-Pfad) | `starting asteroid-gpxhike-keeper` → systemd „Started …“ → Keeper `app connected (1)` → App `connected to gpxhike-keeper` |
+| Display-aus, App bleibt resident (Launcher-Patch) | App-PID unverändert, GPS 10 s, Keeper ruhig |
+| lipstick-Kill 5 s nach Display-aus (D-Bus-Wake-Problem, unten) | Keeper `app gone with the display off … will relaunch on wake` |
+| Display-on danach | `display on , relaunch pending` → `relaunched asteroid-gpxhike` → neue Instanz resumpt Track, `startNavigation`, Keeper-Start No-Op (gleiche PID), `app connected (1)` |
+| App endet bei Display-an | `app ended with the display on (closed by the user)` → Service inactive, Flag + Socket weg, `ExecMainStatus=0`, `NRestarts=0` |
+| Keeper manuell ohne App | `started, display = off` → `no app connected within 10000 ms - exiting` |
+| Nach alles | keine Prozesse, kein Flag, `is-enabled` = static, Display aus |
+
+- Offen fürs Handgelenk: ob der legitime Relaunch (nach lipstick-Kill) noch den CSD-Rahmen zeigt (1-s-Verzögerung
+  eingebaut, Screenshot zeigt nur den ersten Frame). Echter Knopfdruck-Wake ≠ D-Bus-Wake (siehe 10.12.).
+- Programmatischer D-Bus-Wake (`req_display_state_on`) ist **unzuverlässig**, kurz nach Display-aus wird er
+  von MCE ignoriert (`get_display_status` bleibt „off“) — Tests daher immer mit Status-Abfrage absichern.
+- Aufgeräumt: beide Enable-Symlinks entfernt (opkg nimmt den Paket-Symlink beim Upgrade selbst weg), Keeper
+  gestoppt, IPK 1.4.2-r3 in `gpxhike-dist`, `C:\Users\Heino\gpxhike-dist`, `C:\Users\Heino\apps-dist`.
 
 ## 🧭 11.12.2026 — 1.4.1: Feedback zu 1.4.0 (Übersicht, Pfeil, Statistik-Start)
 
@@ -697,6 +750,10 @@ sofort sichtbar (kein closeClient im Journal).
       Seite), lipstick killt beim nächsten Display-off — Analyse Qt-Wayland/hwcomposer-EGL,
       bis dahin ist „App bleibt über Wake hinaus" NICHT gegeben (der Keeper-Relaunch startet
       die App danach über das Resume-Flag neu, GPS-Lücke von ein paar Sekunden).
+      Stand 1.4.2: der Keeper-Relaunch ist sauber (nur nach lipstick-Kill im Display-aus, +1 s verzögert);
+      am Handgelenk prüfen, ob der legitime Relaunch noch den CSD-Rahmen zeigt.
+- [x] **1.4.2-r3 auf Uhr 1 installiert** (11.12.; Keeper kein Boot-Dienst mehr, beide Enable-Symlinks weg,
+      Gerätetest-Pfade im Journal bestätigt — siehe Abschnitt 1.4.2 oben).
 - [ ] **Uhr 2:** GPS-Rechte-Unit + EPO ebenfalls aufspielen (nach Reboot sonst GPS tot):
       `/etc/systemd/system/geoclue-hybris-gpsperms.service` + `/usr/bin/mtk-gps-epo*` +
       `/data/misc/gps/EPO.DAT` (Dateien liegen auf Uhr 1 bzw. im appends-Ordner).
@@ -790,8 +847,9 @@ Neu bauen bei Bedarf:
    --collect /usr/bin/asteroid-gpxhike"` (`--collect` räumt die transiente Unit auf), Stop per
    `systemctl --user stop gpxhike-check.service`. Der Warm-Booster lädt das neue `.so` (kein
    App-Restart nötig). Wird die App so beendet, bleibt ein gesetztes Resume-Flag liegen →
-   `rm /run/user/1000/asteroid-gpxhike.resume`, sonst startet der Keeper sie beim Wake in die
-   Navigation. Mit Resume-Flag + `lastTrackPath` startet die App direkt in der Navigation
+   `rm /run/user/1000/asteroid-gpxhike.resume` (seit 1.4.2 räumt der Keeper das Flag selbst auf, wenn
+   die App bei Display-an endet; der Keeper läuft nur noch, nachdem die App ihn gestartet hat).
+   Mit Resume-Flag + `lastTrackPath` startet die App direkt in der Navigation
    (guter Testpfad, GPS geht an — drinnen kommt `PositionSource error = 4` = UpdateTimeout).
 14. QML-Property-Namen dürfen nicht mit einem Großbuchstaben beginnen (`RESTORE_MAX_AGE_MS` →
     „Property names cannot begin with an upper case letter“); JS-Bibliotheken brauchen exakt
@@ -827,6 +885,25 @@ Neu bauen bei Bedarf:
    NoError 3, UpdateTimeoutError 4` (andere Reihenfolge als Qt 5!). 4 ist „noch kein Fix“, kein
    Fehlerbild. QML-Stub-Typen für Host-Tests können keine Typ-Enums → Konstanten per sed ersetzen
    (tests/host/run.sh).
+
+23. **Keeper ist seit 1.4.2 kein Boot-Dienst mehr** (`systemctl --user is-enabled` = static). Testen nur so:
+    App mit Resume-Flag + `lastTrackPath` starten (Pitfall 13) → die App startet den Keeper und verbindet sich
+    (Journal `starting asteroid-gpxhike-keeper`, `app connected ( 1 )`, `connected to gpxhike-keeper`).
+    `systemctl --user start asteroid-gpxhike-keeper` von Hand beendet sich nach 10 s (Exit 0). Nie wieder
+    `systemctl --user enable` — der zweite Symlink in `~/.config/systemd/user/default.target.wants/`
+    (05.12.) hat den Boot-Start neben dem Paket-Symlink aufrechterhalten.
+24. **MCE per D-Bus für ceres:** `get_display_state` gibt es nicht (UnknownMethod), die Methode heißt
+    `get_display_status` („on“/„dim“/„off“) und ist das einzige erlaubte MCE-Request; `display_status_ind`
+    (String) kommt an. `req_display_state_on` direkt nach Display-aus wird von MCE oft ignoriert → nach dem
+    Wecken immer `get_display_status` abfragen, bevor man auf „Display-an“ testet. `dbus-monitor` in eine
+    Datei umgeleitet verliert gepufferte Signale (stdio-Blockpuffer) — kein Beweis für „kein Signal“.
+25. **`systemctl --user` aus einem postinst (root):** „Failed to connect to user scope bus … Operation not
+    permitted“; `-M ceres@` geht nicht (kein machined). Nur per `su ceres -c "export XDG_RUNTIME_DIR=…
+    DBUS_SESSION_BUS_ADDRESS=…; systemctl --user …"` (Rezept postinst, alles `|| true`).
+26. **Relaunch-App liegt in der Keeper-Cgroup** (`QProcess::startDetached` des invoker): `systemctl --user stop
+    asteroid-gpxhike-keeper` beendet sie mit (wie Pitfall 12). Der Keeper exitet deshalb nur nach dem
+    Verbindungsabbruch der App; kein `stop` aus der App heraus. Falls künftig nötig: `systemd-run --user
+    --unit=… --collect /usr/bin/asteroid-gpxhike` (Pitfall 13) statt startDetached.
 
 ## GPS-Kette (Wichtig!)
 
