@@ -281,11 +281,12 @@ Item {
             check("stats: 12 m below the dead band, nothing counted",
                   Math.abs(app.stats.walkedM) < 0.01, "walked=" + app.stats.walkedM)
             TestProbe.emitSats(3, 0)                               // reception lost
-            TestProbe.emitFix(50.0005, lonNear, 0)                  // same spot, no altitude
+            TestProbe.emitFix(50.0005, lonNear, 0, undefined, undefined, NaN)   // no accuracy = no evidence
             runner.interval = 900
             break
         case 11:
-            check("position dot grey without satellite reception", app.positionColor === app.posColorNoRecv
+            check("position dot grey without evidence (no accuracy)", app.positionColor === app.posColorNoRecv
+                  && app.fixReliable === false
                   && canvas().userColor === app.posColorNoRecv)
             check("altitude stale: last value kept, label grey", app.altitudeCurrent === false
                   && Math.abs(app.lastAltitude - 612.3) < 0.01

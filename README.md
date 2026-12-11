@@ -108,6 +108,11 @@ getestet für Polar M600 / „pike").
   Listen** („SAT 0/0“) und starb nach einigen Zyklen mit AccessError (Anzeige
   eingefroren). Leere Listen (Lücken des Plugins) werden bis 15 s lang nicht
   als „0 Satelliten“ angezeigt.
+* Die Anzeige zeigt nur die Satelliten **in Sicht** („SAT 11“), grün sobald ein
+  verlässlicher Fix da ist. Die Zahl „in Use“ des Empfängers ist auf der
+  Pike unbrauchbar (0–2 bei 11 in Sicht und 1–2 m Genauigkeit) und wird
+  daher weder angezeigt noch für Punkt-/Höhenfarbe verwendet — dafür zählt
+  allein die gemeldete Genauigkeit des Fixes.
 * Das GPS-Intervall fällt erst nach **30 s** Display-aus von 1 s auf 10 s
   zurück, denn jeder Wechsel konfiguriert den GNSS-Chip neu
   (`set_position_mode`), was die Satellitensuche neu startet. Kurzes

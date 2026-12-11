@@ -1,7 +1,8 @@
 # Projektstatus asteroid-gpxhike
 
-> Stand: 11.12.2026 — **1.4.3-r2 AUF UHR 1 INSTALLIERT (Sat-Quelle läuft durchgehend, GPS-Takt erst nach 30 s
-> Display-aus langsamer, Alarm nur mit Evidenz; Logiktests 109/109, Smoke 78/78). Davor 1.4.2-r3 (Keeper nur noch auf Verlangen der App, auf der Uhr
+> Stand: 11.12.2026 — **1.4.3-r3 AUF UHR 1 INSTALLIERT (Sat-Quelle läuft durchgehend, GPS-Takt erst nach 30 s
+> Display-aus langsamer, Alarm nur mit Evidenz, „in use“ des MTK-HAL ignoriert → SAT zeigt nur inView, Punkt/Höhe nach
+> Evidenz; Logiktests 109/109, Smoke 78/78). Davor 1.4.2-r3 (Keeper nur noch auf Verlangen der App, auf der Uhr
 > durchgetestet: Start bei Play, Socket-Verbindung, Self-Exit bei User-Beenden, Relaunch nach lipstick-Kill im
 > Display-aus, Self-Exit ohne App). Vorher 1.4.1-r1 (Feedback-Runde: Track komplett sichtbar, Pfeil zur
 > Statistik, Statistik-Start/Stetigkeit). Logiktests 97/97, UI-Smoke-Test 71/71.**
@@ -40,6 +41,21 @@
   Display-Signal `get_display_status` ab (`m_displayKnown`), sonst hätte sie das Flag bei lipstick-Kill gelöscht.
 - Genauigkeit kommt 1:1 aus dem HAL-Fix (`GPS_LOCATION_HAS_ACCURACY` → `location->accuracy`), ohne Fix
   kein Attribut → NaN. Was MTK für schwache Fixes meldet, sehen wir jetzt im Journal (drinnen kein Fix).
+
+### Nutzer-Test 13:34–13:41 mit r2 → „SAT x/0 grau, aber Entfernung ändert sich korrekt“ ✅ (r3)
+- Journal: durchgehend **11 in view, Positionen mit 1–2 m Genauigkeit** (draußen offensichtlich guter Empfang),
+  aber `inUse` springt 0/1/2 (16× 0, 20× 1, 6× 2). Ein 3D-Fix mit 2 m Genauigkeit braucht ≥ 4 Satelliten → das
+  `used_in_fix_mask` des MTK-HAL (Provider: `svStatus->used_in_fix_mask & (1 << i)`) ist **unbrauchbar**.
+- Deshalb konnte die Entfernung korrekt sein: Position/Alarm laufen über die Genauigkeit (Evidenz), nur
+  Anzeige (SAT-Grün, Punkt-Farbe, Höhe-3D-Wächter) hingen noch an `satsInUse` → grau trotz Fix. Kein Zufall.
+- r3: `fixReliable = hasFix && position.reliable`; `positionColor` grau nur ohne Evidenz; `altitudeAvailable =
+  fixReliable && altValid` (HAL-Flag HAS_ALTITUDE statt `satsInUse >= 4`); **SAT-Label zeigt nur inView**
+  („SAT 11“), grün bei verlässlichem Fix. `satsInUse` bleibt nur fürs Log. Smoke 78/78 („ohne Evidenz“ jetzt
+  per Fix ohne Genauigkeit statt `emitSats(3,0)`).
+- Im Test sichtbar: 30-s-Wechsel hat funktioniert (`GPS interval = 10000 ms` 13:37:08 nach Display-aus 13:37:3x,
+  zurück auf 1 s beim Wecken); Alarm 13:40:38 bei 17 m / 2 m Genauigkeit (regelkonform), zurück 13:41:06 (7 m).
+- Migration auf der Uhr: alte r2-Instanz der Nutzersitzung bei Display-aus beendet → Keeper-Relaunch mit r3,
+  Track/Navigation resumed (`started, resumeFlag = true` … `app connected (1)`). Sitzung läuft weiter.
 
 ### Tests ✅
 - Logik +12 (reliable, ohne/80 m/60 m Genauigkeit, 20 m/10 m, 30 m/10 m → Alarm, Reminder mit/ohne frischen
@@ -972,6 +988,11 @@ Neu bauen bei Bedarf:
 30. `satellitesInView`/`satellitesInUse` des geoclue-Plugins: **leere Liste ≠ 0 Satelliten** — das Plugin
     emittiert sie bei `requestUpdateTimeout` (kein Update im Intervall) und in den ersten Sekunden nach
     `start()`; nach vielen start/stop-Zyklen `error = 0` (AccessError). Quelle deshalb nie toggeln.
+
+31. **MTK-HAL `used_in_fix_mask` ist unzuverlässig** (0–2 „in use“ bei 11 in view und 1–2 m Genauigkeit):
+    „Satelliten in Use“ nie als Fix-/Empfangskriterium verwenden, nur die Genauigkeit des Fixes (`fixReliable`).
+    `pkill -f adb.exe` in der WSL-Shell killt die eigene Shell (Kommandozeile enthält das Muster) → adb hängt
+    scheinend; adb-Commands immer mit `timeout`.
 
 ## GPS-Kette (Wichtig!)
 

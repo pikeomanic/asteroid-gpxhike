@@ -48,38 +48,43 @@ Application {
     property string gpsError: ""
     property string loadError: ""
     property int satsInView: 0
-    property int satsInUse: 0
+    property int satsInUse: 0         // receiver's claim, unreliable (see fixReliable)
 
     // MCE display state (unknown = on). Drives the GPS rate, the satellite
     // source, the zoom animation, canvas repaints and the battery polling.
     readonly property bool displayOn:
         !mceDisplay.valid || mceDisplay.state === MceDisplay.DisplayOn
 
-    // Altitude from the GPS fix. Only trusted with a 3D fix, i.e. at least
-    // four satellites in use; otherwise the NavPage shows the last known
-    // value in grey ("--" if there never was one).
-    readonly property int minSatsForAltitude: 4
-    readonly property bool altitudeAvailable: hasFix && satsInUse >= minSatsForAltitude
-                                              && position !== null && position.altValid === true
+    // Evidence of a real fix (accuracy <= maxReliableAccuracyM, see
+    // PositionSource.onPositionChanged). The receiver's "satellites in use"
+    // count is NOT usable for that: the MTK HAL's used_in_fix_mask flips
+    // between 0 and 2 satellites while the fix is 2 m accurate with 11 in
+    // view (journal 11.12. 13:36-13:41) - a 3D fix needs at least four.
+    readonly property bool fixReliable: hasFix && position !== null && position.reliable === true
+
+    // Altitude from the GPS fix. Only trusted with a reliable fix whose
+    // coordinate carries an altitude (HAL: GPS_LOCATION_HAS_ALTITUDE, i.e. a
+    // 3D fix); otherwise the NavPage shows the last known value in grey
+    // ("--" if there never was one).
+    readonly property bool altitudeAvailable: fixReliable && position.altValid === true
     readonly property real altitude: (position !== null && isFinite(position.alt))
                                      ? position.alt : NaN
     readonly property bool altitudeCurrent: altitudeAvailable && isFinite(altitude)
     property real lastAltitude: NaN
     onAltitudeAvailableChanged: console.log("gpxhike: altitude", altitude,
-                                             "available =", altitudeAvailable,
-                                             "satsInUse =", satsInUse)
+                                             "available =", altitudeAvailable)
     onAltitudeCurrentChanged: if (altitudeCurrent) lastAltitude = altitude
 
-    // Colour of the own-position dot: grey without satellite reception,
-    // otherwise green on track (<= 10 m), yellow slightly beside the track
-    // (10-15 m, no alarm yet) and red off track (> 15 m, the alarm's
-    // thresholds from offtrack.js).
+    // Colour of the own-position dot: grey without a reliable fix (no
+    // reception / no accuracy reported), otherwise green on track (<= 10 m),
+    // yellow slightly beside the track (10-15 m, no alarm yet) and red off
+    // track (> 15 m, the alarm's thresholds from offtrack.js).
     readonly property color posColorNoRecv: "#9a9a9a"
     readonly property color posColorOnTrack: "#8aff5e"
     readonly property color posColorNear: "#ffd23f"
     readonly property color posColorOff: "#ff5a4f"
     readonly property color positionColor: {
-        if (satsInUse === 0 || !isFinite(distanceToTrack))
+        if (!fixReliable || !isFinite(distanceToTrack))
             return posColorNoRecv
         if (distanceToTrack <= OffTrack.ON_TRACK_M)
             return posColorOnTrack
@@ -775,7 +780,7 @@ Application {
             positionColor: app.positionColor
             gpsErrorText: app.gpsError
             satsInView: app.satsInView
-            satsInUse: app.satsInUse
+            fixReliable: app.fixReliable
             altitude: app.lastAltitude
             altitudeCurrent: app.altitudeCurrent
             displayOn: app.displayOn

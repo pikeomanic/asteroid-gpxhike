@@ -49,8 +49,11 @@ Item {
     // Colour of the own-position dot (see main.qml: positionColor)
     property color positionColor: "#9a9a9a"
     property string gpsErrorText: ""
+    // Satellites in view (diagnostics) and whether a reliable fix exists.
+    // The receiver's "in use" count is not shown: the MTK HAL's mask is
+    // unreliable (0-2 while the fix is 2 m accurate).
     property int satsInView: 0
-    property int satsInUse: 0
+    property bool fixReliable: false
     // MCE display state (unknown = on): nothing is drawn while it is off
     property bool displayOn: true
     // The stats page lies on top of this layer: nothing to draw either
@@ -271,11 +274,11 @@ Item {
             rightMargin: page.labelCornerMargin
         }
         font.pixelSize: page.statusFontSize
-        color: page.satsInUse > 0 ? page.colorGreen : page.colorGrey
+        color: page.fixReliable ? page.colorGreen : page.colorGrey
         opacity: 0.9
         style: Text.Outline
         styleColor: "#000000"
-        text: "SAT " + page.satsInView + "/" + page.satsInUse
+        text: "SAT " + page.satsInView
     }
 
     // Waiting for the first GPS fix
@@ -317,7 +320,7 @@ Item {
             font.pixelSize: Dims.l(5)
             //% "Waiting for GPS"
             text: qsTrId("id-searching-gps")
-                  + (page.navigating ? "\nSAT " + page.satsInView + "/" + page.satsInUse : "")
+                  + (page.navigating ? "\nSAT " + page.satsInView : "")
         }
     }
 
