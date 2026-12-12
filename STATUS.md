@@ -44,6 +44,40 @@
 > Display-aus, Self-Exit ohne App). Vorher 1.4.1-r1 (Feedback-Runde: Track komplett sichtbar, Pfeil zur
 > Statistik, Statistik-Start/Stetigkeit). Logiktests 97/97, UI-Smoke-Test 71/71.**
 
+## ✅ 12.12.2026 — 1.4.11 auf Uhr 2 installiert (75675600CA13FF13)
+
+- **Vorher:** App 1.1.1-r1 (06.12.), GPS-Kette komplett (gleiche Versionen wie das Dist) aber Provider **r6**,
+  Stock-Launcher r1 (kein Patch — bewusst so gelassen), 3 GPX-Tracks, alter Boot-Keeper (PID 369) lief,
+  **kein `/data/misc/gps`/EPO** (Ursache des 9-min-Cold-Starts mit 0 Sats am 06.12.).
+- **Installiert 17:12:** App `1:1.4.11-r1` + Provider `+git0+6d13f89535-r9` in einem opkg-Aufruf (Upgrades; die
+  restliche Kette versionsgleich, nicht angefasst). Binär-MD5s = Build (`.so` 6b9db338…, Keeper 0076fd1c…,
+  Provider c136ab57…). Das Paket-Upgrade entfernt den alten Keeper-Autostart
+  („Removing obsolete file … default.target.wants/asteroid-gpxhike-keeper.service“); der noch laufende alte
+  Keeper-Prozess wurde per `kill` beendet. 9 Übersetzungen + 9 `Name[xx]` installiert.
+- **EPO.DAT frisch geladen** (`https://epodownload.mediatek.com/EPO.DAT`, 276 480 B, md5 0ba3e67c…, 12.12.) nach
+  `/data/misc/gps/EPO.DAT` (0644 root, Verzeichnis 0755). Der EPO-Timer (`mtk-gps-epo.timer`) und der
+  Rechte-Dienst sind aktiviert (postinst), udev-Regel liegt als `/etc/udev/rules.d/99-geoclue-gps.rules`
+  (Paketname; auf Uhr 1 heißt die manuelle von 05.12. `99-gps.rules`). Gruppen/Rechte ok: ceres in `gps` und
+  `android-inet` (3003), `/data` o+x, `/data/gps_mnl` root:android-inet 770, `/dev/gps` root:gps 660.
+- **Ladetest:** keine QML-Fehler; Uhr 2 läuft mit **de_DE** → `translations: locale "de_DE" loaded - English
+  fallback loaded` (dort war die rohe ID nie sichtbar, weil der deutsche Katalog existiert; en_GB-Bug betraf Uhr 1).
+  `lastTrack` = Heino_Schneider_2026-11-29_14-50-05.GPX.
+- **GPS-Kette auf Uhr 2 verifiziert** (`test_gps` ~22 s, drinnen): init → engine on → gps tracking started,
+  NMEA 2 Hz (45 Epochen), mnld ohne Fehler. Danach per SIGINT beendet (`mnl2agps_gps_close` nach 4 s);
+  `test_gps` hängt danach im HAL-Cleanup (bekannter Deadlock) → `kill -9`. **Chip geht erst ~60–90 s nach
+  `gps_close` aus** (`GPS_close`/`WMT turn off GPS OK!`, dmesg 1013 s) — mnlds eigene Verzögerung, wie am
+  10.12. („15–45 s"). Also auch beim Provider r9 (der das HAL-Cleanup überspringt) kein dauerhaft anbleibender
+  Chip; mnld schaltet nach dem Close selbst ab. Erneut prüfen: `dmesg | grep 'WMT turn'` auf Uhr 1 nach einer
+  Session. Ein `kill` von mnld (PID 238) zeigte keine Wirkung (Prozess blieb) — nicht weiter verfolgt.
+- **Fallstrick `test_gps`:** ein Abbruch per Timeout/adb-Verbindungsabbruch sendet **kein** `gps_close` → Chip
+  bleibt an. Immer SIGINT senden (`kill -INT <pid>`), danach ggf. `kill -9` (Cleanup-Deadlock).
+- **Nebenbefund Uhr 2:** Hardware-Uhr geht ~2 h vor (`date -u` 18:17 bei real 16:18 UTC), Zeitzone
+  `/etc/localtime → Atlantic/Cape_Verde` (−1) statt Europe/Berlin — die angezeigte Zeit stimmt dadurch
+  zufällig fast (±1 min), alle Log-Zeitstempel (journal/logcat) liegen aber 2 h daneben. Nicht geändert —
+  Nutzer sollte Zeitzone/Zeit einmal korrekt setzen (NTP/GPS).
+- Uhr 2-Zustand 17:18: keine App, kein Keeper, kein Resume-Flag, GPS-Chip aus. Uhr 1 hat weiterhin **1.4.10**
+  (1.4.11 liegt in `gpxhike-dist`, Installation beim nächsten Anstecken).
+
 ## ✅ 12.12.2026 — 1.4.11: Lokalisierung — englischer Rückfall + 9 Sprachen (nach dem eingefrorenen Release)
 
 ### Nutzerfrage
@@ -1390,9 +1424,8 @@ sofort sichtbar (kein closeClient im Journal).
       am Handgelenk prüfen, ob der legitime Relaunch noch den CSD-Rahmen zeigt.
 - [x] **1.4.2-r3 auf Uhr 1 installiert** (11.12.; Keeper kein Boot-Dienst mehr, beide Enable-Symlinks weg,
       Gerätetest-Pfade im Journal bestätigt — siehe Abschnitt 1.4.2 oben).
-- [ ] **Uhr 2:** GPS-Rechte-Unit + EPO ebenfalls aufspielen (nach Reboot sonst GPS tot):
-      `/etc/systemd/system/geoclue-hybris-gpsperms.service` + `/usr/bin/mtk-gps-epo*` +
-      `/data/misc/gps/EPO.DAT` (Dateien liegen auf Uhr 1 bzw. im appends-Ordner).
+- **Uhr 2:** ~~GPS-Rechte-Unit + EPO ebenfalls aufspielen~~ **erledigt 12.12.** (Provider r9-Postinst + frische
+      EPO.DAT; App 1.4.11-r1, Launcher unpatched, siehe „1.4.11 auf Uhr 2 installiert").
 - [ ] Provider-bbappend r7 bauen (`bitbake geoclue-provider-hybris-hal`) und als IPK ausrollen,
       dann ist die Rechte-Frage paketiert; gpxhike 1.1.2-r2 (Connections-Fix) mitbauen.
 - [x] Provider r8 + gpxhike 1.2.0-r2 gebaut und auf Uhr 1 installiert (08.12. abend).
