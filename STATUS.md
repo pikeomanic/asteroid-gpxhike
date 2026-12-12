@@ -44,6 +44,49 @@
 > Display-aus, Self-Exit ohne App). Vorher 1.4.1-r1 (Feedback-Runde: Track komplett sichtbar, Pfeil zur
 > Statistik, Statistik-Start/Stetigkeit). Logiktests 97/97, UI-Smoke-Test 71/71.**
 
+## ✅ 12.12.2026 — Uhr 2: GPS ohne Fix (EPO ok, Verdacht RF-Strecke) + Launcher-Patch r2 installiert
+
+### GPS: Nutzer meldet „Fix kommt nicht, auch nach Neustart"
+- **EPO ist drauf und überlebt den Neustart:** `/data/misc/gps/EPO.DAT` md5 0ba3e67c… (12.12.), Rechte-Dienst
+  lief beim Boot (`Finished Permissions …`), `/data` o+x, `/data/gps_mnl` root:android-inet 770, mnld läuft. Am
+  Schreibtisch misst `test_gps` auf Uhr 2 dasselbe wie auf Uhr 1 dort: 13 im Almanach, **kein** Signal (SNR alle 0) —
+  drinnen normal, trennt Software nicht von Antenne.
+- **Journal der Nutzer-Sessions:** 17:31–17:34 (vor dem Neustart) „0 of 0 in view"; nach dem Neustart 17:37–17:49
+  (~12 min): „0 of 0" → **17:38:24 „1 of 1 in view, strongest 27"** → 17:49:32 „0 of 13 in view, strongest 0".
+  Der Almanach wurde also empfangen (mind. ein Sat über längere Zeit bei 27 dBHz), aber nie ein zweiter/dritter —
+  kein Fix (4 nötig), kein einziges Positions-Update, `PositionSource error = 4`. Kein mnld-/EPO-Fehler im logcat
+  (nur die bekannten agps-Socket- und epoll-Meldungen wie auf Uhr 1).
+- **Einschätzung:** Wenn draußen getestet, ist 1 Satellit in 12 Minuten ein RF-Bild (Antenne/LNA/Kontakt), passend
+  zur Nutzer-Info vom 06.12. („Uhr 2 hatte auch unter Stock-WearOS kein GPS"). Draußen auf Uhr 1: 12–17 mit Signal.
+  **Nächster Schritt: beide Uhren nebeneinander (Fenster/draußen), „SAT x/y" vergleichen** — Uhr 2 müsste
+  deutlich weniger „mit Signal" zeigen. Softwareseitig ist nichts mehr offen (gleiche Pakete wie Uhr 1).
+- Falls doch softwareverdächtig: EPO mal testweise wegnehmen (mnld lädt EPO.DAT bei jedem Start; ein defekter
+  Almanach/EPO-Satz könnte die Suche behindern) — auf Uhr 1 nie nötig gewesen.
+
+### Launcher-Patch r2 auf Uhr 2 (Nutzer: „Relaunch kommt im Fensterrahmen und in der Trackauswahl hoch; mit dem
+gepatchten Launcher lief das besser")
+- Journal bestätigt das Wake-Problem von 08.12.: Relaunch 17:33:22 und 17:49:28 → `started, resumeFlag = true`,
+  `layers = 1`, GPS an — die App *war* in der Navigation, aber das Fenster hängt im CSD-Rahmen und zeigt optisch
+  Seite 1; 17:49:37 (9 s später) „app ended with the display on". Ohne Launcher-Patch schließt lipstick die App
+  bei **jedem** Display-aus → jeder Weck läuft in diesen Zustand.
+- **Installiert 17:59:** `asteroid-launcher 1:2.1+179+git0+30c4f3b066-r2` (IPK vom 06.12. aus
+  `C:\Users\Heino\apps-dist`, md5 22c1ad64…), gleiche Upstream-Version wie das Stock-r1 auf Uhr 2 → direkter
+  Upgrade. Binary md5 **98a24ab7… = identisch mit Uhr 1**. Original gesichert:
+  `/home/ceres/asteroid-launcher.r1.bak` (md5 2280ad0a…). Lipstick danach per
+  `systemctl --user restart asteroid-launcher` neu gestartet (neue PID, aktiv; Shutdown-Meldungen des alten
+  Prozesses: `homeActive of null`, ShaderEffect-Warnungen — Abbaumusik). `daemon-reload` nachgezogen.
+- Resident-Test **nicht programmatisch möglich**: D-Bus-Wake (`req_display_state_on`) wurde nach dem
+  lipstick-Neustart 3× ignoriert (Display bleibt „off", bekanntes MCE-Verhalten, echter Knopfdruck nötig).
+  Immerhin: eine mit Display-aus gestartete App-Instanz lief > 40 s unangetastet (ohne Patch: Kill nach ≤ 5 s).
+  **Am Handgelenck zu prüfen:** App in Navigation → Display aus → wecken → App weiter in der Navigation, kein
+  Rahmen, kein Trackliste-Sprung.
+- **Sprache nach Neustart:** Apps starten jetzt mit `LANG=en_GB.utf8` (vor dem Neustart de_DE) — lipsticks
+  `selectLocale` setzt LANG nur bei der *Auswahl* der Sprache (in den systemd-User-Manager), beim Boot wird es
+  nicht erneut angewendet. App zeigt dank 1.4.11 Englisch statt IDs; Deutsch kommt zurück, sobald die Sprache in
+  den Einstellungen neu gewählt wird. Nicht von mir geändert.
+- Zustand 18:02: keine App, kein Keeper, kein Resume-Flag, Provider inactive, GPS-Chip aus
+  (`WMT turn off GPS`), Launcher r2 aktiv.
+
 ## ✅ 12.12.2026 — 1.4.11 auf Uhr 2 installiert (75675600CA13FF13)
 
 - **Vorher:** App 1.1.1-r1 (06.12.), GPS-Kette komplett (gleiche Versionen wie das Dist) aber Provider **r6**,
