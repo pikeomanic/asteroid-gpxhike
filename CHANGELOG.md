@@ -4,6 +4,18 @@ All versions are built with the AsteroidOS Qt 6 toolchain for the Polar M600
 ("pike"). `r<n>` is the package revision of the same version. Logic tests =
 `tests/gpxtest.qml`, UI smoke test = `tests/host/run.sh` (see README).
 
+## 1.4.11 (12.12.2026) — after the frozen release 1.4.10
+
+* **Localization fixed and extended.** ID-based strings showed the raw ID
+  (`id-stat-walked`) on every watch whose language has no catalog — including
+  `en_GB` (the state of watch 1 until 1.4.10; the journal said
+  `Failed to load "en_GB" translations`). `main.cpp` now installs an English
+  fallback catalog and then the locale catalog again (translators are
+  searched in reverse installation order): locale wins, English fills the
+  rest, never raw IDs. Catalogs: de, en, fr, es, it, nl, pt, pl, sv (fr–sv
+  first, unreviewed translations). Startup log:
+  `gpxhike: translations: locale <lang> loaded|none - English fallback …`.
+
 ## 1.4.10 — release, frozen as `v1.4.10` (12.12.2026)
 
 * Accuracy label follows the fix timeout like the SAT label: without a

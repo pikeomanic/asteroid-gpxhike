@@ -5,8 +5,12 @@ distance to the nearest point on the track."
 LICENSE = "GPL-3.0-only"
 LIC_FILES_CHKSUM = "file://LICENSE;md5=84dcc94da3adb52b53ae4fa38fe49e5d"
 
-PV = "1.4.10"
+PV = "1.4.11"
 PE = "1"
+# 1.4.11: localization: English fallback catalog + locale catalog installed
+#         again after it (raw IDs like "id-stat-walked" were shown on watches
+#         without a catalog, en_GB included); catalogs de, en, fr, es, it,
+#         nl, pt, pl, sv.
 # 1.4.10: accuracy label follows the fix timeout like the SAT label: without
 #         a current fix with evidence it is "--" in grey (indoors the receiver
 #         stops delivering and the last green value used to stick).

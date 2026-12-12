@@ -169,6 +169,29 @@ getestet für Polar M600 / „pike").
   Fix-Strom riss nie ab). Kurzes
   Handgelenk-hoch/-runter bleibt damit ohne Wirkung auf den Empfänger.
 
+## Lokalisierung (Übersetzungen)
+
+Die Texte sind ID-basiert (`qsTrId("id-…")`, AsteroidOS-Konvention). Die
+Kataloge liegen in `i18n/asteroid-gpxhike.<sprache>.ts` — 11 Texte: App-Name,
+Hinweise („Warte auf GPS", „Tippen für Start", „Pausiert", Fehlermeldungen)
+und die vier Statistik-Beschriftungen. Enthalten: **de, en, fr, es, it, nl,
+pt, pl, sv** (fr bis sv: erste, noch nicht von Muttersprachlern geprüfte
+Übersetzungen — Korrekturen willkommen). Nicht übersetzt bleiben bewusst
+„SAT n/m", „± N m" und Zahlen; der Launcher-Name ist nur auf Deutsch anders
+(„GPX-Wanderung").
+
+* Die Uhr lädt den Katalog der eingestellten Sprache
+  (`/usr/share/translations/asteroid-gpxhike.<lang>.qm`). Fehlt er, greift
+  seit 1.4.11 ein **englischer Rückfallkatalog** — vorher zeigte Qt bei
+  ID-basierten Texten die rohe ID („id-stat-walked"), also auch auf Uhren mit
+  `en_GB` (dort lief das bis 1.4.10 so).
+* **Sprache hinzufügen oder korrigieren:** `i18n/asteroid-gpxhike.de.ts`
+  kopieren, `language` setzen, die `<translation>`-Felder übersetzen, die IDs
+  unverändert lassen. Danach neu bauen — die Liste der `.ts`-Dateien wird zur
+  Configure-Zeit gelesen (`bitbake -c clean asteroid-gpxhike`). Fehlende IDs
+  fallen auf Englisch zurück. Das Journal meldet beim Start
+  `gpxhike: translations: locale <lang> loaded|none - English fallback loaded`.
+
 ## GPX-Dateien auf die Uhr bringen
 
 Die Tracks liegen einfach im Ordner `gpx` im Home-Verzeichnis des App-Users

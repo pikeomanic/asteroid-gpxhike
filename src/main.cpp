@@ -16,10 +16,12 @@
  */
 
 #include <QGuiApplication>
+#include <QLocale>
 #include <QQmlContext>
 #include <QQuickView>
 #include <QScopedPointer>
 #include <QScreen>
+#include <QTranslator>
 
 #include <asteroidapp.h>
 
@@ -29,6 +31,30 @@
 int main(int argc, char *argv[])
 {
     QScopedPointer<QGuiApplication> app(AsteroidApp::application(argc, argv));
+
+    // Translations. AsteroidApp::application() installs a translator for the
+    // system locale only (asteroid-gpxhike.<lang>.qm from /usr/share/
+    // translations). Our strings are ID based (qsTrId), and without a catalog
+    // Qt shows the raw ID ("id-stat-walked"), not the English source text --
+    // on a watch set to any language without a catalog (en_GB included, it
+    // was the state until 1.4.10). So, like lipstick's LocaleManager: an
+    // English fallback catalog first. Translators are searched in reverse
+    // order of installation, therefore the locale catalog is installed once
+    // more after the fallback: locale wins where it has the ID, English fills
+    // the rest, AsteroidApp's own (possibly empty) translator comes last.
+    QTranslator *english = new QTranslator(app.data());
+    const bool haveEnglish = english->load(QStringLiteral("asteroid-gpxhike.en"),
+                                           QStringLiteral("/usr/share/translations"));
+    app->installTranslator(english);
+    QTranslator *locale = new QTranslator(app.data());
+    const bool haveLocale = locale->load(QLocale(), QStringLiteral("asteroid-gpxhike"),
+                                         QStringLiteral("."),
+                                         QStringLiteral("/usr/share/translations"),
+                                         QStringLiteral(".qm"));
+    app->installTranslator(locale);
+    qInfo() << "gpxhike: translations: locale" << QLocale().name()
+            << (haveLocale ? "loaded" : "none") << "- English fallback"
+            << (haveEnglish ? "loaded" : "MISSING");
 
     // Only one instance at a time: "invoker --single-instance" is a no-op on
     // AsteroidOS, so a second process can start while one is running (keeper

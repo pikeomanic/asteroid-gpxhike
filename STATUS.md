@@ -1,6 +1,10 @@
 # Projektstatus asteroid-gpxhike
 
-> Stand: 12.12.2026, 16:40 — **🔒 RELEASE 1.4.10 EINGEFROREN: Tag `v1.4.10` (Commit mit allem seit 1.4.3-r4:
+> Stand: 12.12.2026, 17:00 — 🔒 Release 1.4.10 eingefroren (Tag `v1.4.10`). **Danach 1.4.11 (nicht auf der Uhr, IPK im
+> Dist): Lokalisierung — bis 1.4.10 zeigte jede Uhr ohne deutschen Katalog (en_GB eingeschlossen, also Uhr 1) rohe IDs
+> wie „id-stat-walked" statt Text; jetzt englischer Rückfallkatalog + Locale-Katalog in richtiger Reihenfolge, 9
+> Sprachen (de en fr es it nl pt pl sv); Host-Test gegen die echten .qm bestätigt.** Details zum Release:
+> Tag `v1.4.10` (Commit mit allem seit 1.4.3-r4:
 > Höhe, 2 Hz, Pfeil, Clipping/Symbole, Einzelninstanz, Fix-Nachweis v2, Genauigkeit), Yocto-Snapshot im Repo,
 > Release-Ordner `~/asteroidos/releases/asteroid-gpxhike-1.4.10/` (IPKs + SHA256 + Quellarchiv +
 > restore.sh). Logik 161/161, Smoke 108/108; auf Uhr 1 installiert und vom Nutzer als releasefähig
@@ -39,6 +43,43 @@
 > durchgetestet: Start bei Play, Socket-Verbindung, Self-Exit bei User-Beenden, Relaunch nach lipstick-Kill im
 > Display-aus, Self-Exit ohne App). Vorher 1.4.1-r1 (Feedback-Runde: Track komplett sichtbar, Pfeil zur
 > Statistik, Statistik-Start/Stetigkeit). Logiktests 97/97, UI-Smoke-Test 71/71.**
+
+## ✅ 12.12.2026 — 1.4.11: Lokalisierung — englischer Rückfall + 9 Sprachen (nach dem eingefrorenen Release)
+
+### Nutzerfrage
+- „Wir haben bisher keine vernünftige Lokalisierung. Deutsch ist in Ordnung, aber andere Sprachen werden bisher nicht
+  unterstützt?"
+
+### Befund
+- Infrastruktur war da: ID-basierte Übersetzung (`qsTrId`, 10 Texte in QML + App-Name), `i18n/asteroid-gpxhike.de.ts`
+  (11 Texte), Build erzeugt `.qm` → `/usr/share/translations/`, `Name[de]` in der Desktop-Datei. Andere sichtbare
+  Texte sind bewusst nicht übersetzt („SAT n/m", „± N m", Zahlen).
+- **Aber:** `AsteroidApp::application()` (`qml-asteroid-src/src/app/asteroidapp.cpp`) installiert nur einen
+  Übersetzer für die Systemsprache (`QTranslator::load(QLocale(), app, ".", "/usr/share/translations", ".qm")`);
+  ein Fehlschlag wird nur geloggt — das war die Journal-Zeile `Failed to load "en_GB" translations`, bei jedem
+  Start. Und `qsTrId` zeigt ohne Katalog **nicht** den englischen Quelltext aus dem `//%`-Kommentar, sondern die
+  **rohe ID** (Host-Test: `qsTrId("id-stat-walked")` → `id-stat-walked`). Folge: auf jeder Uhr ohne deutschen
+  Katalog — auch auf Uhr 1 mit **en_GB** — zeigten Statistik-Beschriftungen und Hinweise („Warte auf GPS",
+  „Tippen für Start", „Pausiert", Fehler) rohe IDs. Lipstick selbst löst das mit einem zusätzlich installierten
+  englischen Rückfallkatalog (`localemanager.cpp`), Apps über `AsteroidApp` haben den nicht.
+
+### Fix (PV 1.4.11, PR r1)
+- `src/main.cpp`: nach `AsteroidApp::application()` zwei zusätzliche `QTranslator` (Kinder der App): zuerst der
+  **englische Rückfallkatalog** (`asteroid-gpxhike.en`), dann der **Locale-Katalog nochmal** (`load(QLocale(), …)`).
+  Qt durchsucht Übersetzer in umgekehrter Installationsreihenfolge → Locale gewinnt, Englisch füllt den Rest,
+  `AsteroidApp`s eigener (evtl. leerer) Übersetzer kommt zuletzt. Log beim Start:
+  `gpxhike: translations: locale <lang> loaded|none - English fallback loaded|MISSING`.
+- Kataloge in `i18n/`: **de, en, fr, es, it, nl, pt, pl, sv** (fr–sv erste, ungeprüfte Übersetzungen der 11 kurzen
+  Texte; App-Name bleibt „GPX Hike", nur de „GPX-Wanderung"). Desktop-Datei bekommt `Name[en] … Name[sv]`.
+- Verifikation: Host-Testprogramm gegen die echten `.qm` (Qt-Header aus `qtbase-native/6.11.3/build/include`,
+  Link gegen `libQt6Core.so.6.11.3` des SDK): de_DE → „Gegangen | Warte auf GPS"; **en_GB → „Walked | Waiting for
+  GPS"**; fr_FR → „Parcouru | En attente du GPS"; sv_SE → „Gått | Väntar auf GPS"; da_DK (kein Katalog) →
+  „Walked | Waiting for GPS". Gegenprobe altes Verhalten (nur Locale-Katalog): en_GB und fr_FR → `id-stat-walked`.
+- Build: wegen neuer `.ts`-Dateien `bitbake -c clean` nötig (Liste wird zur Configure-Zeit gelesen); Image enthält
+  9 `.qm`; `lconvert` zeigt den kompilierten fr-Katalog mit allen 11 Texten. Logik 161/161 (QML unverändert).
+- IPK md5 64dcd3fe… in `gpxhike-dist` + Windows-Dist. **Noch nicht auf der Uhr** (beim Build abgezogen) —
+  Installation + Prüfung des Start-Logs (Locale en_GB → „Walked") beim nächsten Anstecken. Release-Ordner 1.4.10
+  unverändert (SHA256 erneut geprüft).
 
 ## 🔒 12.12.2026 — Release 1.4.10 eingefroren (`v1.4.10`)
 
