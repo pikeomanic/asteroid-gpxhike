@@ -14,8 +14,11 @@ QtObject {
     property bool valid: active
     property int sourceError: 0
     property var position: {
+        // coordinate mirrors the real QML value type (no altitudeValid);
+        // altitudeValid lives on the Position object.
         "coordinate": { "isValid": false, "latitude": NaN, "longitude": NaN,
-                        "altitude": NaN, "altitudeValid": false },
+                        "altitude": NaN },
+        "altitudeValid": false,
         "timestamp": new Date(0),
         "horizontalAccuracy": NaN
     }

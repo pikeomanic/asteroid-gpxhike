@@ -74,15 +74,30 @@ Item {
             text: Qt.formatDateTime(wallClock.time, "HH:mm")
         }
 
-        // Last known altitude: green while the current fix provides one
-        Label {
+        // Last known altitude with a small mountain in front: green while
+        // the current fix provides one. A hidden icon takes no space, so
+        // "--" is centred on its own.
+        Row {
             anchors.horizontalCenter: parent.horizontalCenter
-            font.pixelSize: page.valueFont
-            font.bold: true
-            color: page.altitudeCurrent ? page.colorGreen : page.colorGrey
-            style: Text.Outline
-            styleColor: "#000000"
-            text: isFinite(page.altitude) ? Math.round(page.altitude) + " m" : "--"
+            spacing: Dims.l(1)
+
+            MountainIcon {
+                objectName: "altitudeIcon"
+                visible: isFinite(page.altitude)
+                color: altitudeValue.color
+                fontPx: page.valueFont
+                anchors.verticalCenter: parent.verticalCenter
+            }
+
+            Label {
+                id: altitudeValue
+                font.pixelSize: page.valueFont
+                font.bold: true
+                color: page.altitudeCurrent ? page.colorGreen : page.colorGrey
+                style: Text.Outline
+                styleColor: "#000000"
+                text: isFinite(page.altitude) ? Math.round(page.altitude) + " m" : "--"
+            }
         }
 
         // Caption (left) / value (right) rows (StatsRow.qml)

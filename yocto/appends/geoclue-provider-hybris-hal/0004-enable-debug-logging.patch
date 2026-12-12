@@ -1,0 +1,40 @@
+From: asteroid-gpxhike maintenance <gpxhike@localhost>
+Subject: [PATCH 4/4] Make provider debug logging opt-in (GEOCLUE_HYBRIS_DEBUG=1)
+
+The debug categories log the complete NMEA stream at 1-2 Hz into the journal.
+On a watch that means CPU time and flash writes for nothing, so keep them
+off unless the environment variable is set.
+
+Upstream-Status: Inappropriate [configuration default for watches]
+
+--- a/main.cpp	2026-12-08 17:13:51.645966249 +0100
++++ b/main.cpp	2026-12-08 17:27:34.870572430 +0100
+@@ -11,6 +11,7 @@
+ 
+ #include <QtCore/QCoreApplication>
+ #include <QtCore/QLoggingCategory>
++#include <QtCore/QProcessEnvironment>
+ #include <QtDBus/QDBusConnection>
+ 
+ #include "hybrisprovider.h"
+@@ -20,9 +21,17 @@
+ int main(int argc, char *argv[])
+ {
+     QCoreApplication::setSetuidAllowed(true);
+-    QLoggingCategory::setFilterRules(QStringLiteral("geoclue.provider.hybris.debug=false\n"
+-                                                    "geoclue.provider.hybris.nmea.debug=false\n"
+-                                                    "geoclue.provider.hybris.position.debug=false"));
++    // Debug logging (including the complete NMEA stream at 1-2 Hz) only on
++    // request: on a watch it costs CPU, flash writes and battery.
++    const bool debug = QProcessEnvironment::systemEnvironment()
++                           .contains(QStringLiteral("GEOCLUE_HYBRIS_DEBUG"));
++    QLoggingCategory::setFilterRules(debug
++        ? QStringLiteral("geoclue.provider.hybris.debug=true\n"
++                         "geoclue.provider.hybris.nmea.debug=true\n"
++                         "geoclue.provider.hybris.position.debug=true")
++        : QStringLiteral("geoclue.provider.hybris.debug=false\n"
++                         "geoclue.provider.hybris.nmea.debug=false\n"
++                         "geoclue.provider.hybris.position.debug=false"));
+     QCoreApplication a(argc, argv);
+ 
+     QDBusConnection session = QDBusConnection::sessionBus();

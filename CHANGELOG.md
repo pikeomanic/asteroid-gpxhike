@@ -1,0 +1,83 @@
+# Changelog
+
+All versions are built with the AsteroidOS Qt 6 toolchain for the Polar M600
+("pike"). `r<n>` is the package revision of the same version. Logic tests =
+`tests/gpxtest.qml`, UI smoke test = `tests/host/run.sh` (see README).
+
+## 1.4.10 — release, frozen as `v1.4.10` (12.12.2026)
+
+* Accuracy label follows the fix timeout like the SAT label: without a
+  current fix that has evidence it is "--" in grey (indoors the receiver
+  stops delivering and the last green value used to stick).
+* Tests: 161 logic, 108 smoke. GPS provider `geoclue-provider-hybris-hal` r9
+  belongs to this release (see 1.4.7).
+
+## 1.4.9 (12.12.2026)
+
+* Horizontal accuracy of the fix, "± N m", below the SAT label: green with a
+  fix that has evidence, otherwise "--". A fake fix's claimed figure is not
+  shown. 161 logic, 106 smoke.
+
+## 1.4.8 (12.12.2026)
+
+* **Evidence of a real fix needs a living satellite picture** (new
+  `src/qml/fixevidence.js`): accuracy ≤ 50 m AND at least four satellites with
+  signal ≥ 20 AND satellite information not older than the fix timeout AND a
+  picture that changed within the last minute. Indoors the MTK engine kept
+  "fixing" for two hours with 1–8 m claimed while the position wandered
+  20–60 m and the satellite list stood still (twelve false alarms).
+* SAT label shows "with signal / in view" instead of the unusable "in use".
+* "Nothing changed" shortcut also compares the evidence state (same
+  coordinate, different reliability used to keep the old colour).
+  161 logic, 100 smoke.
+
+## 1.4.7 (12.12.2026)
+
+* **Single instance guard** (`src/singleinstance.{h,cpp}`, `instancepaths.h`):
+  the running instance holds an flock and listens on a local socket; a second
+  instance asks it to quit and waits (3 s, then SIGTERM) before its own window
+  exists. The keeper does not relaunch while an instance is alive.
+* Needs **`geoclue-provider-hybris-hal` r9**: after every positioning stop
+  with a fix before, the provider stayed as a zombie (the MTK HAL stop blocks
+  the main thread) and every later GPS start timed out ("no reception",
+  25 s freezes of the app). r9: stop on a helper thread, process exit after
+  the stop, main loop watchdog. 139 logic, 94 smoke.
+
+## 1.4.6 (12.12.2026)
+
+* Track legs are clipped at the view edge (Liang–Barsky): long legs of sparse
+  tracks, or any track when zoomed in, used to vanish as soon as their far end
+  was off screen.
+* Start (open ring with a dot) and finish (chequered flag) of the track are
+  marked; small mountain icon in front of the altitude (map and statistics
+  page, new `MountainIcon.qml`). 139 logic, 94 smoke.
+
+## 1.4.5 (12.12.2026)
+
+* 2 Hz position updates with the display on (the receiver delivers 2 Hz
+  anyway; 1 Hz was an app-side throttle). Stale rule accepts the second fix
+  of a second when the position changed.
+* Direction arrow moves ahead along the track when it would touch the
+  own-position dot (`pointAhead`, `pointTriangleDist`). 126 logic, 87 smoke.
+
+## 1.4.4 (12.12.2026)
+
+* **Altitude finally shows.** The app asked `coordinate.altitudeValid`, which
+  the QML `coordinate` value type does not have (silently `undefined`), so
+  every 3D fix was logged as "no altitude" although the HAL delivered it. Now
+  `isFinite(coordinate.altitude)`. Display is mean sea level: the MTK HAL
+  reports the ellipsoidal height (MSL + geoid separation, 47.8 m here), the
+  app subtracts `geoidSepM`. Smoke test stubs now mirror Qt. 108 logic,
+  84 smoke.
+
+## 1.4.3 and earlier
+
+See `git log` and `STATUS.md` (detailed session notes in German).
+
+## GPS stack shipped alongside (`~/asteroidos/gpxhike-dist`)
+
+`geoclue-provider-hybris-hal` +git0+6d13f89535-r9 (patches 0001–0005, see
+`yocto/appends/geoclue-provider-hybris-hal/`), `geoclue` 0.12.99,
+`qtpositioning` 6.11.3 with the geoclue plugin 1.0, plus their runtime
+dependencies. `install.sh` installs the whole set over adb, `verify.sh`
+checks the dependency closure.

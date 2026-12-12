@@ -18,6 +18,7 @@
 #include "gpxfilelist.h"
 
 #include <QDBusConnection>
+#include <QCoreApplication>
 #include <QDBusError>
 #include <QDBusInterface>
 #include <QDBusReply>
@@ -265,7 +266,12 @@ void GpxFileList::shutdown()
     m_keeperRetryTimer.stop();
     if (!m_displayKnown)
         queryDisplayState();   // started with the display off: no signal yet
-    if (!m_displayOff) {
+    // Replaced by a new instance (single instance guard) counts as "closed
+    // by the user" whatever the display state: no resume flag -- the new
+    // instance decides where to go, and the keeper must not relaunch.
+    const bool replacing = QCoreApplication::instance()
+            && QCoreApplication::instance()->property("gpxhikeReplacing").toBool();
+    if (!m_displayOff || replacing) {
         // The user closed the app (or it crashed): no resume on the next
         // wake and no jump into navigation on the next manual start.
         QFile::remove(resumeFlagPath());

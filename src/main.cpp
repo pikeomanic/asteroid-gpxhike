@@ -24,10 +24,19 @@
 #include <asteroidapp.h>
 
 #include "gpxfilelist.h"
+#include "singleinstance.h"
 
 int main(int argc, char *argv[])
 {
     QScopedPointer<QGuiApplication> app(AsteroidApp::application(argc, argv));
+
+    // Only one instance at a time: "invoker --single-instance" is a no-op on
+    // AsteroidOS, so a second process can start while one is running (keeper
+    // relaunch plus a tap on the icon). It asks the running one to quit and
+    // waits until that has happened -- before any window exists.
+    SingleInstance instance;
+    instance.acquire();
+
     QScopedPointer<QQuickView> view(AsteroidApp::createView());
 
     // Directory listing and small file reading helper for the QML side
@@ -37,6 +46,13 @@ int main(int argc, char *argv[])
     // lipstick closes apps gracefully (swipe, or 5 s after display off):
     // drop the keeper resume flag when the user closed the app.
     QObject::connect(app.data(), &QCoreApplication::aboutToQuit, &gpxFiles, &GpxFileList::shutdown);
+
+    // A newer instance asked us to make room: leave the same graceful way.
+    QObject::connect(&instance, &SingleInstance::quitRequested, app.data(), [app = app.data()] {
+        qInfo() << "gpxhike: a new instance asked me to quit - making room";
+        app->setProperty("gpxhikeReplacing", true);
+        app->quit();
+    });
 
     view->setSource(QUrl(QStringLiteral("qrc:/Gpxhike/qml/main.qml")));
     view->resize(app->primaryScreen()->size());

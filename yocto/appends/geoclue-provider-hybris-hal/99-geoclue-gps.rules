@@ -1,0 +1,1 @@
+KERNEL=="gps", MODE="0660", GROUP="gps"

@@ -25,6 +25,7 @@ import org.asteroid.utils
 import "gpx.js" as GPXJS
 import "offtrack.js" as OffTrack
 import "stats.js" as Stats
+import "fixevidence.js" as FixEvidence
 
 Application {
     id: app
@@ -49,13 +50,32 @@ Application {
     property string loadError: ""
     property int satsInView: 0
     property int satsInUse: 0         // receiver's claim, unreliable (see fixReliable)
+    // Satellite picture for the evidence check (fixevidence.js): satellites
+    // with enough signal (the SAT label shows them instead of the unusable
+    // "in use" count), the strongest signal, and when the picture last
+    // changed.
+    property int satsUsable: 0
+    property int satsUsableLogged: -1
+    property int satMaxSignal: 0
+    property var satState: { "sigMs": 0, "changedMs": 0, "usable": 0, "max": 0, "count": 0, "sig": "" }
+    property string evidenceWhy: ""   // why the last fix was no evidence ("" = it was)
+    property int fixFrozenOverrideMs: 0   // host tests only
+    onFixFrozenOverrideMsChanged: if (fixFrozenOverrideMs > 0) FixEvidence.setFrozenMs(fixFrozenOverrideMs)
 
     // MCE display state (unknown = on). Drives the GPS rate, the satellite
     // source, the zoom animation, canvas repaints and the battery polling.
     readonly property bool displayOn:
         !mceDisplay.valid || mceDisplay.state === MceDisplay.DisplayOn
 
-    // Evidence of a real fix (accuracy <= maxReliableAccuracyM, see
+    // Evidence of a real fix (fixevidence.js): a plausible accuracy AND a
+    // living satellite picture (see PositionSource.onPositionChanged). The
+    // accuracy alone is not enough: indoors the MTK engine keeps "fixing" for
+    // hours with 2-4 m claimed while the position wanders 20-60 m and the
+    // satellite picture stands still (12.12. 13:17-15:14: 1/12 unchanged,
+    // twelve false alarms). So a fix needs at least four satellites with
+    // signal >= 20 dBHz, satellite info not older than the fix timeout and a
+    // picture that changed within the last minute.
+    //
     // PositionSource.onPositionChanged). The receiver's "satellites in use"
     // count is NOT usable for that: the MTK HAL's used_in_fix_mask flips
     // between 0 and 2 satellites while the fix is 2 m accurate with 11 in
@@ -78,14 +98,40 @@ Application {
     // coordinate carries an altitude (HAL: GPS_LOCATION_HAS_ALTITUDE, i.e. a
     // 3D fix); otherwise the NavPage shows the last known value in grey
     // ("--" if there never was one).
+    //
+    // PITFALL (12.12.): the QML value type `coordinate` has NO
+    // `altitudeValid` property -- only latitude, longitude, altitude and
+    // isValid. `c.altitudeValid` is silently `undefined`, which is why the
+    // height never showed although the receiver delivered it on every 3D
+    // fix (provider log: `Set location ... 362.3`). A height is present iff
+    // isFinite(coordinate.altitude).
+    //
+    // The MTK HAL reports the ellipsoidal height: mean sea level plus the
+    // geoid separation from the GGA sentence (47.8 m in the Sauerland). We
+    // show mean sea level, so the offset is subtracted once, here. It is
+    // good to a few metres in most of central Europe (EGM96 undulation
+    // ~44-50 m); for other regions adjust geoidSepM.
+    property real geoidSepM: 47.8
     readonly property bool altitudeAvailable: fixReliable && position.altValid === true
     readonly property real altitude: (position !== null && isFinite(position.alt))
-                                     ? position.alt : NaN
+                                     ? position.alt - geoidSepM : NaN
     readonly property bool altitudeCurrent: altitudeAvailable && isFinite(altitude)
     property real lastAltitude: NaN
     onAltitudeAvailableChanged: console.log("gpxhike: altitude", altitude,
                                              "available =", altitudeAvailable)
     onAltitudeCurrentChanged: if (altitudeCurrent) lastAltitude = altitude
+
+    // Horizontal accuracy of the fix (radius of the error circle, as the
+    // receiver reports it) for the status block, below the SAT label. Only a
+    // fix with evidence counts: the figure is a geometry value -- indoors the
+    // receiver claims 2 m while the position wanders 50 m (fixevidence.js).
+    // Without a current trusted fix the label is "--" in grey (like the SAT
+    // label, see accuracyCurrent below). Plain properties set in the fix
+    // handler: the accuracy may change while the coordinate does not, and
+    // that must not count as "position changed" (no recalculation, no
+    // repaint of the map).
+    property real lastAccuracy: NaN
+    property bool accuracyCurrent: false
 
     // Colour of the own-position dot: grey without a reliable fix (no
     // reception / no accuracy reported), otherwise green on track (<= 10 m),
@@ -200,10 +246,11 @@ Application {
         id: positionSource
         // beroset's qtpositioning-geoclue plugin (geoclue 0.12 + hybris GNSS)
         name: "geoclue"
-        // Battery: 1 Hz only while the display is on; with the display off
-        // (app resident, navigation continues) one fix every 10 s is plenty
-        // for a hiker. The interval is handed to the provider, which
-        // re-configures the GNSS engine with it (HybrisProvider::SetOptions).
+        // 2 Hz while the display is on (the receiver delivers 2 Hz anyway;
+        // see gpsIntervalOnMs); with the display off (app resident,
+        // navigation continues) one fix every 10 s is plenty for a hiker.
+        // The interval is handed to the provider, which re-configures the
+        // GNSS engine with it (HybrisProvider::SetOptions).
         updateInterval: app.gpsIntervalMs
         active: app.navigating && app.gpsEnabled
         preferredPositioningMethods: PositionSource.SatellitePositioningMethods
@@ -244,24 +291,47 @@ Application {
             // hike) and must neither be shown nor count as "on track" for
             // the alarm: every fix older than the last accepted one or older
             // than maxFixAgeMs is dropped (up to 1.4.2 only the first three).
+            //
+            // Fixes come with 2 Hz but carry timestamps of whole seconds
+            // (the Qt plugin truncates them), so a second fix within the
+            // same second is fine as long as it is a new position. Only an
+            // older timestamp or a verbatim repeat (the replayed cached
+            // position) counts as stale.
             var ts = positionSource.position.timestamp
             if (ts !== undefined && ts !== null && isFinite(ts.getTime())) {
                 var fixMs = ts.getTime()
                 var age = now - fixMs
-                if (age > app.maxFixAgeMs || (app.lastFixTsMs > 0 && fixMs <= app.lastFixTsMs)) {
+                var repeat = c.latitude === app.lastFixLat && c.longitude === app.lastFixLon
+                if (age > app.maxFixAgeMs || (app.lastFixTsMs > 0
+                        && (fixMs < app.lastFixTsMs || (fixMs === app.lastFixTsMs && repeat)))) {
                     if (app.staleFixRejects++ < 3)
                         console.log("gpxhike: ignoring stale fix, age =", Math.round(age / 1000), "s")
                     return
                 }
                 app.lastFixTsMs = fixMs
+                app.lastFixLat = c.latitude
+                app.lastFixLon = c.longitude
             }
 
-            // Evidence: the receiver's own accuracy estimate. Without a fix
-            // it reports none (NaN), indoors the values get coarse; only a
-            // plausibly accurate fix may drive the off-track alarm and the
-            // statistics (see offtrack.js).
+            // Evidence (fixevidence.js): a plausible accuracy is not enough --
+            // indoors the receiver keeps "fixing" with 2-4 m claimed. There
+            // must also be a living satellite picture: several satellites with
+            // signal, the info fresh and changed recently. Only such a fix may
+            // drive the off-track alarm and the statistics (see offtrack.js).
             var acc = positionSource.position.horizontalAccuracy
-            var reliable = isFinite(acc) && acc >= 0 && acc <= app.maxReliableAccuracyM
+            var why = FixEvidence.rejectReason(acc, app.satState, now, app.fixTimeoutMs)
+            var reliable = why === ""
+            if (why !== app.evidenceWhy) {
+                app.evidenceWhy = why
+                if (why !== "")
+                    console.log("gpxhike: fix without evidence:", why,
+                                "| accuracy", isFinite(acc) ? Math.round(acc) + " m" : "none",
+                                "| satellites", app.satsUsable, "with signal of",
+                                app.satsInView, "in view, strongest", app.satMaxSignal,
+                                "| alarm and statistics paused")
+                else
+                    console.log("gpxhike: fix with evidence again")
+            }
 
             app.gpsError = ""
             app.hasFix = true
@@ -273,36 +343,49 @@ Application {
 
             // Safety net for the interval above: should the receiver keep
             // pushing fixes faster, do the app's own work (distance,
-            // repaint) only once per interval. 200 ms tolerance for jitter.
+            // repaint) only once per interval. 200 ms tolerance for jitter
+            // (i.e. at least 300 ms between two fixes at 2 Hz).
             if (now - app.lastFixMs < app.gpsIntervalMs - 200)
                 return
             app.lastFixMs = now
 
             // Battery/logging: journald writes cost power on a watch, so log
-            // the position only every 10th fix (still ~1/s when debugging).
+            // the position only about every 10 s (every 20th fix at 2 Hz).
             // Altitude: shown as soon as the first fix carries one (diagnostics
             // for the MTK HAL's GPS_LOCATION_HAS_ALTITUDE flag).
-            if ((app.positionLogCount++ % 10) === 0)
+            // The coordinate carries an altitude iff it is finite (there is
+            // no `altitudeValid` on the QML coordinate type, see above).
+            var altOk = isFinite(c.altitude)
+            var logEvery = Math.max(10, Math.round(10000 / app.gpsIntervalMs))
+            if ((app.positionLogCount++ % logEvery) === 0)
                 console.log("gpxhike: position", c.latitude, c.longitude,
                             "accuracy =", isFinite(acc) ? Math.round(acc) + " m" : "none",
-                            reliable ? "" : "-> no evidence",
-                            c.altitudeValid ? "alt = " + Math.round(c.altitude) : "no altitude")
-            if (c.altitudeValid && !app.altitudeLogged) {
+                            reliable ? "sats with signal = " + app.satsUsable + "/" + app.satsInView
+                                      : "-> no evidence (" + why + ")",
+                            altOk ? "alt = " + Math.round(c.altitude - app.geoidSepM) + " m MSL" : "no altitude")
+            if (altOk && !app.altitudeLogged) {
                 app.altitudeLogged = true
-                console.log("gpxhike: first fix with altitude", Math.round(c.altitude), "m")
+                console.log("gpxhike: first fix with altitude",
+                            Math.round(c.altitude - app.geoidSepM), "m MSL,",
+                            Math.round(c.altitude), "m ellipsoidal (HAL)")
             }
-            if (!reliable && app.lastFixReliable)
-                console.log("gpxhike: fix without evidence, accuracy =",
-                            isFinite(acc) ? Math.round(acc) + " m" : "none",
-                            "- alarm and statistics paused")
             app.lastFixReliable = reliable
 
+            // Accuracy for the status block (see lastAccuracy): every fix
+            // with evidence, regardless of whether the coordinate moved.
+            app.accuracyCurrent = reliable && isFinite(acc)
+            if (app.accuracyCurrent)
+                app.lastAccuracy = acc
+
             // Nothing changed (receiver repeating its last fix while we
-            // stand still): no recalculation and no repaint needed.
+            // stand still): no recalculation and no repaint needed. The
+            // evidence state counts as a change: an indoor fake fix and the
+            // real thing can share the same coordinate (12.12.).
             var p = app.position
-            if (p && p.lat === c.latitude && p.lon === c.longitude
-                    && p.altValid === c.altitudeValid
-                    && (!c.altitudeValid || p.alt === c.altitude))
+            if (p && p.reliable === reliable
+                    && p.lat === c.latitude && p.lon === c.longitude
+                    && p.altValid === altOk
+                    && (!altOk || p.alt === c.altitude))
                 return
 
             app.position = {
@@ -311,7 +394,7 @@ Application {
                 "accuracy": acc,
                 "reliable": reliable,
                 "alt": c.altitude,
-                "altValid": c.altitudeValid
+                "altValid": altOk
             }
             app.onNewPosition()
         }
@@ -363,6 +446,17 @@ Application {
             app.satGap = false
             if (n > 0)
                 app.satsInViewMs = Date.now()
+            // Evidence data (fixevidence.js): usable satellites, strongest
+            // signal, and whether the picture changed. An empty list is a
+            // real loss here (gap handled above): no usable satellites.
+            FixEvidence.satUpdate(app.satState, satellitesInView, Date.now())
+            app.satsUsable = app.satState.usable
+            app.satMaxSignal = app.satState.max
+            if (app.satsUsable !== app.satsUsableLogged) {
+                app.satsUsableLogged = app.satsUsable
+                console.log("gpxhike: satellites with signal (>= " + FixEvidence.MIN_SIGNAL + ") =",
+                            app.satsUsable, "of", n, "in view, strongest", app.satMaxSignal)
+            }
             app.satsInView = n
         }
         onSatellitesInUseChanged: {
@@ -372,9 +466,10 @@ Application {
                 app.satGap = false
                 return
             }
-            // inView jitters with every fix; log only the count that matters
+            // the receiver's claim, diagnostics only (unreliable on the Pike)
             if (n !== app.satsInUse)
-                console.log("gpxhike: satellites inUse =", n, "inView =", app.satsInView)
+                console.log("gpxhike: satellites inUse (receiver's claim) =", n,
+                            "inView =", app.satsInView)
             app.satsInUse = n
         }
     }
@@ -407,8 +502,15 @@ Application {
     // display-off rate is only used after the display has been off for a
     // while: wrist up/down every few seconds must not touch the receiver
     // (satellite acquisition starts over on every reconfiguration).
+    //
+    // 2 Hz with the display on (since 1.4.5): the receiver, the provider
+    // and the Qt plugin deliver 2 Hz anyway (measured 12.12.), so 1 Hz was
+    // only an app-side throttle. Taking every fix makes the dot, the arrow
+    // and the distance label move twice as smoothly; the extra work is one
+    // distance calculation and one culled repaint more per second while
+    // the display is on (the display and the GNSS chip dominate the power).
     MceDisplay { id: mceDisplay }
-    readonly property int gpsIntervalOnMs: 1000
+    readonly property int gpsIntervalOnMs: 500
     readonly property int gpsIntervalOffMs: 10000
     property int gpsSlowAfterMs: 30 * 1000
     property bool gpsSlow: false         // display off long enough for 10 s
@@ -422,6 +524,8 @@ Application {
     // Fix pacing / stale fix detection (see PositionSource.onPositionChanged)
     property real lastFixMs: 0
     property real lastFixTsMs: 0        // timestamp of the last accepted fix
+    property real lastFixLat: NaN       // position of that fix (repeat check)
+    property real lastFixLon: NaN
     property int staleFixRejects: 0     // only throttles the log
     property bool lastFixReliable: false
     property bool altitudeLogged: false   // one log line per navigation session
@@ -607,6 +711,7 @@ Application {
             return
         var along = GPXJS.progressAlong(res)
         var point = res.point, next = res.next, dist = res.dist
+        var where = res                 // its position inside the track (s, i, t)
         if (!started && dist <= OffTrack.ON_TRACK_M) {
             // First on-track fix of the hike: the start is the EARLIEST track
             // position within the on-track radius (on a round tour the goal
@@ -620,6 +725,7 @@ Application {
                 point = startRes.point
                 next = startRes.next
                 dist = startRes.dist
+                where = startRes
             }
         }
         distanceToTrack = dist
@@ -629,7 +735,13 @@ Application {
             "lat": point.lat,
             "lon": point.lon,
             "nextLat": next ? next.lat : NaN,
-            "nextLon": next ? next.lon : NaN
+            "nextLon": next ? next.lon : NaN,
+            // Where this is inside the track (segment, vertex, parameter on
+            // the leg): lets the map walk the direction arrow ahead along
+            // the track when it would cover the own-position dot.
+            "seg": where.s,
+            "idx": where.i,
+            "t": where.t
         }
         updateScale(dist)
         // Hike statistics start with the first on-track fix and then follow
@@ -679,9 +791,13 @@ Application {
         nearestPoint = null
         lastFixMs = 0
         lastFixTsMs = 0
+        lastFixLat = NaN
+        lastFixLon = NaN
         staleFixRejects = 0
         lastFixReliable = false
         lastAltitude = NaN
+        lastAccuracy = NaN
+        accuracyCurrent = false
         resetOffTrack()
         restoreStats(file.path)
         // A (re)loaded track is first shown completely; the zoom toggle
@@ -822,10 +938,16 @@ Application {
             positionColor: app.positionColor
             gpsErrorText: app.gpsError
             satsInView: app.satsInView
-            satsInUse: app.satsInUse
+            satsUsable: app.satsUsable
             fixReliable: app.fixReliable
             altitude: app.lastAltitude
             altitudeCurrent: app.altitudeCurrent
+            accuracy: app.lastAccuracy
+            // Like the SAT label: no current fix (timeout, no evidence) ->
+            // "--" in grey. The fix handler only runs while fixes arrive;
+            // indoors the receiver simply stops, so the state must also
+            // follow fixReliable (fix timeout) or the last green would stick.
+            accuracyCurrent: app.accuracyCurrent && app.fixReliable
             displayOn: app.displayOn
             // The stats page is on top of us (swipe left): nothing to draw
             covered: !app.navOnTop

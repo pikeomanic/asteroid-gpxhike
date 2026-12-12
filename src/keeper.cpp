@@ -58,6 +58,8 @@
 #include <QStandardPaths>
 #include <QTimer>
 
+#include "instancepaths.h"
+
 #include <unistd.h>
 
 static QString runtimeDir()
@@ -190,6 +192,18 @@ private slots:
             // closed it after all: nothing to resume into.
             qCInfo(lcKeeper) << "resume flag gone - not relaunching, exiting";
             QCoreApplication::exit(0);
+            return;
+        }
+
+        // Only one instance at a time (see singleinstance.cpp): the user
+        // may have brought the app back themselves while we were waiting.
+        QLocalSocket probe;
+        probe.connectToServer(gpxhikeInstanceSocketPath());
+        if (probe.waitForConnected(300)) {
+            probe.abort();
+            qCInfo(lcKeeper) << "an app instance is already running - not starting a second one";
+            // It connects to us, or we leave after the grace period.
+            m_graceTimer.start();
             return;
         }
 

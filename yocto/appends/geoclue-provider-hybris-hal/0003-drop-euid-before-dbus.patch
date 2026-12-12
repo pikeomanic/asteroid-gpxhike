@@ -1,0 +1,43 @@
+From: asteroid-gpxhike maintenance <gpxhike@localhost>
+Subject: [PATCH 3/3] Drop effective root privileges before connecting D-Bus
+
+On AsteroidOS the D-Bus session connection cannot be established as root;
+when the binary is installed with its suid bit, drop the effective root
+privileges right after QCoreApplication setup. They are regained only
+around the HAL initialization (see the HybrisProvider patch).
+
+Upstream-Status: Inappropriate [AsteroidOS-specific packaging variant.]
+
+--- a/main.cpp
++++ b/main.cpp
+--- a/main.cpp
++++ b/main.cpp
+@@ -13,6 +13,10 @@
+ #include <QtCore/QLoggingCategory>
+ #include <QtDBus/QDBusConnection>
+ 
++#include <errno.h>
++#include <string.h>
++#include <unistd.h>
++
+ #include "hybrisprovider.h"
+ 
+ int main(int argc, char *argv[])
+@@ -23,7 +27,17 @@
+                                                     "geoclue.provider.hybris.position.debug=false"));
+     QCoreApplication a(argc, argv);
+ 
++    // When installed with the suid bit, drop the effective root privileges
++    // right away: the D-Bus session connection must be established as the
++    // regular user (it fails for root on AsteroidOS). The root privileges
++    // are temporarily regained only around the HAL initialization inside
++    // HybrisProvider and dropped permanently afterwards.
++    if (geteuid() != getuid() && seteuid(getuid()) == -1)
++        qFatal("Failed to drop effective privileges, %s", strerror(errno));
++
+     QDBusConnection session = QDBusConnection::sessionBus();
++
++    qWarning("geoclue-hybris: uid=%d euid=%d bus=%s connected=%d", getuid(), geteuid(), qgetenv("DBUS_SESSION_BUS_ADDRESS").constData(), session.isConnected());
+     HybrisProvider provider;
+     if (!session.registerObject(QStringLiteral("/org/freedesktop/Geoclue/Providers/Hybris"), &provider))
+         qFatal("Failed to register object /org/freedesktop/Geoclue/Providers/Hybris");

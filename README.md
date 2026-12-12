@@ -16,6 +16,13 @@ getestet für Polar M600 / „pike").
   (≤ 10 m), **gelb** bei Empfang und leicht neben dem Track (10–15 m,
   vor dem Alarm), **rot** bei Empfang und off track (> 15 m), **grau** ohne
   Satellitenempfang.
+* **Start und Ziel** sind markiert (seit 1.4.6): der erste Trackpunkt mit
+  einem offenen Ring mit Punkt, der letzte mit einer kleinen karierten
+  Zielflagge. Lange Verbindungen zwischen weit auseinander liegenden
+  Punkten (Tracks mit wenigen Wegpunkten — oder jeder Track beim
+  Hineinzoomen) laufen bis zum Bildschirmrand: Linien werden am sichtbaren
+  Bereich abgeschnitten, nicht weggelassen (bis 1.4.5 endete der Strich,
+  sobald der nächste Punkt außerhalb des Bildschirms lag).
 * **Automatische Skalierung**: Der sichtbare Radius (unten links ablesbar:
   Maßstab des Kartenausschnitts, nicht die GPS-Genauigkeit) folgt dem
   aktuellen Abstand zum Track — man entfernt sich, zoomt die Karte
@@ -42,22 +49,43 @@ getestet für Polar M600 / „pike").
   Punkt-zu-Punkt).
 * **Statuszeile** (seit 1.1.3): Uhrzeit oben links; oben rechts in der Ecke
   (seit 1.4.0, wie die beiden unteren Beschriftungen) Batterie in Prozent,
-  darunter die GPS-Höhe und die Satellitenzahl (in Sicht/in Verwendung),
+  darunter die GPS-Höhe und die Satellitenzahl (mit Signal/in Sicht, seit 1.4.8),
   Schrift seit 1.4.0 6,5 % der Bildschirmbreite (zuvor 5,5 %). Die Höhe
-  ist grün, solange der aktuelle Fix sie liefert (3D-Fix mit mindestens
-  4 Satelliten), grau, wenn der letzte Wert stehen gelassen wird, „--“,
-  wenn noch nie eine ermittelt wurde.
+  ist **über Meer**: die Pike meldet die ellipsoidische Höhe (Meereshöhe +
+  Geoid-Undulation, im Sauerland 47,8 m), die App zieht den Wert
+  `geoidSepM` ab — in Mitteleuropa auf wenige Meter richtig, für andere
+  Regionen anpassen. Sie ist grün, solange der aktuelle Fix sie liefert
+  (jeder 3D-Fix, Draußen innerhalb von Sekunden), grau, wenn der letzte
+  Wert stehen gelassen wird, „--“, wenn noch nie eine ermittelt wurde.
+  Seit 1.4.6 steht ein kleines Bergsymbol vor der Zahl (in der Farbe des
+  Werts, auch auf der Statistikseite).
+  Darunter die SAT-Zeile (seit 1.4.8 „mit Signal / in Sicht") und seit 1.4.9
+  die **Genauigkeit des Fixes „± N m“**: grün, solange ein aktueller Fix
+  mit Evidenz sie liefert; ohne aktuellen Fix (Empfang weg, Fix-Timeout,
+  zu wenig Satelliten mit Signal) „--“ in grau — dieselbe Regel wie die
+  SAT-Zeile. Die behauptete Genauigkeit eines Schein-Fixes (drinnen) wird
+  nicht übernommen.
+  **Bis 1.4.3 wurde sie nie angezeigt**, obwohl der Empfänger sie lieferte:
+  Die App fragte `coordinate.altitudeValid` ab, und das QML-`coordinate`
+  kennt kein `altitudeValid` (liefert still `undefined`); seit 1.4.4 zählt
+  `isFinite(coordinate.altitude)`.
 * **Hintergrund** (seit 1.4.0): das AsteroidOS-Flat-Mesh in dunklem Grau/
   Schwarz (AMOLED-sparend, weiße Schrift bleibt lesbar); auf der
   Kartenseite ist die Mesh-Animation eingefroren (die Facetten bleiben
   sichtbar), auf der Trackliste läuft sie wie in jeder AsteroidOS-App.
 * **Richtungspfeil** (seit 1.2.0): Auf dem nächstgelegenen Trackpunkt zeigt
   eine gelbe Pfeilspitze in Gehrichtung des Tracks (Richtung des nächsten
-  GPX-Punkts), damit man abschätzen kann, wo es weitergeht.
+  GPX-Punkts), damit man abschätzen kann, wo es weitergeht. Würde der Pfeil
+  dabei den eigenen Positionspunkt (Bildschirmmitte) auch nur berühren —
+  der Normalfall auf dem Track —, rückt er entlang des Tracks in
+  Wanderrichtung so weit vor, bis beide Symbole getrennt bleiben (seit
+  1.4.5; höchstens 60 px, am Trackende so weit wie möglich).
 * **Abweichungs-Alarm** (seit 1.3.0): Die Uhr vibriert zweimal mittellang,
   wenn man den Track verlässt — siehe unten.
-* **Stromsparen** (seit 1.2.0, verschärft in 1.3.0): GPS mit 1 Hz nur bei
-  eingeschaltetem Display, mit ausgeschaltetem Display alle 10 s
+* **Stromsparen** (seit 1.2.0, verschärft in 1.3.0): GPS mit 2 Hz nur bei
+  eingeschaltetem Display (bis 1.4.4: 1 Hz — der Empfänger liefert aber
+  ohnehin 2 Hz, das war nur eine Drossel in der App), mit ausgeschaltetem
+  Display alle 10 s
   (Navigation und Alarm laufen weiter); Satellitenquelle und
   Batterie-Polling nur bei eingeschaltetem Display; ohne Display wird
   gar nicht neu gezeichnet und die Zoom-Animation ausgelassen; nur neu
@@ -83,10 +111,19 @@ getestet für Polar M600 / „pike").
 * Geprüft wird energiesparend **höchstens alle 10 s**, und zwar direkt
   nach einem neuen GPS-Fix (Logik in `src/qml/offtrack.js`, per
   `tests/gpxtest.qml` geprüft).
-* **Nur mit Evidenz** (seit 1.4.3): Ein Fix zählt nur, wenn der Empfänger
-  eine horizontale Genauigkeit von höchstens **50 m** meldet (ohne Fix meldet
-  er keine). Ohne Evidenz bewegt sich zwar der Punkt (grau), aber Alarm,
-  Statistik und Zoom bleiben unberührt. Alarm gibt es außerdem erst, wenn
+* **Nur mit Evidenz** (seit 1.4.3, verschärft in 1.4.8): Ein Fix zählt nur, wenn
+  der Empfänger eine horizontale Genauigkeit von höchstens **50 m** meldet
+  (ohne Fix meldet er keine) **und** ein lebendiges Satellitenbild da ist:
+  mindestens **vier Satelliten mit Signal ≥ 20** (MTK-Skala; ein 3D-Fix
+  braucht vier), die Satelliteninfo nicht älter als der Fix-Timeout und
+  innerhalb der letzten **Minute verändert**. Das ist nötig, weil der Motor
+  drinnen stundenlang „Fixes“ mit 1–8 m behaupteter Genauigkeit meldet, die
+  Position dabei 20–60 m wandert und die Satellitenliste stillsteht
+  (12.12.: zwei Stunden 1/12 unverändert, zwölf Fehlalarme) — die Genauigkeit
+  ist ein Geometriewert und ignoriert die Signalqualität. Ohne Evidenz
+  bewegt sich zwar der Punkt (grau), aber Alarm, Statistik und Zoom bleiben
+  unberührt; im Journal steht der Grund („fix without evidence: only 2
+  satellites with signal“ …). Alarm gibt es außerdem erst, wenn
   *Distanz − Genauigkeit* > 15 m bleibt (der Fehlerkreis liegt ganz außerhalb
   der 15-m-Grenze); bei typischen 5–10 m Genauigkeit also ab etwa 20–25 m.
   Die Erinnerung nach zwei Minuten vibriert nur, wenn der letzte verlässliche
@@ -108,20 +145,28 @@ getestet für Polar M600 / „pike").
   Listen** („SAT 0/0“) und starb nach einigen Zyklen mit AccessError (Anzeige
   eingefroren). Leere Listen (Lücken des Plugins) werden bis 15 s lang nicht
   als „0 Satelliten“ angezeigt.
-* Die Anzeige zeigt **„SAT in use / in view“** („SAT 2/11“), grün sobald ein
-  verlässlicher, aktueller Fix da ist, grau ohne Empfang — auch wenn der
-  Empfänger weiter Satelliten meldet (drinnen bleiben „11 in view“ stehen,
-  Positions-Updates kommen aber keine mehr; 15 s nach dem letzten Fix ist
-  die Anzeige grau). Die Zahl „in Use“ ist auf der Pike unzuverlässig (0–2
-  bei 11 in Sicht und 1–2 m Genauigkeit) und wird nur angezeigt, nie als
-  Kriterium für Farbe, Punkt oder Höhe verwendet — dafür zählt allein die
-  gemeldete Genauigkeit des Fixes.
+* Die Anzeige zeigt **„SAT mit Signal / in view“** („SAT 13/18“, seit 1.4.8),
+  grün sobald ein verlässlicher, aktueller Fix da ist, grau ohne Empfang —
+  auch wenn der Empfänger weiter Satelliten meldet (drinnen bleiben „13 in
+  view“ stehen, Positions-Updates kommen aber keine mehr; 15 s nach dem
+  letzten Fix ist die Anzeige grau). **„In view“ ist auf der Pike nur die
+  Zahl der Satelliten, die der Empfänger aus seinem Almanach für den
+  aktuellen Himmel auflistet** — auch ohne jedes Signal (am Schreibtisch 13
+  „in view“ bei SNR 0); sie sagt nichts über Empfang. **„Mit Signal“** zählt
+  die Satelliten mit mindestens 20 (Signalstärke, MTK-Skala) — genau das, was
+  der Fix-Nachweis verlangt (draußen 12–17, drinnen 0–2). Bis 1.4.7 stand an
+  dieser Stelle die „in use“-Zahl des Empfängers; die ist unbrauchbar (0–2
+  bei 13 in Sicht und 1–2 m Genauigkeit) und wird nur noch geloggt. Die Farbe
+  hängt an der Evidenz des Fixes, nicht an den Zahlen.
 * Die **Entfernung zum Track** (unten rechts) wird in ganzen Metern und in
   der Farbe des Positionspunkts angezeigt (grau ohne Empfang, grün auf dem
   Track, gelb daneben, rot abseits).
-* Das GPS-Intervall fällt erst nach **30 s** Display-aus von 1 s auf 10 s
+* Das GPS-Intervall fällt erst nach **30 s** Display-aus von 2 Hz auf 10 s
   zurück, denn jeder Wechsel konfiguriert den GNSS-Chip neu
-  (`set_position_mode`), was die Satellitensuche neu startet. Kurzes
+  (`set_position_mode`) — vorsichtshalber, damit Handgelenk-hoch/-runter
+  den Empfänger nicht ständig umkonfiguriert (dass die Satellitensuche
+  dabei neu ansetzt, hat sich in den Journalen nicht gezeigt; der
+  Fix-Strom riss nie ab). Kurzes
   Handgelenk-hoch/-runter bleibt damit ohne Wirkung auf den Empfänger.
 
 ## GPX-Dateien auf die Uhr bringen
@@ -230,7 +275,7 @@ lösen kein erneutes `do_configure` aus — dann vorher
 `tests/gpxtest.qml` testet GPX-Parsing, Track-Geometrie, die
 Bounding-Boxes fürs Karten-Culling, die Zustandsmaschine des
 Abweichungs-Alarms und die Wanderungs-Statistik (`stats.js`, Track-Längen,
-Projektions-Fortschritt) mit dem Host-Qt aus dem SDK (87 Checks, läuft
+Projektions-Fortschritt, `pointAhead`, `pointTriangleDist`, `clipSegment`, `fixevidence.js`) mit dem Host-Qt aus dem SDK (161 Checks, läuft
 headless):
 
 ```bash
@@ -263,7 +308,8 @@ Karte pausiert) → zurück → Trackliste (Statistik gelöscht, Mesh animiert
 wieder) → Zoom-Status hält über Trackwechsel → Wiederherstellung einer
 unterbrochenen Wanderung. Zusätzlich wird die Geometrie aller Beschriftungen
 der Karten- und der Statistikseite gegen die 240-px-Kreisscheibe geprüft.
-69 Checks, ~45 s Laufzeit:
+108 Checks, ~50 s Laufzeit (die Stubs spiegeln das echte Qt: das QML-`coordinate`
+hat kein `altitudeValid` — der Test prüft das eigens, seit 1.4.4):
 
 ```bash
 tests/host/run.sh     # erwartet: "SMOKE ALL PASSED"
@@ -287,6 +333,23 @@ tests/host/run.sh     # erwartet: "SMOKE ALL PASSED"
   beendet ihn ebenfalls. Bis 1.4.1 war er ein Boot-Dienst und hat die App
   bei jedem Wake aus einem hängen gebliebenen Resume-Flag neu gestartet
   („App kommt spontan mit Fensterrahmen hoch“).
+* **Nur eine Instanz** (seit 1.4.7): `invoker --single-instance` wirkt auf
+  AsteroidOS nicht immer — Keeper-Relaunch plus ein Tipp auf das Icon
+  konnten zwei App-Prozesse ergeben. Die laufende Instanz hält eine
+  Dateisperre (`$XDG_RUNTIME_DIR/asteroid-gpxhike.instance.lock`) und
+  lauscht auf einem lokalen Socket; eine zweite Instanz bittet sie zum
+  Beenden und wartet (3 s, dann SIGTERM), bevor ihr eigenes Fenster
+  entsteht. Die alte Instanz schließt dabei sauber (GPS-Stopp, kein
+  Resume-Flag); der Keeper startet keinen Relaunch, solange eine Instanz
+  läuft.
+* **GPS-Dienst braucht r9** (seit App 1.4.7): Der MTK-GPS-Stopp der Pike
+  konnte die Hauptschleife des Provider-Prozesses blockieren — nach jedem
+  Stopp mit vorherigem Fix blieb er als Zombie, und jeder spätere
+  GPS-Start lief ins Leere („draußen kein Empfang", 25-s-Hänger der App
+  nach einem Trackwechsel). `geoclue-provider-hybris-hal` r9 stoppt auf
+  einem Helfer-Thread, beendet nach dem Stopp den Prozess (der nächste
+  Start aktiviert ihn frisch per D-Bus) und hat einen Wachhund für die
+  Hauptschleife. Im Dist-Ordner liegen App und Provider passend zusammen.
 * **Statistik-Definitionen** (`src/qml/stats.js`): Alles beginnt mit dem
   ersten „on track“-Fix der Wanderung (≤ 10 m zum Track). dessen Startpunkt
   ist die **früheste Trackposition innerhalb des 10-m-Radius** (projiziert
@@ -324,7 +387,7 @@ tests/host/run.sh     # erwartet: "SMOKE ALL PASSED"
   einfach gehalten; das GPS-Heading beim Wandern ist zu unzuverlässig.
 * Projektion: lokale equirectangular-Näherung um den Kartenmittelpunkt
   (für Wanderdistanzen mehr als genau genug).
-* Batterie: GPS mit 1 Hz bei Display an, alle 10 s bei Display aus. Im
+* Batterie: GPS mit 2 Hz bei Display an, alle 10 s bei Display aus. Im
   Pause-Modus ist das GPS komplett aus; die App hält dann den letzten
   Kartenstand eingefroren. Der größte Verbraucher im Play-Modus ist der
   GPS-Chip selbst (MT6630 beim Tracking ~20–30 mA), nicht die App —
@@ -333,7 +396,9 @@ tests/host/run.sh     # erwartet: "SMOKE ALL PASSED"
   Culling, keine Animationen ohne Display).
 * Bei sehr langen Tracks (> ~10.000 Punkte) dauert eine Neuberechnung der
   Distanz je GPS-Update ein paar Millisekunden — unkritisch; das Zeichnen
-  kostet dank Culling nur noch so viel wie der sichtbare Trackteil.
+  kostet dank Culling nur noch so viel wie der sichtbare Trackteil;
+  Abschnitte, die über den Rand hinausreichen, werden je Abschnitt
+  abgeschnitten (Liang-Barsky) statt weggelassen.
 
 ## Lizenz
 

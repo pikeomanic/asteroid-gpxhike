@@ -1,0 +1,135 @@
+SUMMARY = "GPX track navigation app for AsteroidOS"
+DESCRIPTION = "Follow a preloaded GPX track while hiking: shows the track \
+relative to the current GPS position with automatic scaling and the \
+distance to the nearest point on the track."
+LICENSE = "GPL-3.0-only"
+LIC_FILES_CHKSUM = "file://LICENSE;md5=84dcc94da3adb52b53ae4fa38fe49e5d"
+
+PV = "1.4.10"
+PE = "1"
+# 1.4.10: accuracy label follows the fix timeout like the SAT label: without
+#         a current fix with evidence it is "--" in grey (indoors the receiver
+#         stops delivering and the last green value used to stick).
+# 1.4.9: horizontal accuracy of the fix ("± 12 m") below the SAT label: green
+#        with a fix that has evidence, grey for the last trusted value, "--"
+#        if there never was one; a fake fix's claimed figure is not shown.
+# 1.4.8: evidence of a real fix needs a living satellite picture: indoors the
+#        MTK engine kept "fixing" for two hours with 2-4 m claimed accuracy
+#        (position wandering 20-60 m, twelve false off-track alarms) while the
+#        satellite list stood still (1/12 unchanged). Now: accuracy <= 50 m AND
+#        >= 4 satellites with signal >= 20 AND satellite info fresh AND the
+#        picture changed within the last minute (fixevidence.js). SAT label
+#        shows "with signal / in view" instead of the unusable "in use".
+# 1.4.7: single instance guard: "invoker --single-instance" is a no-op on
+#        AsteroidOS, so a keeper relaunch plus a tap on the icon ran two app
+#        processes (12.12.2026). A new instance now asks the running one to
+#        quit and waits for it (flock + local socket, 3 s then SIGTERM); the
+#        keeper does not relaunch while an instance is alive. Needs
+#        geoclue-provider-hybris-hal r9 (the provider exited only as a
+#        zombie after a stop; all later positioning requests timed out).
+# 1.4.6: track legs are clipped at the view edge (Liang-Barsky) -- long legs
+#        of sparse tracks, or any leg when zoomed in, used to vanish as soon
+#        as their far end was off screen; start (open ring with a dot) and
+#        finish (chequered flag) of the track are marked; small mountain
+#        icon in front of the altitude (map and statistics page).
+# 1.4.5: 2 Hz position updates with the display on (the receiver, provider
+#        and Qt plugin deliver 2 Hz anyway -- 1 Hz was only an app throttle;
+#        stale rule now accepts the second fix of a second when the position
+#        changed); direction arrow moves ahead along the track when it would
+#        touch the own-position dot (gpx.js pointAhead/pointTriangleDist).
+# 1.4.4: altitude finally shows: the app asked coordinate.altitudeValid, which
+#        the QML coordinate value type does not have (silently undefined), so
+#        every 3D fix was logged as "no altitude" although the HAL delivered
+#        it (provider log `Set location ... 362.3`). Now isFinite(altitude);
+#        the display subtracts the geoid separation (47.8 m) because the MTK
+#        HAL reports the ellipsoidal height (MSL + geoid). Host smoke test
+#        stubs now mirror Qt (no altitudeValid on the coordinate).
+# 1.4.3: satellite source runs continuously while navigating (no start/stop per
+#        display toggle: the geoclue plugin emits empty lists on each restart
+#        and died with AccessError after a few cycles = "SAT 0/0 / frozen");
+#        GPS interval drops to 10 s only after 30 s of display-off (no GNSS
+#        engine reconfiguration on every wrist movement); off-track alarm only
+#        with evidence: fix needs a horizontal accuracy <= 50 m, alert only if
+#        distance - accuracy > 15 m, reminder only with a fix < 60 s old;
+#        stale fixes always rejected (timestamp monotonic + 2 min age).
+# 1.4.2: keeper only on demand: the gpxhike-keeper user service is no longer
+#        enabled at boot; the app starts it when navigation starts and holds
+#        a socket connection ("app alive"); the keeper relaunches the app on
+#        wake only if lipstick closed it while the display was off, and exits
+#        by itself when the app ends (user close) or nothing connects. Fixes
+#        the app reappearing (with a CSD window frame) from a stale resume
+#        flag on every wake (GpxFileList: setResumeFlag starts the keeper,
+#        shutdown() drops the flag on user close).
+# 1.4.1: track fully visible after (re)selection (zoom toggle per session), forward
+#        arrow next to the clock opens the stats page, stats start = earliest track
+#        position within 10 m (round tours), continuity for close positions, to-go
+#        capped at total - startAlong.
+# 1.4.0: stats page (swipe left): time, altitude, km walked/to go, play time,
+#        projected time left (stats.js, persisted for the keeper relaunch);
+#        position dot green/yellow/red/grey; altitude green/grey (last value
+#        kept); zoom toggle 500 m <-> 50 m, auto zoom min. 50 m; status block
+#        in the top right corner with larger font; dark flat mesh background,
+#        mesh frozen on the navigation page; GpxFileList: settingValue/setSetting.
+# 1.3.0: off-track vibration alarm (r2/r3: defensive PositionSource
+#        recreation after a fatal start error, max. 3 tries) (ngfd via Nemo.Ngf: arms after being on
+#        track, alerts > 15 m, reminder after 2 min, checks every 10 s);
+#        GPS 10 s with the display off; no repaint/animation while the
+#        display is off; satellite source and battery polling only with the
+#        display on; canvas culls off-screen track parts; larger status
+#        fonts, right column follows the round bezel.
+# 1.2.0: arrowhead on the nearest track point pointing along the track
+#        (next GPX point); battery: adaptive GPS rate (1 s display on,
+#        5 s off via MceDisplay), satellite updates 5 s, throttled logging,
+#        canvas zoom repaints coalesced to 10/s (r2).
+# 1.1.4: battery percent from kernel power_supply (MCE D-Bus method is denied
+#        for the user session; MceBatteryLevel only as a change trigger).
+PR = "r1"
+
+# The recipe lives in the workspace layer and builds directly from the
+# local source directory (same style as devtool modify).
+SRC_URI = ""
+inherit qt6-cmake externalsrc
+EXTERNALSRC = "/home/heino/asteroidos/apps/asteroid-gpxhike"
+EXTERNALSRC_BUILD = "${WORKDIR}/build"
+
+# Same base dependencies as asteroid-app.inc (qmake-free, self-contained
+# here because this recipe does not sit next to asteroid-app.inc).
+DEPENDS += "qml-asteroid asteroid-generate-desktop-native qttools-native qtdeclarative-native qtpositioning mce-qt6 libngf-qt"
+
+FILES:${PN} += "/usr/share/translations/ ${libdir}/${PN}.so /usr/libexec/gpxhike-keeper /usr/lib/systemd/user"
+
+# Runtime: the Qt6 nightly image for pike does NOT ship the GPS stack,
+# so pull the whole geoclue chain in (geoclue itself drags in the
+# hybris HAL provider via meta-pike's bbappend on MACHINE=pike).
+RDEPENDS:${PN} += " \
+    asteroid-icons-ion \
+    asteroid-machine-config \
+    mce-qt6 \
+    libngf-qt \
+    qtpositioning \
+    qtpositioning-qmlplugins \
+    qtpositioning-geoclue \
+    geoclue \
+"
+
+# <= 1.4.1 enabled the keeper at boot (package symlink in /usr/lib/systemd/user,
+# on the watch additionally via "systemctl --user enable" in
+# ~/.config/systemd/user) and left resume flags behind. opkg removes the
+# package symlink with the old package; disable the unit, stop a keeper still
+# running from the previous installation and drop a stale flag so nothing
+# relaunches the app from the old state. systemctl --user only works as the
+# session user (root gets "Operation not permitted", no machined for -M), hence
+# su. Failures must never block the installation (|| true, see STATUS.md).
+pkg_postinst:${PN}() {
+    for d in /run/user/*; do
+        [ -d "$d" ] || continue
+        rm -f "$d/asteroid-gpxhike.resume"
+        [ -x /usr/bin/systemctl ] && command -v su >/dev/null 2>&1 || continue
+        u=$(id -nu "${d##*/}" 2>/dev/null) || continue
+        cmd="export XDG_RUNTIME_DIR=$d DBUS_SESSION_BUS_ADDRESS=unix:path=$d/bus"
+        cmd="$cmd; /usr/bin/systemctl --user disable asteroid-gpxhike-keeper"
+        cmd="$cmd; /usr/bin/systemctl --user stop asteroid-gpxhike-keeper"
+        cmd="$cmd; /usr/bin/systemctl --user daemon-reload"
+        su "$u" -c "$cmd" || true
+    done
+}

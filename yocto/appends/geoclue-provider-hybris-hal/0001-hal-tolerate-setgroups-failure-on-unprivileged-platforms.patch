@@ -1,0 +1,32 @@
+From: asteroid-gpxhike maintenance <gpxhike@localhost>
+Subject: [PATCH 1/2] hal: tolerate setgroups() failure on unprivileged platforms
+
+The HAL location backend rewrites its supplementary process groups and
+aborts with qFatal when setgroups() fails. On platforms where the provider
+runs without CAP_SETGID and without unprivileged user namespaces this
+always fails with EPERM and kills every QtPositioning consumer at startup.
+The group juggling is a nicety, not a requirement: warn and continue.
+
+Upstream-Status: Inappropriate [AsteroidOS-specific: upstream assumes a
+setuid/CAP_SETGID execution environment or unprivileged user namespaces.]
+
+--- a/hal/hallocationbackend.cpp	2026-12-05 13:06:28.252210382 +0100
++++ b/hal/hallocationbackend.cpp	2026-12-05 14:00:05.747439357 +0100
+@@ -452,8 +452,15 @@
+ #endif
+ 
+     numberGroups = setgroups(numberGroups, supplementaryGroups);
+-    if (numberGroups == -1)
+-        qFatal("Failed to set supplementary groups, %s", strerror(errno));
++    if (numberGroups == -1) {
++        // On platforms where this binary runs unprivileged without
++        // CAP_SETGID and without unprivileged user namespaces (e.g.
++        // AsteroidOS on 3.10 kernels), setgroups() fails with EPERM.
++        // That is not fatal: the service user usually already is in the
++        // gps group, and net_raw is only needed for online A-GPS time
++        // sync. Warn and continue instead of aborting the provider.
++        qWarning("Failed to set supplementary groups, %s (continuing)", strerror(errno));
++    }
+ 
+ #if GEOCLUE_ANDROID_GPS_INTERFACE == 1
+     // Drop privileges.

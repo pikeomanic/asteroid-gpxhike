@@ -40,6 +40,12 @@ Item {
     property real altitude: NaN
     property bool altitudeCurrent: false
 
+    // Horizontal accuracy (metres) of the current fix with evidence: "± N m"
+    // in green. accuracyCurrent is only true with a current fix that has
+    // evidence (main.qml); otherwise "--" in grey, like the SAT label.
+    property real accuracy: NaN
+    property bool accuracyCurrent: false
+
     property var track: null
     property var viewCenter: null
     property real viewRadius: 1000
@@ -50,12 +56,13 @@ Item {
     // Colour of the own-position dot (see main.qml: positionColor)
     property color positionColor: "#9a9a9a"
     property string gpsErrorText: ""
-    // Satellite counts "in use / in view" and whether a reliable, recent
-    // fix exists (main.qml: fixReliable). Only the latter drives the colour:
-    // the MTK HAL's "in use" mask is unreliable (0-2 while the fix is 2 m
-    // accurate), the number is shown as the receiver reports it.
+    // SAT label "with signal / in view" and whether a reliable, recent fix
+    // exists (main.qml: fixReliable). Only the latter drives the colour.
+    // "With signal" is what the evidence check counts (fixevidence.js:
+    // signal >= 20); the MTK HAL's "in use" mask is unreliable (0-2 while
+    // the fix is 2 m accurate) and is only logged by the app.
     property int satsInView: 0
-    property int satsInUse: 0
+    property int satsUsable: 0
     property bool fixReliable: false
     // MCE display state (unknown = on): nothing is drawn while it is off
     property bool displayOn: true
@@ -181,7 +188,8 @@ Item {
     }
 
     // Altitude from the GPS fix: green while the current fix provides one,
-    // grey for the last known value, "--" if there never was one.
+    // grey for the last known value, "--" if there never was one. A small
+    // mountain stands in front of the number (same colour).
     Label {
         id: altitudeLabel
         objectName: "statusLabel"
@@ -198,6 +206,19 @@ Item {
         style: Text.Outline
         styleColor: "#000000"
         text: isFinite(page.altitude) ? Math.round(page.altitude) + " m" : "--"
+    }
+
+    MountainIcon {
+        id: altitudeIcon
+        objectName: "altitudeIcon"
+        visible: isFinite(page.altitude)
+        color: altitudeLabel.color
+        fontPx: page.statusFontSize
+        anchors {
+            right: altitudeLabel.left
+            rightMargin: Dims.l(1)
+            verticalCenter: altitudeLabel.verticalCenter
+        }
     }
 
     // Zoom toggle (bottom left, above the scale label, aligned with it):
@@ -282,7 +303,30 @@ Item {
         opacity: 0.9
         style: Text.Outline
         styleColor: "#000000"
-        text: "SAT " + page.satsInUse + "/" + page.satsInView
+        text: "SAT " + page.satsUsable + "/" + page.satsInView
+    }
+
+    // Horizontal accuracy of the fix (below the satellites): "± 12 m", green
+    // with the current fix; without a current fix that has evidence (fix
+    // timeout, too few satellites with signal) "--" in grey -- the same rule
+    // as the SAT label. Only while navigating, like the SAT label.
+    Label {
+        id: accuracyLabel
+        objectName: "accuracyLabel"
+        visible: page.navigating
+        anchors {
+            top: satsLabel.bottom
+            right: parent.right
+            topMargin: Dims.l(1)
+            rightMargin: page.labelCornerMargin
+        }
+        font.pixelSize: page.statusFontSize
+        color: page.accuracyCurrent ? page.colorGreen : page.colorGrey
+        opacity: 0.9
+        style: Text.Outline
+        styleColor: "#000000"
+        text: (page.accuracyCurrent && isFinite(page.accuracy))
+              ? "± " + Math.round(page.accuracy) + " m" : "--"
     }
 
     // Waiting for the first GPS fix
@@ -324,7 +368,7 @@ Item {
             font.pixelSize: Dims.l(5)
             //% "Waiting for GPS"
             text: qsTrId("id-searching-gps")
-                  + (page.navigating ? "\nSAT " + page.satsInUse + "/" + page.satsInView : "")
+                  + (page.navigating ? "\nSAT " + page.satsUsable + "/" + page.satsInView : "")
         }
     }
 

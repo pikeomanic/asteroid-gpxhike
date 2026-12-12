@@ -1,11 +1,514 @@
 # Projektstatus asteroid-gpxhike
 
-> Stand: 11.12.2026 — **1.4.3-r4 AUF UHR 1 INSTALLIERT (Sat-Quelle läuft durchgehend, GPS-Takt erst nach 30 s
+> Stand: 12.12.2026, 16:40 — **🔒 RELEASE 1.4.10 EINGEFROREN: Tag `v1.4.10` (Commit mit allem seit 1.4.3-r4:
+> Höhe, 2 Hz, Pfeil, Clipping/Symbole, Einzelninstanz, Fix-Nachweis v2, Genauigkeit), Yocto-Snapshot im Repo,
+> Release-Ordner `~/asteroidos/releases/asteroid-gpxhike-1.4.10/` (IPKs + SHA256 + Quellarchiv +
+> restore.sh). Logik 161/161, Smoke 108/108; auf Uhr 1 installiert und vom Nutzer als releasefähig
+> bestätigt.** Zweiter Eintrag: 1.4.10-r1 — Genauigkeitsanzeige folgt jetzt dem
+> Fix-Timeout wie SAT (ohne Empfang „--" grau statt letztem grünen Wert; Smoke 108/108). Die laufende App
+> des Nutzers lief noch mit 1.4.9 — 1.4.10 greift nach dem nächsten Start.** Zuvor 1.4.9-r1 (16:07): Genauigkeit „± N m" unter der SAT-Anzeige
+> (grün mit Evidenz, grau als letzter Wert, „--" ohne). Smoke 106/106, Logik 161/161. 1.4.8 im Praxistest
+> bestätigt (drinnen 0–3 Satelliten mit Signal → grau, kein Alarm). Die laufende App des Nutzers lief noch
+> mit 1.4.8 — 1.4.9 greift nach dem nächsten Start.** Zuvor 1.4.8-r1 (15:43): Schein-Fixes drinnen erkannt (MTK-Motor meldet
+> stundenlang 1–8 m „genaue" Fixes bei wandernder Position; SAT-Liste 2 h eingefroren = „SAT hängt"). Ein Fix
+> zählt jetzt nur mit ≥ 4 Satelliten mit Signal ≥ 20, frischem und innerhalb 60 s verändertem Satellitenbild
+> (fixevidence.js); SAT zeigt „mit Signal / in Sicht". Logiktests 161/161, Smoke 100/100. Uhr aufgeräumt;
+> Praxistest drinnen/draußen offen.** Zuvor 1.4.7-r1 + Provider r9 (12:55): Ursache von
+> „draußen kein Empfang / Hänger nach Trackwechsel" war der GPS-Dienst: nach jedem Stopp mit vorherigem Fix
+> blieb er als Zombie (HAL-Stop blockiert die Hauptschleife), jeder spätere Start lief ins Leere. r9: Stop im
+> Helfer-Thread, Prozess-Exit nach dem Stopp, Wachhund; auf der Uhr verifiziert (gps_close → frische
+> Aktivierung → gps_init). App: Einzelninstanz-Schutz (flock + Socket; die neue Instanz bittet die alte zum
+> Beenden), Keeper relauncht nicht bei laufender Instanz — beide Richtungen auf der Uhr getestet. Uhr
+> aufgeräumt; Praxistest draußen offen.** Zuvor 1.4.6-r1 (12:06): **Trackabschnitte werden am Bildschirmrand
+> abgeschnitten statt weggelassen (lange Linien wie bei „Testtour-Estia" bleiben sichtbar), Start (offener Ring
+> mit Punkt) und Ziel (karierte Flagge) sind markiert, vor der Höhe steht ein Bergsymbol. Logiktests 139/139,
+> Smoke 94/94. Uhr aufgeräumt (keine App, kein Keeper, kein Flag, Provider gestoppt) — der Nutzer startet die
+> App selbst.** Zuvor 1.4.5-r1 (11:30): **2 Hz bei Display-an (1 Hz war nur die
+> App-Drossel; das Plugin klemmt die Property auf 1000 ms, liefert aber 2 Hz) und der Richtungspfeil rückt
+> entlang des Tracks vor, wenn er den eigenen Punkt berühren würde. Logiktests 126/126, Smoke 87/87. Uhr
+> aufgeräumt (keine App, kein Keeper, kein Flag, Provider gestoppt) — der Nutzer startet die App selbst.**
+> Zuvor 1.4.4-r1 (11:02): **Höhe wird angezeigt. Ursache war ein App-Bug
+> (`coordinate.altitudeValid` existiert im QML-Typ nicht → immer „no altitude", obwohl die Höhe bis ins
+> Qt-Positionsobjekt kam — per Provider-Log, dbus-Mitschnitt und Plugin-Dump bewiesen). Anzeige über Meer
+> (abzüglich 47,8 m Geoid). Smoke 84/84, Logik 108/108. Diagnose-Schalter entfernt; Nutzer startet die App zum
+> Praxistest selbst.** Zuvor 12.12. morgens — Hypothese „Intervallwechsel setzt Höhenberechnung zurück" durch das
+> Journal vom 11.12. widerlegt; „in view" ist nur die GSV-Liste; HAL-Analyse (setzt HAS_ALTITUDE aus dem GGA).
+> Davor 11.12.2026 — **1.4.3-r4 AUF UHR 1 INSTALLIERT (Sat-Quelle läuft durchgehend, GPS-Takt erst nach 30 s
 > Display-aus langsamer, Alarm nur mit Evidenz, Fix gilt nur 15 s/25 s als aktuell → SAT/Punkt/Entfernung grau ohne
 > Empfang, SAT „in use/in view“, Entfernung in Punktfarbe und in Metern; Logiktests 109/109, Smoke 82/82). Davor 1.4.3-r3 (Keeper nur noch auf Verlangen der App, auf der Uhr
 > durchgetestet: Start bei Play, Socket-Verbindung, Self-Exit bei User-Beenden, Relaunch nach lipstick-Kill im
 > Display-aus, Self-Exit ohne App). Vorher 1.4.1-r1 (Feedback-Runde: Track komplett sichtbar, Pfeil zur
 > Statistik, Statistik-Start/Stetigkeit). Logiktests 97/97, UI-Smoke-Test 71/71.**
+
+## 🔒 12.12.2026 — Release 1.4.10 eingefroren (`v1.4.10`)
+
+- **Git:** alle Änderungen seit 1.4.3-r4 (1.4.4–1.4.10) committed, annotiertes Tag **`v1.4.10`**
+  (Autor wie bisher `gpxhike <gpxhike@localhost>`, per `-c`; kein Remote konfiguriert). Neue Dateien im Repo:
+  `CHANGELOG.md` (1.4.4–1.4.10 + GPS-Stack) und **`yocto/`** — Snapshot der Build-Eingaben außerhalb des Repos
+  (App-Rezept `asteroid-gpxhike_git.bb` mit PV 1.4.10/PR r1 und `externalsrc` auf dieses Repo; Provider-
+  bbappend r9 mit allen Patches/Units/`mtk-gps-epo`), inkl. `yocto/README.md` (Restore-/Rebuild-/Snapshot-Pfade).
+  Damit enthält der Tag alles, um den Stand bitgleich nachzubauen.
+- **Eingefrorener Release-Ordner** `~/asteroidos/releases/asteroid-gpxhike-1.4.10/` (+ Kopie unter
+  `C:\Users\Heino\gpxhike-release-1.4.10\`): `dist/` (alle IPKs + install.sh/install-windows.cmd/verify.sh/
+  watch-Paketlisten aus `~/asteroidos/gpxhike-dist`, Stand 16:26), `SHA256SUMS` über alles,
+  `source/asteroid-gpxhike-1.4.10.tar.gz` (`git archive` des Tags, ohne `.git`), `RESTORE.md`.
+- **Paketstand im Release:** App `1:1.4.10-r1` (IPK md5 c16044aa…), Provider `+git0+6d13f89535-r9`
+  (md5 9752b858…), geoclue 0.12.99-r0, qtpositioning 6.11.3-r0 (+ geoclue-Plugin 1.0-r0), libqt6serialport6,
+  libglib-2.0-utils, libqofono-qt6-0, libqofonoext-qt6-1 — identisch mit dem auf Uhr 1 installierten Stand
+  (Binär-MD5s gegen `packages-split` des 1.4.10-Builds geprüft und in `BINARIES.md5` festgehalten: App `.so`
+  741dcd99…, Keeper 2e10b0e3…, Provider c136ab57…; `restore.sh` vergleicht sie mit der Uhr).
+- **Zurückkehren:** Quellen `git checkout v1.4.10` (+ `yocto/`-Dateien zurückkopieren, siehe
+  `yocto/README.md`); Uhr: `restore.sh` im Release-Ordner (über adb, `opkg install --force-downgrade` —
+  auch von einer neueren Version zurück; das normale `dist/install.sh` macht keine Downgrades). Der Provider
+  muss mit r9 installiert sein (App 1.4.7+).
+- Getestet mit diesem Stand: Logik 161/161, Smoke 108/108; Nutzer-Praxistest „gut benutzbar und
+  releasefähig" (1.4.10).
+
+## ✅ 12.12.2026 — 1.4.10: Genauigkeitsanzeige geht ohne Empfang auf „--" (grau) zurück
+
+### Nutzermeldung (1.4.9)
+- Drinnen ohne Empfang blieb die Genauigkeitsanzeige grün mit dem letzten Wert; sie soll wie SAT grau
+  werden und auf „--" zurückfallen.
+
+### Ursache und Fix (PV 1.4.10, PR r1)
+- `accuracyCurrent` wurde nur im Fix-Handler gesetzt — der läuft nur, solange Fixes ankommen. Hört der
+  Empfänger drinnen auf zu liefern, blieb der letzte Zustand (grün) stehen. SAT hängt dagegen an
+  `fixReliable` (Fix-Timeout).
+- `main.qml` (NavPage-Wiring): `accuracyCurrent: app.accuracyCurrent && app.fixReliable`; `NavPage.qml`:
+  Text nur bei `accuracyCurrent` → „± N m", sonst „--" (grau). Der „letzter Wert grau"-Zustand entfällt
+  damit. objectName des Labels jetzt `accuracyLabel` (für den Test).
+- Smoke +2 / umgestellt („--" vor dem ersten Fix; ohne Evidenz „--" grau; **Fix-Timeout → „--" grau**
+  (der gemeldete Fall); Schein-Fix → „--"; frozen → „--"; lebendig → „± 2 m" grün) = **108/108**; Logik
+  161/161.
+- Build ohne Warnungen; IPK md5 c16044aa… in `gpxhike-dist` + Windows-Dist. **Installiert 16:26**
+  (`1:1.4.10-r1`, `.so` 741dcd99… = Build). Die laufende App des Nutzers (1.4.9) blieb unangetastet —
+  1.4.10 greift nach dem nächsten App-Start.
+
+## ✅ 12.12.2026 — 1.4.9: Genauigkeit „± N m" unter der SAT-Anzeige
+
+### Nutzerwunsch
+- Unterhalb der SAT-Anzeige eine Genauigkeitsangabe in Metern (die Information liegt in jedem Fix).
+
+### Umsetzung (PV 1.4.9, PR r1)
+- `main.qml`: `lastAccuracy` / `accuracyCurrent` als **normale Properties, gesetzt im Fix-Handler** (bewusst
+  keine von `position` abgeleiteten Bindings): Die Genauigkeit ändert sich auch bei unveränderter Koordinate, und
+  das darf die „nichts geändert"-Abfrage (keue Neuberechnung, kein Repaint) nicht aushebeln. Nur Fixes **mit
+  Evidenz** zählen (die behauptete Genauigkeit eines Schein-Fixes wird nicht angezeigt); ohne aktuellen
+  vertrauenswürdigen Fix bleibt der letzte Wert (grau), „--" wenn nie einer da war; Reset beim Trackwechsel.
+- `NavPage.qml`: neues Label `accuracyLabel` (objectName „statusLabel") unter `satsLabel`, sichtbar nur während
+  der Navigation, Text `± N m` (Math.round), grün wenn aktuell, sonst grau. Rechte Spalte jetzt: Batterie,
+  Höhe, SAT, ± Genauigkeit.
+- Smoke +6 („± 5 m" grün unter SAT inkl. `checkInside` der Runddisplay-Geometrie mit dem neuen Label; ohne
+  Evidenz letzter Wert grau; Schein-Fix-„2 m" wird nicht übernommen; vertrauter Fix → „± 2 m" grün; frozen →
+  grau) = **106/106**; Logik unverändert 161/161.
+- Build ohne Warnungen; IPK md5 c17c1a9a… in `gpxhike-dist` + Windows-Dist. **Installiert 16:07**
+  (`1:1.4.9-r1`, `.so` 31cd42ce… = Build). Die laufende App des Nutzers (1.4.8, von ihm gestartet, in der
+  Navigation) blieb unangetastet — 1.4.9 greift nach dem nächsten App-Start.
+- **1.4.8 im Praxistest des Nutzers bestätigt (Journal 15:58–16:00, drinnen):** Empfänger meldet Fixes mit
+  „2–4 m" bei 0–3 Satelliten mit Signal (strongest 17–26) → „fix without evidence: only N satellites with
+  signal", grau, Alarm pausiert; 15:59:34 kurz 4–5 mit Signal (strongest 33–36) → „fix with evidence again" →
+  sofort „off-track alarm, distance = 27 m" (regelkonform: echter Fix, Haus liegt abseits des Tracks).
+- Nicht prüfbar von hier: Optik der vierten Zeile (Screenshots unbrauchbar) → Nutzer.
+
+## ✅ 12.12.2026 — 1.4.8: Schein-Fixes drinnen (SAT grün, wandernde Anzeige, Fehlalarme) und „SAT hängt"
+
+### Nutzerbericht (Test 1.4.7, 13:16–15:24)
+- Draußen Fix; dann drinnen auf den Tisch: Anzeige „wanderte", SAT blieb grün, Warnung der
+  Tracküberwachung. Später genommen: SAT immer noch grün „1/10 oder so". Draußen sofort gut, „irgendwann
+  Leben in SAT" (2/11 …); wieder drinnen: SAT nach ca. 30 s grau.
+
+### Befund (Journal) — zwei Dinge, kein Anzeigefehler der App
+- **Drinnen liefert der MTK-Motor stundenlang Schein-Fixes mit behaupteter Genauigkeit 1–8 m** (13:17–15:13,
+  bei 10-s-Takt weiter): Position wandert 20–60 m (z. B. 13:22:56 46 m neben dem Track bei „8 m"), Höhe
+  springt 279–327 m. **12 Fehlalarme** (17–59 m, dann jeweils „back on track"), da „reliable" nur an
+  Genauigkeit ≤ 50 m hing. Die Genauigkeit ist ein Geometrie-(DOP-)Wert und ignoriert die Signalqualität.
+- **„SAT hängt" = eingefrorenes Satellitenbild:** von 13:17:05 bis 15:14:17 (fast 2 h) keine einzige Änderung
+  von inUse/inView (1/12) — der Empfänger meldete dieselben Werte weiter, während „Fixes" kamen. Draußen
+  ändert sich das Bild mit jeder Epoche (NMEA-Aufzeichnung 09:57–10:04: gerundete Signale nur in 3–5 % der
+  Epochen identisch zur vorigen, längste Folge 1 s; 12–17 Satelliten ≥ 20 dBHz). Drinnen nach echter
+  Abschirmung (15:17:55, 15:21:20): „fix lost" nach 15/25 s → grau ✓ (das war das „ca. 30 s").
+- Die kurzen grünen Phasen 15:16:43–15:17:40 und 15:19:55–15:21:20 waren Schein-Fixes direkt nach dem
+  Reinkommen (Motor trackte noch Reste).
+
+### Fix (PV 1.4.8, PR r1): Fix-Nachweis v2 — `src/qml/fixevidence.js` (rein, getestet)
+- Ein Fix zählt nur mit **allen**: Genauigkeit ≤ 50 m; Satelliteninfo vorhanden und nicht älter als der
+  Fix-Timeout (15 s bei 1 Hz, 25 s bei 10 s); **≥ 4 Satelliten mit Signal ≥ 20** (MTK-Skala, wie GSV; ein 3D-Fix
+  braucht vier); Satellitenbild hat sich **innerhalb der letzten 60 s geändert** (Signatur = sortierte,
+  gerundete Signale > 0). Ohne Evidenz: Punkt grau, `distanceToTrack = NaN`, kein Alarm, Statistik pausiert,
+  Höhe „letzter Wert grau" (wie bisher). `rejectReason(acc, state, now, freshMs)` liefert den Grund
+  (Log „fix without evidence: <why> | accuracy … | satellites N with signal of M in view, strongest X").
+- App-seitig zusätzlich behoben: „nichts geändert"-Abfrage vergleicht jetzt auch `reliable` — bei identischer
+  Koordinate blieb sonst der alte Grau/Grün-Zustand hängen (Schein-Fix und echter Fix können dieselbe
+  Koordinate teilen; vom Smoke-Test aufgedeckt).
+- **SAT-Label zeigt jetzt „mit Signal / in Sicht"** (z. B. „SAT 13/18") statt der unbrauchbaren „in use"-Zahl
+  (0–2 bei 13 in Sicht); „in use" wird nur noch geloggt. Neues Log je Wechsel: „satellites with signal (>= 20)
+  = N of M in view, strongest X"; Positions-Log: „sats with signal = N/M" bzw. „-> no evidence (<why>)".
+- Kalibrierung: Schwelle 60 s weit von Fehlalarmen draußen (draußen längste identische Folge 1 s).
+  Unklar bleibt die Trennschärfe bei Fensterplatz/Schwachsignal (4+ Satelliten ≥ 20 trotz Mehrweg) —
+  dann gäbe es weiterhin Evidenz mit größerem Fehler; Log zeigt es („strongest", N).
+- Tests: Logik +22 (Signatur, usable/max/count, identisches Bild = keine Änderung, 20 vs 19.9, 3 vs 4
+  Satelliten, drinnen 12 ohne Signal, frozen 60/61 s/lebendig, stale 25 s/25.001 s, keine Info, leere Liste,
+  Schwellen) = **161/161**; Smoke +6 (SAT-Label „mit Signal/in Sicht", „SAT 0/3" ohne Signal, Indoor-Schein-Fix
+  2/12 → grau/kein Alarm/keine Entfernung/Höhe nicht aktuell, eingefrorenes Bild: eben erscheinen = Evidenz,
+  1,1 s identisch = Evidenz, > 1,5 s = „frozen", lebendig = Evidenz) = **100/100**. Stub jetzt mit
+  `signalStrength` (jittert; `satFrozen` replayt identisch; `emitFix` wiederholt das Bild wie ein echter
+  Empfänger; inView 0 = Lücke). Testfallen: Fix-Timeout-Override 400 ms aus früheren Fällen muss vor
+  1,1-s-Schritten zurückgesetzt werden; zwei Fixes in derselben ms = „wiederholter Fix".
+- Build ohne Warnungen; IPK md5 182f3718… in `gpxhike-dist` + Windows-Dist. **Installiert 15:43**
+  (`1:1.4.8-r1`, `.so` f4ba4049… = Build). Headless: keine QML-Fehler; am Tisch „satellites with signal
+  (>= 20) = 0 of 13 in view, strongest 0". Uhr 15:45 aufgeräumt (Provider inactive, gps_close 15:44:41).
+- **Offen: Praxistest** (drinnen: grau trotz „Fix", kein Alarm; draußen: grün mit „SAT n/m", Alarm funktioniert).
+
+## ✅ 12.12.2026 — 1.4.7 + Provider r9: „draußen kein Empfang / hängt nach Trackwechsel" — Ursache war der GPS-Dienst
+
+### Nutzerbericht (Test 1.4.6, 12:10–12:36)
+- Draußen kein Empfang; nach einem Trackwechsel hing die App kurz komplett; Verdacht „App läuft mehrfach".
+- Prüfung: **keine Doppelinstanz** in diesem Test (drei Starts nacheinander: 15327 → 15584 → 15617; der
+  zweite „booster"-Prozess ist nur der vorgewärmte Launcher-Booster). Eine Doppelinstanz gab es real um
+  10:33 (Keeper-Relaunch + manuell) und am 11.12. → Einzelninstanz-Schutz trotzdem eingebaut.
+
+### Ursache (Journal + Android-logcat + /proc) — nicht die App
+- 12:10–12:12 lief alles (Fixes mit Höhe 301–306 m MSL). 12:12:15 App beendet → 12:12:45 GPS-Stopp erreicht
+  mnld (`mnl2agps_gps_close`). **12:13:25 GPS-Neustart (Play nach Trackwechsel): bei mnld kommt nie ein
+  `gps_init` an; 25 s später** `Failed to set Geoclue positioning requirements … InvalidObjectPath` + Master
+  `Error setting provider options: Did not receive a reply` = der „Hänger" (blockierender D-Bus-Aufruf des
+  Qt-Plugins). 12:32 neue Instanz: auch kein `gps_init` → draußen kein Empfang.
+- Der Provider-Prozess (PID 15534, seit 12:10:50 „active (running)") war ein **Zombie**: Hauptthread in
+  `futex_wait` (syscall 0 = restart_syscall, FUTEX_WAIT), HAL-Thread 15536 weiter in `epoll_wait`, Idle-Exit
+  (30 s) nie gefeuert, keine D-Bus-Antwort mehr. Gegenprobe im Journal: der Idle-Exit (`have been idle for too
+  long, quitting`) kam heute genau **einmal** durch — 10:43:01, nach einer kurzen Sitzung ohne Fix (15 s);
+  nach 10:30:11 und 12:12:45 (Sitzungen mit Fix, Minuten) **nie**.
+- Mechanismus: `gps_state_stop()` der MTK-HAL (Pike) wartet auf eine Quittung ihres State-Threads, die nie
+  kommt, weil die Control-Pipe nicht im epoll liegt (`epoll register control_fd error`, seit jeher im logcat).
+  Der Stopp erreicht mnld vorher (Chip geht aus), dann hängt der Hauptthread → Hauptschleife tot → der
+  nächste Start läuft ins Leere. Ein frischer Prozess (D-Bus-Aktivierung) startete heute immer (10:18, 12:06,
+  12:10, 12:59). Die frühere Annahme „GNSS-Neustart im selben Prozess hängt" war also nur das Symptom.
+- Unabhängig davon: `geoclue-master` emittiert nach einem App-Ende mit 2 Hz `G_TYPE_CHECK_INSTANCE … failed`
+  (Use-after-free toter Clients; seit 10:47:41, 1365 Zeilen heute) — harmlos für neue Clients (12:11 kamen
+  trotz der Fehler echte Fixes), aber Journal-Lärm; nicht behoben.
+
+### Fix A: Provider `geoclue-provider-hybris-hal` r9 (Patch 0005 „fresh process after stop + watchdog")
+- `gnssStop()` läuft auf einem abgetrennten `std::thread`; die Hauptschleife wartet nie darauf.
+- Kein Client mehr nach einem Stopp ⇒ Prozess-Exit (200-ms-Poll nach `s_stopDone`, spätestens 8 s),
+  **ohne Destruktoren** (`_exit(0)`; die HAL-Cleanup würde ebenso ewig warten). Idle-Exit ebenfalls `_exit(0)`.
+- **Wachhund:** Heartbeat-Timer (1 s) im Hauptthread + Thread, der bei > 12 s Stillstand `_exit(3)` zieht.
+- `set_position_mode`-Fehler → `StatusError` statt still; Start während des Exits → `StatusError` (der
+  Retry des Clients trifft den frischen Prozess).
+- Fallstrick beim Bauen: der erste r9-Build lief **ohne** den Patch (SRC_URI-Edit gescheitert, PR-Edit nicht)
+  → immer Binärstrings gegenprüfen (`strings … | grep 'main loop stalled'`).
+
+### Fix B: App 1.4.7 — nur eine Instanz
+- `invoker --single-instance` ist ein No-Op … **aber nicht immer**: Im Test blockierte der Launcher einen
+  Zweitstart selbst (invoker Exit 0, kein zweiter Prozess); um 10:33/11.12. kam es trotzdem zu zwei Prozessen.
+- Neu `src/singleinstance.{h,cpp}` (+ `instancepaths.h`, vom Keeper mitbenutzt): die laufende Instanz hält
+  `flock` auf `$XDG_RUNTIME_DIR/asteroid-gpxhike.instance.lock` (mit PID) und lauscht auf
+  `…/asteroid-gpxhike.instance`; eine zweite Instanz schickt „quit", wartet (3 s, dann SIGTERM, nach 5 s
+  weiter), bevor ihr Fenster entsteht. Die alte geht den **graceful**-Weg (`aboutToQuit` → `shutdown()`), mit
+  Property `gpxhikeReplacing` ⇒ Resume-Flag weg wie „vom Nutzer geschlossen" (auch bei Display-aus).
+- Keeper: startet keinen Relaunch, wenn auf dem Instanz-Socket schon eine App antwortet (wartet nur die
+  Grace-Zeit).
+- Gerätetest mit einem cross-kompilierten Hilfsprogramm (`/tmp/insttest` auf dem Host, hold/probe; Qt aus dem
+  recipe-sysroot der App, Arch-Flags `-march=armv7ve -mfpu=neon -mfloat-abi=hard`, ohne sie fehlt
+  `gnu/stubs-soft.h`):
+  - App läuft (17113), `insttest probe` → „another instance is running (pid 17113) - asking it to quit" →
+    App „a new instance asked me to quit - making room" + „display status at shutdown off", Resume-Flag weg →
+    Probe „acquired" nach 220 ms. ✅
+  - `insttest hold`, dann App → App „another instance is running (pid 17433)" → Halter „quit requested ->
+    leaving" (1 ms) → App startet durch (`started, resumeFlag = true`). ✅
+  - Keeper-Relaunch-Skip nicht auslösbar (D-Bus-Weck ignoriert, bekannt); Logik = 300-ms-Socket-Probe.
+
+### Fix-Verifikation Provider auf der Uhr (r9)
+- App hart beendet (SIGTERM) 12:58:01 → Master-GC nach 30 s → Provider-Stop per Helfer-Thread → mnld
+  `gps_close` 12:58:31 → Prozess-Exit, Unit inactive/0. Neustart 12:59:16 → frische Aktivierung → `gps_init`. ✅
+  (genau die Sequenz, die um 12:13/12:32 versagte)
+- App graceful beendet 13:03:22 → `gps_close` 13:03:53 → Exit. ✅  Wachhund: 2-minütige Sitzung ohne
+  Fehlalarm (Hauptthread im `poll`). ✅
+- Fallstrick: `systemctl --user stop geoclue-providers-hybris.service` bei laufendem GPS tötet den Provider
+  **ohne** `gps_close` (Chip bleibt an!) → danach eine App-Sitzung starten und graceful beenden, damit r9
+  sauber stoppt. Für Test-Resets also lieber: App beenden, 35 s warten.
+
+### Build / Install / Stand
+- App PV 1.4.7, PR r1: IPK md5 11b10774…; Provider r9: md5 9752b858…; beide in `gpxhike-dist` und den
+  Windows-Dist-Ordnern (r8/r6 dort ersetzt). Host-Tests unverändert grün (139/139, 94/94).
+- **Installiert 12:55** (`1:1.4.7-r1`, `.so` 9f599883…, Keeper f9d05812…, Provider c136ab57… = Builds).
+- Uhr 13:04 aufgeräumt: keine App, kein Keeper, keine Flags/Sockets, Provider inactive, GPS-Chip aus.
+- **Offen: Praxistest draußen durch den Nutzer** (Empfang nach Trackwechsel/Neustart; keine Doppelinstanz mehr).
+- Später: Master-Use-after-free-Spam; Geoid im Provider; Zeitstempel aus der Systemuhr.
+
+## ✅ 12.12.2026 — 1.4.6: Track bis zum Bildschirmrand, Start-/Zielsymbol, Bergsymbol vor der Höhe
+
+### Nutzerwünsche / Findings
+- „Testtour-Estia" (Komoot, wenige Wegpunkte → lange Linien): Track teils gar nicht im Display, z. B. beim Start.
+- Dazu gewünscht: Start mit kleinem Symbol, Ziel mit Mini-Zielflagge, kleines Bergsymbol vor der Höhe.
+
+### Ursache (Culling im TrackCanvas) und Fix
+- Es wurden nicht nur „komplett sichtbare" Stücke gezeichnet, sondern: der **Eintritt** in den Sichtbereich
+  wurde vom letzten Außenpunkt an gezeichnet, der **Austritt** aber nicht — der Strich endete am letzten Punkt
+  *innerhalb*. Bei langen Abschnitten fehlt damit der ganze sichtbare Rest (wenige Wegpunkte — oder jeder Track
+  beim Hineinzoomen: der Testtrack hat 55,6-m-Abschnitte bei 50-m-Radius). Zwei Außenpunkte, deren Verbindung die
+  Sichtfläche querft, wurden gar nicht gezeichnet.
+- `gpx.js clipSegment()` (Liang–Barsky) + `TrackCanvas.traceTrack(ctx, metrics)`: je Abschnitt clippen, sobald
+  ein Ende außerhalb liegt; beide innen unverändert (Sub-Pixel-Merge); Bounding-Box-Culling je Segment bleibt.
+  `ctx` braucht nur moveTo/lineTo → der Host-Test zeichnet in einen Rekorder. `metrics()` bündelt die
+  Bildabbildung (nutzt jetzt auch `arrowPlacement`).
+
+### Symbole
+- **Start** = erster Punkt des ersten Segments: offener Ring (r 9,5 px, weiß mit dunkler Kontur) mit Punkt —
+  groß genug, um um den eigenen Positionspunkt (Ring bis 8,3 px) sichtbar zu bleiben. **Ziel** = letzter Punkt
+  des letzten Segments: Mast 13 px mit kariertem Fähnchen 9×6,5 px (3×2 Karos). Beide unter Richtungspfeil und
+  Positionspunkt, nur wenn (teilweise) auf dem Canvas; bei einer Rundtour Ring und Flagge am selben Ort.
+- **`MountainIcon.qml`** (neu: Canvas, ~1,35 em × 0,8 em, zwei Gipfel mit dunkler Kontur, folgt der Farbe des
+  Höhen-Texts): NavPage links vom Höhen-Label (versteckt bei „--"), StatsPage in einer Row davor (ein
+  verstecktes Icon belegt keinen Platz → „--" bleibt zentriert). In `src/CMakeLists.txt` (qml_module)
+  eingetragen (Pitfall 17).
+
+### Tests / Build / Install
+- Logik +13 (`clipSegment`) = **139/139**; Smoke +7 (Start = erster / Ziel = letzter Punkt, Übersicht: beide
+  sichtbar, eingezoomt: beide aus; langes Stück bis −8/248 px geclippt statt weggelassen; Bergsymbol versteckt /
+  angezeigt / links der Zahl / gleiche Farbe; Statistikseite) = **94/94**. Eigene Falle: beim Einfügen von
+  `clipSegment` einen `/*!`-Kommentar nicht geschlossen → `distanceM` verschluckt → Smoke 24 FAIL (behoben).
+- PV 1.4.6, PR r1; Build ohne Warnungen; IPK `asteroid-gpxhike_1.4.6-r1_armv7vehf-neon.ipk` (md5 240a6fe2…) in
+  `gpxhike-dist` und beiden Windows-Dist-Ordnern. **Installiert 12:06** (`1:1.4.6-r1`, `.so` md5 d97ed8e8… =
+  Build). Headless-Test mit Resume-Flag direkt in die Navigation: keine QML-Fehler; die gecachte Position des
+  Plugins kam gleich mit `first fix with altitude 308 m MSL, 356 m ellipsoidal (HAL)` (→ 1.4.4 greift auf dem
+  Gerät). Uhr 12:08 aufgeräumt (keine App, kein Keeper, kein Flag, Provider gestoppt).
+- Nicht prüfbar von hier: Optik der drei Symbole (Screenshots unbrauchbar) → Nutzer schaut sie sich an.
+
+## ✅ 12.12.2026 — 1.4.5: 2 Hz bei Display-an, Pfeil rückt vom Positionspunkt weg
+
+### Nutzerwünsche
+- 2 Hz statt 1 Hz bei Display-an („der Provider liefert doch eh 2 Hz — bringt 1 Hz etwas?").
+- Auf dem Track überlagert der Pfeil den eigenen Punkt → bei auch nur teilweiser Überlappung entlang des Tracks
+  in Wanderrichtung verschieben, bis beide getrennt sind.
+
+### Bewertung 2 Hz
+- Empfänger, Provider und Qt-Plugin liefern 2 Hz, unabhängig vom angeforderten Intervall. Das Plugin klemmt
+  `updateInterval` auf `MINIMUM_UPDATE_INTERVAL` 1000 ms (`qgeopositioninfosource_geocluemaster.cpp:234`,
+  `qMax`) → die Property zeigt 1000 ms (Log „GPS interval = 500 ms", dann „= 1000 ms"), die Signale kommen
+  trotzdem mit 2 Hz (12.12. gemessen). 1 Hz war nur die App-Drossel (`gpsIntervalMs − 200`).
+- Vorteil von 2 Hz: halbe Sprungweite von Punkt, Karte und Entfernung (bei 1,4 m/s und 50-m-Radius 3,4 px je
+  0,5 s statt 6,8 px je 1 s). Preis: eine Distanzberechnung und ein geculltes Repaint mehr pro Sekunde bei
+  Display-an; Display und GNSS-Chip dominieren den Verbrauch. Statistik ist zeitbasiert, der Alarm hat seine
+  10-s-Drossel → unverändert. Journal-Log weiter etwa alle 10 s (jetzt alle 20 Fixes).
+
+### Umsetzung (PV 1.4.5, PR r1)
+- `main.qml`: `gpsIntervalOnMs` 1000 → 500. **Stale-Regel:** Fixes tragen nur Sekunden-Zeitstempel (Plugin
+  `fromSecsSinceEpoch`) → der zweite Fix derselben Sekunde ist gültig, wenn die Position anders ist; verworfen
+  werden ältere Zeitstempel und wörtliche Wiederholungen (`lastFixLat/Lon`). Log-Kadenz
+  `max(10, round(10000 / gpsIntervalMs))`. `nearestPoint` trägt jetzt `seg/idx/t` (liefert `nearestOnTrack` mit).
+- `gpx.js`: `pointAhead(segments, s, i, t, aheadM)` — entlang des Tracks laufen (Lücken zwischen Segmenten als
+  Strecke), am Trackende extrapolierter Weiterblick; landet man < 1 mm vor einem Stützpunkt, zeigt die Richtung
+  über ihn hinweg (sonst Floating-Noise). `pointTriangleDist(px, py, x1..y3)`.
+- `TrackCanvas.arrowPlacement()` (eigene Funktion → host-testbar): Pfeildreieck (Spitze 14, Heck −8/±9 px) gegen
+  den Punkt (Ring 8,3 px) + 3 px Luft; bei Berührung in 3-px-Schritten bis 60 px entlang des Tracks vorrücken,
+  Richtung dort = Trackrichtung; am Trackende so weit wie möglich; ohne Fix (Vorschau) und neben dem Track
+  unverändert. `onPaint` zeichnet nur noch das Ergebnis (Randpfeil unverändert).
+- Tests: Logik +17 (`pointAhead` 12, Dreieck 5) = **126/126**; Smoke +3 (Intervall 500, Pfeil auf dem Track
+  vorgerückt und frei, neben dem Track unverändert) = **87/87**; Erwartungen „updateInterval === 1000" → 500.
+  Fallen: das Ecke-Fixture lag der zweiten Kante näher (2 m vs. 2,2 m); „exakt auf einem Stützpunkt landen".
+- Build ohne Warnungen; IPK `asteroid-gpxhike_1.4.5-r1_armv7vehf-neon.ipk` (md5 dc77cfbb…) in `gpxhike-dist`
+  und beiden Windows-Dist-Ordnern. **Installiert 11:30** (`1:1.4.5-r1`, `.so` md5 a5cd886e… = Build),
+  Headless-Ladetest ohne QML-Fehler. Uhr-Zustand 11:32: keine App, kein Keeper, kein Flag, Provider gestoppt.
+
+## ✅ 12.12.2026 — 1.4.4: Höhe wird angezeigt — Ursache war ein App-Bug (`coordinate.altitudeValid`)
+
+### Beweiskette (Spaziergang 10:45–10:48, alle Diagnose-Schalter an)
+- Provider: `Set location … 357.2–362.3`, **191/191 mit Höhe, 0× nan**.
+- dbus-monitor (Session-Bus, `interface='org.freedesktop.Geoclue.Position'`, Datei auf der Uhr): Provider-Signal
+  191× `int32 7` mit numerischer Höhe; Master-Clients 105/107 (262×/524×) ebenfalls `fields 7`, Höhe numerisch.
+- Qt-Plugin (`qtlogging.ini`): 130× `position changed with fields 7` und direkt danach
+  `QGeoPositionInfo(…, QGeoCoordinate(50.873991667, 8.04033, 362.3), HorizontalAccuracy=5.6, VerticalAccuracy=5.6)`.
+- App in derselben Millisekunde: `position … accuracy = 6 m  no altitude`.
+
+### Ursache
+- Qt 6.11.3-Quelltext: das QML-`coordinate` kennt nur `latitude`, `longitude`, `altitude`, `isValid`
+  (`qgeocoordinate.h`) — **kein `altitudeValid`**; das gibt es nur am `Position`-Typ
+  (`qdeclarativeposition_p.h`). `c.altitudeValid` ist still `undefined` → seit 1.1.3 „no altitude", obwohl
+  Treiber, Provider, geoclue-Master und Qt-Plugin die Höhe durchreichten. Der Host-Smoke-Test-Stub trug
+  `altitudeValid` fälschlich auf der Koordinate → der Fehler war unsichtbar. Damit sind alle früheren Hypothesen
+  („HAL setzt das Flag nie", „2D-Fix") endgültig vom Tisch; die Höhe kam am 08.12. wie heute am Provider an.
+
+### Fix (`main.qml`, Stubs, Tests; PV 1.4.4, PR r1)
+- `altOk = isFinite(c.altitude)` für Log, `position.altValid` und den „nichts geändert"-Check.
+- **Anzeige über Meer:** `app.altitude = alt − geoidSepM` (`property real geoidSepM: 47.8`; der MTK-HAL liefert
+  Meereshöhe + Geoid-Trennung aus GGA). In Mitteleuropa auf wenige Meter richtig, sonst anpassen. Log jetzt
+  `first fix with altitude <MSL> m MSL, <ellipsoidisch> m ellipsoidal (HAL)`.
+- Stubs spiegeln Qt (Koordinate ohne `altitudeValid`, `Position.altitudeValid`); 2 neue Checks (Stub-Treue,
+  647,8 m → „600 m"). **Smoke 84/84, Logik 108/108**; Gegenprobe mit altem Code: 5 FAIL → der Test findet den Bug.
+- Bitbake ohne Warnungen; IPK `asteroid-gpxhike_1.4.4-r1_armv7vehf-neon.ipk` (md5 c2c0bd14…) in `gpxhike-dist`
+  und beiden Windows-Dist-Ordnern (alte 1.4.3-r4 entfernt). **Installiert 11:02** (`1:1.4.4-r1`, `.so` md5
+  59059e0e… = Build), Headless-Ladetest ohne QML-Fehler.
+- **Diagnose-Schalter alle entfernt** (Provider-Drop-in + daemon-reload, `qtlogging.ini`, `gpx-dbusmon`, Dateien in
+  `/run`). Zustand 11:04: keine App, kein Keeper, kein Flag, Provider inactive → Nutzer startet die App selbst
+  (sein Wunsch: vorher alles beenden).
+
+### Nebenbefunde
+- Dritter Spaziergang 10:32–10:40 datenlos: GNSS-Neustart im laufenden Provider-Prozess hing (Master „Did not
+  receive a reply", 25 s), dazu Doppelinstanz (Keeper-Relaunch + manuell) → SAT 0/0. Frischer Provider-Prozess
+  startet sauber. Reparatur-Idee: Provider nach „Stopping positioning"/Idle beenden statt stop/start im Prozess.
+- Zeitstempel im Provider-Pfad 1 h voraus (`age = -3608 s`, HAL-`mktime` mit Session-TZ; `test_gps` als root
+  ohne TZ korrekt) — nur am Session-Anfang, folgenlos; Verbesserung: Provider nimmt die Systemuhr.
+- Verbesserung für die Höhe: Geoid-Trennung im Provider aus GGA abziehen (überall korrekt) statt konstante 47,8 m.
+
+## 🧭 12.12.2026 — Höhe: Hypothese „Intervallwechsel setzt Höhenberechnung zurück" widerlegt (Journal 11.12.)
+
+### Nutzerfragen
+- „SAT x/y": x = *in use* (HAL `used_in_fix_mask`, unzuverlässig), y = *in view*. **Korrektur zur bisherigen
+  Deutung:** *in view* ist auf der Pike nur die Zahl der Satelliten in den GSV-Sätzen (Almanach-Positionen des
+  aktuellen Himmels) — auch ohne jedes Signal. `test_gps` am Schreibtisch: 13 GPS + 8 GLONASS gelistet
+  (Elevation/Azimut), SNR in allen 7813 sv-status-Callbacks 0,000, GSA-Modus 1, GGA quality 0. Die Zahl sagt
+  nichts über Empfang (drinnen „SAT 0/13" ist normal).
+- Hypothese (Nutzer): jedes `set_position_mode` (1 s ↔ 10 s) lässt den Chip die Höhe von vorne berechnen →
+  deshalb nie eine Höhe, auch nach 15 Minuten nicht.
+
+### Befund aus dem Journal vom 11.12. (1.4.3-r4)
+- **16:43:19–16:58:19 (die „knapp 15 Minuten"):** GPS an 16:43:29, erster Fix 16:44:10 (40 s), ab 16:45:41
+  durchgehend 2 m Genauigkeit, 13 in view. **Nur ein Intervallwechsel:** 16:54:14 → 10 s (30 s nach Display-aus
+  16:53:44), 16:56:04 → 1 s. Also **10 min 45 s ohne jeden `set_position_mode`** bei 1 Hz — und kein Fix mit Höhe.
+  Ganzer Tag: 210 Positionszeilen, 0× `alt = `, 0× `first fix with altitude`.
+- Der Wechsel selbst ohne Neustart-Evidenz: kein `fix lost`, Sat-Liste lief weiter (13 in view), nach dem
+  Rückschalten auf 1 s sofort wieder 2 m (Log 16:56:11).
+- **15:46–16:18 (32 min):** Fixes 15:46:52–15:49:02 (2 m, Startpunkt), `fix lost` 15:49:18, danach bis zum Ende
+  **keine Position mehr (29 min)** — bei 8 Intervallwechseln; der Verlust trat 2,5 min vor dem ersten Wechsel ein.
+  Offen: War der Nutzer draußen? (dann Re-Acquisition-Problem, unabhängig von der Höhe.)
+- Alle Fixes des Tages lagen am Startpunkt 50,8741/8,0402 (13:34, 14:34, 15:19, 15:46) bzw. auf der Wanderung
+  16:43–16:58; zu Hause (50,8723/8,0330) nie ein Fix.
+- Fazit: Die Hypothese erklärt die fehlende Höhe nicht. Kette: HAL `gps.pike.so` (Strings `nmea_reader_parse/
+  update_latlong/update_sv_status`, vom AOSP-Referenz-HAL abgeleitet) setzt `GPS_LOCATION_HAS_ALTITUDE` nie;
+  der Provider reicht die Höhe nur mit diesem Flag durch (`hallocationbackend.cpp:60`). `SetOptions` ruft
+  `gnssSetPositionMode` direkt (kein stop/start, kein delete aiding data).
+
+### NMEA-Test mit `test_gps` (neu vorbereitet)
+- `/usr/bin/test_gps` (als root, ohne Argumente = Standalone, `-c` = Kaltstart) gibt pro Callback `flags`,
+  lat/lon/accuracy, sv-status (PRN/Elevation/Azimut/SNR) und den **Roh-NMEA** aus: `$GNGGA` (2 Hz, quality +
+  Höhe), `$GNRMC`, `$GNVTG`, `$GPGSA`/`$GLGSA` (Modus 1/2/3), `$GPGSV`/`$GLGSV`, `$GNACCURACY` (ohne Fix
+  531→169). Damit direkt entscheidbar: GSA-Modus 3 + GGA-Höhe, aber `flags` ohne Bit 0x2 ⇒ HAL-Flag-Problem
+  (Workaround: Höhe im Provider aus GGA lesen); GSA-Modus 2 ⇒ der Motor hat keinen 3D-Fix.
+- 09:02:45–09:12:45 Aufzeichnung am Schreibtisch (`adb shell /usr/bin/test_gps > /tmp/nmea_test.txt`): kein
+  Signal, kein Fix — dort kein Himmelsblick; Test muss am Fenster/draußen wiederholt werden.
+- Fallstrick: `adb logcat` (Host-Kommando) meldet „logcat: not found" → `adb shell /system/bin/logcat -v time`.
+  Puffer 64 KB, mnld-Zeilen werden von chatty gekürzt („expire N lines"). mnl.prop: weder `/data/misc/gps/` noch
+  `/sbin/gps/`, `persist.radio.mnl.prop` unset ⇒ mnld mit Built-in-Defaults.
+
+### Zweite Runde (09:10–09:52): Draußen-Test der App ohne Höhe, WearOS-Pike MIT Höhe → HAL analysiert
+- **App-Sitzung 09:10:35–09:24:13 (r4, „Testtour-Estia.gpx"):** erster Fix 09:12:11 (83 s; die App startete, während
+  noch `test_gps` lief → zwei HAL-Clients, mnld-Neustart 09:11:49), Fixes 09:12:11–09:19:57 mit 1–3 m, 13 in view,
+  **durchgehend „no altitude"**; `fix lost` 09:20:11, danach drinnen keine Position. Display laut Journal *nicht*
+  dauerhaft an (aus 09:12:01, 09:19:28 …; GPS 10 s von 09:12:31 bis 09:19:17). Erste Fixes nach Motorstart tragen
+  einen Zeitstempel 1 h voraus (`age = -3608 s`, HAL-Zeitstempel) → werden verworfen, harmlos.
+- **Nutzer-Paralleltest:** zweite Pike unter WearOS: nach 2–5 min grob passende Höhe → Hardware kann Höhe.
+- **HAL-Analyse (`/system/lib/hw/gps.pike.so`, Disassembly mit `build/tmp/sysroots-components/x86_64/llvm-native/
+  usr/bin/llvm-objdump --triple=thumbv7-linux-gnueabi`, lokale Symbole aus `.gnu_debugdata`, mit Python aus dem
+  ELF extrahieren; kein ARM-objdump im SDK):**
+  - Dispatcher matcht `Adresse+2` gegen `GGA`/`RMC`/`ACCURACY` (8 Zeichen, beliebiger Talker) und die volle Adresse
+    gegen `GPGSA`/`GPGSV` → **GLGSA/GLGSV werden ignoriert** (nur GPS zählt für Fix-Typ und sv-Status).
+  - GGA-Handler (0x437c): `update_time`, `update_latlong` (0x66c8: nur `flags |= 1`, N/S-, E/W-Vorzeichen,
+    ddmm-Umrechnung), dann **`flags |= 2` (HAS_ALTITUDE)** und `altitude = Token 9 [+ Geoid Trennung Token 11]`;
+    leeres Token 9 → kein Bit. Callback-Auslösung (Tail 0x48d2 nach jedem Satz): GPGSA-Typ ∈ {2,3} && flags ≠ 0.
+  - Genauigkeit kommt aus `$GNACCURACY` (nur bei GSA-Typ 2/3), Speed/Bearing aus RMC, `used_in_fix_mask` aus den
+    GSA-IDs. Epochen-Reihenfolge: GGA → GPGSA → GLGSA → GSV×n → RMC → VTG → ACCURACY (2 Hz).
+- **Referenz 08.12. 16:28:54 (Provider r7, Debug an, Journal):** `$GNGGA,…,E,1,5,1.59,316.1,M,47.8,M,,` +
+  `$GPGSA,A,3,29,11,18,28,…` → `Set location … 363.9` = 316.1 + 47.8. **Die Höhe kam am 08.12. mit dem allerersten
+  Fix (nicht nach Minuten), 22/22 Callbacks mit Wert, 0× nan.** Kette HAL→Provider→geoclue→Qt war intakt.
+  „HAL setzt HAS_ALTITUDE nie" (11.12.) war ein Fehlschluss aus App-Sicht — korrigiert.
+- **Schlussfolgerung:** Am 11./12.12. trug das GGA im Fix offenbar keine Höhe (vermutlich 2D-Fix, GSA-Modus 2) —
+  Ursache unklar (Signal-/Ephemeris-Lage, Motor-Zustand `mtkgps.dat`/`BEE.BIN`/`ARC.BIN`, die am 08.12. noch nicht
+  existierten). Beweis nur mit NMEA im Fix. **Achtung:** Die Höhe ist ellipsoidisch (MSL + 47,8 m Geoid) → für die
+  Anzeige muss die App die Geoid-Trennung abziehen (WearOS zeigt MSL).
+- No-Fix-GGA trägt trotzdem eine angenommene Höhe (306.7 / 244.4 / 102.2 / 309.1).
+- `test_gps`-Aufzeichnung 2: 09:37:35–09:52:35 (`/tmp/nmea_test2.txt`, logcat `/tmp/logcat_live2.txt`); dafür App
+  per `kill` beendet, Resume-Flag entfernt, Provider per `systemctl --user stop geoclue-providers-hybris.service`
+  (als ceres) gestoppt; Keeper 10624 exitet beim nächsten Display-an ohne Relaunch.
+- **Nutzer-Info:** Sitzungen ohne Signal am Schreibtisch (11.12. 04:53–07:53 und 15:46–16:18 usw.)
+  waren Akku-Laufzeittests; drinnen am Schreibtisch gibt es *grundsätzlich kein Signal*; das USB-Kabel ist zu kurz
+  für einen Live-Mitschnitt draußen → **Draußen-Tests immer ungekabelt, Aufzeichnung muss auf der Uhr laufen.**
+- **Fehlschlag 09:37–09:52:** Die per adb gestreamte `test_gps`-Aufzeichnung endete beim Abziehen des Kabels
+  (09:40:00, `exit=0`); die Draußen-Phase (~09:40–09:52, ohne App, Display an) ist **nicht erfasst** — logcat
+  enthält dazu nichts (mnld wird von logd/chatty gedrosselt). Indirekter Beleg: `mtkgps.dat` 09:42,
+  `BEE.BIN`/`ARC.BIN` 09:46 geschrieben (Motor lief, Ephemerisen gespeichert).
+- **Neu: Aufzeichnung auf der Uhr** — `systemd-run --unit=gps-nmea --property=RuntimeMaxSec=2400 /bin/sh -c
+  'exec /usr/bin/test_gps > /run/nmea.log 2>&1'` (System-Unit als root, `/run` = tmpfs 253 MB, ~4 KB/s, kein
+  Flash-Verschleiß). Start 09:54:42, Ende spätestens 10:34:42; überlebt adb-Trennung (mit `adb reconnect`
+  getestet). Stop: `systemctl stop gps-nmea.service`; Auswertung: `/run/nmea.log` (CR beachten). Nicht per adb
+  streamen, wenn das Kabel gezogen wird.
+- **Pitfall `adb.exe reconnect`:** danach bleibt das Gerät weg („no devices/emulators found") → `adb.exe kill-server`
+  + `adb.exe start-server`, dann ist es nach ~10 s wieder da.
+- Nebenbefund: `mtk-gps-epo.service` steht auf „activating auto-restart" (kein Netz → Download schlägt fehl;
+  RestartUSec=30 min, harmlos).
+- **Draußen-Aufzeichnung 09:57:45–10:04:45 auf der Uhr (`/run/nmea.log`, lokal `/tmp/nmea3.log`) — der Beweis:**
+  erster Fix 08:57:45.5 UTC, **6 min 35 s GGA quality 1 + GPGSA-Modus 3** (4–9 Satelliten, PDOP 1,41/HDOP 1,12/
+  VDOP 0,86, SNR max 44), GGA-Höhe (MSL) 299,8→314,7 m; **alle 824 Location-Callbacks `flags = 31`**
+  (LAT_LONG|ALTITUDE|SPEED|BEARING|ACCURACY), accuracy 6,1→0,7 m; danach (zurück drinnen) quality 6 (DR) im
+  Wechsel mit 1/2/3, ab 09:04:48 kein Fix. `test_gps`: NMEA 2 Hz, ein Callback pro Epoche (nach GPGSA).
+  → **Motor und HAL liefern die Höhe draußen in Sekunden; die Hypothese „2D-Fix draußen" war falsch.** Die Höhe
+  fehlt nur im App-Pfad.
+- Kette geprüft (Quellcode): Provider `emitLocationChanged` setzt `AltitudePresent` gdw. Höhe nicht NaN; geoclue
+  `master-provider.c`/`client.c` reichen `fields` unverändert weiter (nur Rate-Limit `min_time`); Qt-Plugin
+  `updatePosition`: `if (fields & Altitude) setAltitude`. Nirgends wird Höhe bewusst verworfen → im App-Pfad
+  müssen die HAL-Callbacks selbst ohne Bit 2 angekommen sein. Verdacht: Die App fordert seit 1.2.0
+  `updateInterval: 1000` (am 08.12. lief der Provider mit Standard-Intervall → 2 Hz, Höhe da); das
+  Callback-Gate des HAL (Alarm `MNL_AT_SET_ALARM`, `enable`-Byte, Tail 0x48d2) könnte dann Callbacks aus
+  RMC+ACCURACY liefern (flags 0x1D = lat/lon+speed+bearing+accuracy, ohne Höhe). Unbewiesen.
+- **Instrumentierung für den nächsten App-Spaziergang (12.12. 10:11):** Drop-in
+  `~/.config/systemd/user/geoclue-providers-hybris.service.d/10-gpxhike-debug.conf` (`Environment=
+  GEOCLUE_HYBRIS_DEBUG=1` → NMEA + „Set location … <Höhe>" im Journal, ~5 KB/s nur während GPS) und
+  `~/.config/QtProject.conf` (`[Rules] qt.positioning.geoclue.debug=true` → „position changed with fields N" +
+  QGeoPositionInfo-Dump im App-Journal). **Danach beides wieder entfernen** (Drop-in + QtProject.conf löschen,
+  `systemctl --user daemon-reload`). Auswertung: fields ohne Bit 4 (Altitude) bzw. „Set location … nan" ⇒
+  HAL-Callback im App-Pfad; fields mit Bit 4 ⇒ Verlust in der App.
+- **App-Spaziergang 10:17:57–10:24:17 („meine-wanderung.gpx") mit Instrumentierung:** Provider (Debug an)
+  `Set location … 299.8 / 334.5 / … / 335.7 … 356.4` — **194/194 mit Höhe, 2 Hz**; gleichzeitig die App
+  `position … accuracy = 1–8 m  no altitude`. → **Die Höhe erreicht den Provider, geht zwischen Provider und
+  App verloren.** (Vermutung „HAL-Callback ohne Bit 2 im App-Pfad" damit widerlegt.) Erste Fixes nach Start
+  wieder `age = -3608 s` (Provider-Pfad: HAL-Zeitstempel 1 h voraus, nur am Session-Anfang).
+- Qt-Log blieb aus: `~/.config/QtProject.conf` mit `[Rules]` wird von Qt 6 **nicht** gelesen → richtig ist
+  `~/.config/QtProject/qtlogging.ini` (seit 10:28 angelegt). Prüfen beim nächsten Start: `qt.positioning.geoclue:
+  position changed with fields N`.
+- Master-Clients der App: `/org/freedesktop/Geoclue/Master/client99|client100` (Position + Satellite). Ohne Fix:
+  `GetPosition` → „master client has no usable Position providers" (Master gibt den Provider ohne Fix frei);
+  Provider-Objektpfad ist nicht `/org/freedesktop/Geoclue/Position` (noch nicht gefunden).
+- Quellcode-Kette erneut geprüft: Provider-Enum `AltitudePresent = 0x04`, Plugin `Altitude = 1 << 2`,
+  geoclue `GEOCLUE_POSITION_FIELDS_ALTITUDE = 1 << 2`; Master `client.c::position_changed` reicht `fields` 1:1 an
+  `gc_iface_position_emit_position_changed`; keine Maskierung im ganzen geoclue-Baum. Statisch keine Erklärung.
+- **Laufzeit-Mitschnitt (12.12. 10:29):** User-Unit `gpx-dbusmon.service` (transient, RuntimeMaxSec=2 h, Skript
+  `/run/user/1000/gpx-dbusmon.sh`) → `dbus-monitor --session "type='signal',interface='org.freedesktop.
+  Geoclue.Position'"` → `/run/user/1000/dbusmon.log` (erfasst Provider-Signale **und** Master-Client-Signale,
+  `fields`/`altitude` vergleichbar). App dazu per `kill` beendet → Keeper „will relaunch on wake" (Resume-Flag
+  bleibt). Heredoc über `adb shell` mit `#!/bin/sh`: WSL-bash-History-Expansion schluckt die Shebang-Zeile
+  (harmlos, Skript läuft per `/bin/sh <file>`).
+- Aufräumen nach dem Test: Drop-in `10-gpxhike-debug.conf` entfernen + `systemctl --user daemon-reload`;
+  `~/.config/QtProject/qtlogging.ini` löschen; `systemctl --user stop gpx-dbusmon.service`.
+- **Dritter Spaziergang 10:32–10:40: DATENLOS — das GNSS startete gar nicht.** Ablauf: App-Kill 10:29:41 →
+  Master „Impolite app disconnected" ×2 → Provider 10:30:11 „no watched services, starting idle timer" +
+  „Stopping positioning" → Keeper-Relaunch 10:32:32 (App resumpt, `startNavigation` 10:32:33) → **Master 10:32:58
+  „Error setting provider options: Did not receive a reply" (25-s-Timeout): der Provider reagierte nicht** →
+  kein „Starting positioning", keine Position, dbus-monitor ohne ein einziges PositionChanged; Nutzer sah
+  „SAT 0/0". 10:33:07 zweite App-Instanz (Launcher) verdrängte die Keeper-Instanz (Pitfall 29): `started,
+  resumeFlag = false`, Play 10:33:21 → client103/104 → sofort „cleaning up position source" +
+  `PositionSource error = 4`. Später Ping auf den Provider wieder ok (Hänger vorüber). → **Befund: Der
+  GNSS-Neustart im laufenden Provider-Prozess kann hängen** (App-Kill, Relaunch 2,5 min später); ein frischer
+  Provider-Prozess (10:18, nach `systemctl --user stop`) startete sauber. Passt zu älteren Bildern
+  („PositionSource error = 0", „SAT 0/0 friert ein"). Qt-Log via `qtlogging.ini` greift jetzt („requested to set
+  methods …", „creating master interface", „Geoclue client path …").
+- Zustand 10:43: Provider gestoppt (inactive; Environment=GEOCLUE_HYBRIS_DEBUG=1), App beendet, Keeper 12906
+  „will relaunch on wake" (Resume-Flag da), `gpx-dbusmon.service` aktiv bis 12:29 (`/run/user/1000/dbusmon.log`
+  bisher nur NameAcquired). Drop-in war world-writable (systemd-Warnung) → chmod 644/755.
+- **Protokoll für den nächsten Versuch:** *mit Kabel* wecken → im Journal „Starting positioning" + „Set location
+  …" (der Motor meldet beim Start seine gespeicherte Position) bzw. auf dem Display SAT zweite Zahl > 0 prüfen →
+  erst dann abziehen und raus. App nicht manuell starten (Keeper-Relaunch), sonst Doppelinstanz.
+- Reparatur-Ideen: (a) Provider nach „Stopping positioning"/Idle **beenden** (Prozess-Exit statt stop/start im
+  laufenden Prozess; die D-Bus-Aktivierung startet ihn frisch), (b) App-seitig nach Fehlstart den Provider
+  neu starten lassen.
+
+### Offen
+- [x] NMEA im Fix-Zustand → 3D-Fix in Sekunden, alle Callbacks `flags = 31` (erledigt).
+- [ ] Nutzer fragen: draußen während 15:49–16:18 am 11.12.?
+- [x] README: Bedeutung „in view" korrigiert (GSV-Liste, kein Signalbezug).
+- [x] Höhe anzeigen als MSL — 1.4.4 (Ursache war `coordinate.altitudeValid`).
+- [ ] **Praxistest 1.4.4 (Nutzer):** App selbst starten, draußen Höhe prüfen (Journal `first fix with altitude`).
+- [ ] Provider: nach Idle beenden (statt stop/start im Prozess); Zeitstempel aus der Systemuhr; Geoid-Trennung
+      aus GGA abziehen.
+- [ ] GNSS-Neustart-Hänger im laufenden Provider-Prozess (10:32–10:40) beobachten.
 
 ## 🧭 11.12.2026 — 1.4.3: SAT 0/0/Einfrieren und Alarm ohne Empfang (Nutzer-Fehlermeldung, Draußen-Test 12:21–12:38)
 

@@ -1,0 +1,52 @@
+From: asteroid-gpxhike maintenance <gpxhike@localhost>
+Subject: [PATCH 2/3] Regain root only around the HAL initialization
+
+With the suid bit installed, the effective root privileges are dropped
+early in main() so the D-Bus session connection is established as the
+regular user. The HAL initialization still needs root to open /dev/gps
+and the mnld socket, so regain the effective root privileges only for
+that section and drop permanently afterwards.
+
+Upstream-Status: Inappropriate [AsteroidOS-specific packaging variant:
+upstream relies on the gps interface v1 code path for the privilege drop.]
+
+--- a/hybrisprovider.cpp
++++ b/hybrisprovider.cpp
+@@ -36,8 +36,11 @@
+ 
+ #include <qofonoextmodemmanager.h>
+ 
++#include <errno.h>
+ #include <strings.h>
++#include <string.h>
+ #include <sys/time.h>
++#include <unistd.h>
+ 
+ Q_DECLARE_METATYPE(QHostAddress)
+ 
+@@ -243,6 +246,14 @@
+         loadDefaultsFromConfigurationFile();
+     }
+ 
++    // The HAL initialization may need elevated privileges (to open /dev/gps
++    // and the mnld socket): temporarily regain them when the binary was
++    // started through its suid bit. Without it, rely on device and socket
++    // permissions (udev rule for /dev/gps, accessible mnld socket).
++    if (seteuid(0) == -1)
++        qWarning("Cannot regain effective root privileges (%s), continuing as the regular user",
++                 strerror(errno));
++
+     m_backend = getLocationBackend();
+ 
+     if (!m_backend || !m_backend->gnssInit()) {
+@@ -261,6 +272,10 @@
+         if (!m_backend->aGnssSetServer(HYBRIS_AGNSS_TYPE_SUPL, m_suplHost.toLatin1().constData(), m_suplPort))
+             qWarning("Setting SUPL server to %s (%i) failed", m_suplHost.toLatin1().constData(), m_suplPort);
+     }
++
++    // Permanently drop back to the regular service user.
++    if (geteuid() != getuid() && setuid(getuid()) == -1)
++        qFatal("Failed to drop privileges, %s", strerror(errno));
+ }
+ 
+ HybrisProvider::~HybrisProvider()

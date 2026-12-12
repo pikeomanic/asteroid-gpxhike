@@ -33,26 +33,63 @@ QtObject {
     // ageMs: how old the fix is (0 = fresh); simulates the plugin's replayed
     // cached position when > 0. acc: horizontal accuracy in meters (NaN =
     // the receiver reports none, i.e. no evidence).
+    // Mirrors Qt 6: the `coordinate` value type has NO altitudeValid
+    // property (only latitude, longitude, altitude, isValid) -- reading it
+    // yields undefined. `altitudeValid` exists on the Position object only.
+    // (Until 12.12. this stub wrongly carried it on the coordinate, which
+    // hid an app bug that kept the height from ever showing.)
     function emitFix(lat, lon, ageMs, alt, altValid, acc) {
         var src = positionSource
         if (!src)
             return
+        var a = alt === undefined ? NaN : alt
+        // A real receiver delivers the satellite picture with every fix
+        // (evidence check, fixevidence.js): keep it alive.
+        if (satInView > 0)
+            emitSats(satInView, satUsable)
         src.position = {
             "coordinate": { "isValid": isFinite(lat) && isFinite(lon),
                             "latitude": lat, "longitude": lon,
-                            "altitude": alt === undefined ? NaN : alt,
-                            "altitudeValid": altValid === undefined ? false : altValid },
+                            "altitude": a },
+            "altitudeValid": altValid === undefined ? isFinite(a) : altValid,
             "timestamp": new Date(Date.now() - (ageMs || 0)),
             "horizontalAccuracy": acc === undefined ? 5 : acc
         }
     }
 
-    function emitSats(inView, inUse) {
+    // Satellites for the evidence check (fixevidence.js): `usable` of the
+    // `inView` satellites have a strong signal (the receiver's "in use"
+    // list gets exactly those), the rest none or a trace. The signals
+    // jitter from update to update like a tracking receiver's; with
+    // satFrozen the identical picture is replayed (indoors the MTK HAL
+    // reported 1/12 unchanged for two hours). inView 0 replays nothing and
+    // keeps the last picture: that is the plugin's "empty list" gap.
+    property int satInView: 0
+    property int satUsable: 0
+    property bool satFrozen: false
+    property int satTick: 0
+
+    function emitSats(inView, usable) {
+        if (inView > 0) {
+            satInView = inView
+            satUsable = usable
+        }
         var v = [], u = []
-        for (var i = 0; i < inView; i++) v.push({})
-        for (var j = 0; j < inUse; j++) u.push({})
-        satelliteSource.satellitesInView = v
-        satelliteSource.satellitesInUse = u
+        var tick = satFrozen ? 0 : (++satTick % 3)
+        for (var i = 0; i < satInView; i++) {
+            var strong = i < satUsable
+            v.push({ "signalStrength": strong ? (satFrozen ? 40 : 34 + tick) : (i % 2 ? 6 : 0) })
+        }
+        for (var j = 0; j < satUsable; j++)
+            u.push(v[j])
+        if (inView === 0) {
+            // the gap: empty lists, the app keeps its last picture
+            satelliteSource.satellitesInView = []
+            satelliteSource.satellitesInUse = []
+        } else {
+            satelliteSource.satellitesInView = v
+            satelliteSource.satellitesInUse = u
+        }
     }
 
     function setDisplayOn(on) {

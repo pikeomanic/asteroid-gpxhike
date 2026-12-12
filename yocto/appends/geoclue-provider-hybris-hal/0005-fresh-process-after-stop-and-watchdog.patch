@@ -1,0 +1,219 @@
+From: asteroid-gpxhike maintenance <gpxhike@localhost>
+Subject: [PATCH 5/5] Fresh process after every positioning stop + main loop watchdog
+
+On the MTK GPS HAL of the Polar M600 (pike) gps_state_stop() can block the
+main thread forever: it waits for an acknowledgement of its state thread
+that never arrives once the control pipe could not be registered with
+epoll ("epoll register control_fd error"). Observed 12.12.2026: after each
+session with a fix the provider stayed alive as a zombie -- the stop had
+reached mnld (GPS off), but the main loop was gone: the idle exit never
+fired and no D-Bus call was answered any more, so every positioning
+request of the rest of the day timed out ("no reception", 25 s freezes of
+the app). A fresh process (D-Bus activation) always started correctly.
+
+* gnssStop() runs on a helper thread; the main thread never waits for it.
+* Once no client is left after a stop the process exits without running
+  the destructors (the HAL cleanup would wait for the state thread too).
+* A watchdog ends the process when the main loop stalls for 12 s, so a
+  hang can never outlive the next request.
+* The idle exit uses _exit(0) as well; a failed set_position_mode now
+  reports StatusError instead of returning silently.
+
+Upstream-Status: Inappropriate [workaround for the MTK HAL on pike]
+
+--- a/hybrisprovider.h
++++ b/hybrisprovider.h
+@@ -157,6 +157,9 @@
+     void emitSatelliteChanged();
+     void startPositioningIfNeeded();
+     void stopPositioningIfNeeded();
++    // Leaves the process once positioning stopped and no client is left (see
++    // the comment on the watchdog in hybrisprovider.cpp).
++    void scheduleExitAfterStop();
+     void setStatus(Status status);
+     bool positioningEnabled();
+     quint32 minimumRequestedUpdateInterval() const;
+@@ -195,6 +198,9 @@
+ 
+     QBasicTimer m_idleTimer;
+     QBasicTimer m_fixLostTimer;
++    QBasicTimer m_exitTimer;         // process exit after a stop
++    QBasicTimer m_heartbeatTimer;    // main loop liveness for the watchdog
++    int m_exitTicks;
+ 
+     Status m_status;
+ 
+--- a/hybrisprovider.cpp
++++ b/hybrisprovider.cpp
+@@ -27,6 +27,7 @@
+ #include <QtNetwork/QHostInfo>
+ #include <QtDBus/QDBusConnection>
+ #include <QtDBus/QDBusMessage>
++#include <QtCore/QDateTime>
+ 
+ #include <networkservice.h>
+ 
+@@ -42,6 +43,9 @@
+ #include <sys/time.h>
+ #include <unistd.h>
+ 
++#include <atomic>
++#include <thread>
++
+ Q_DECLARE_METATYPE(QHostAddress)
+ 
+ Q_LOGGING_CATEGORY(lcGeoclueHybris, "geoclue.provider.hybris")
+@@ -65,6 +69,49 @@
+ const quint32 PreferredAccuracy = 0;
+ const quint32 PreferredInitialFixTime = 0;
+ 
++// --- process hygiene for the MTK GPS HAL (Pike / Polar M600) ---------------
++// On that HAL a positioning stop can block the main thread forever (stop()
++// waits for an acknowledgement of its state thread that never arrives once
++// the control pipe could not be registered with epoll: "epoll register
++// control_fd error"). Observed on 12.12.2026: after every session with a
++// fix the provider kept running as a zombie -- the stop had reached mnld
++// (GPS off), but the main loop was gone: the idle exit never fired, no D-Bus
++// call was answered again and every positioning request of the rest of the
++// day timed out ("no reception"). Re-initialising the interface in the same
++// process is not reliable either. Therefore:
++//  * the stop runs on a helper thread and is never waited for on the main
++//    thread; once no client is left the process exits without running the
++//    destructors (the HAL cleanup would wait for the state thread forever);
++//    the next request starts a fresh process through D-Bus activation --
++//    which has always worked.
++//  * a watchdog ends the process if the main loop stalls for a while.
++const int ExitPollMs = 200;
++const int ExitLatestAfterStopMs = 8000;
++const int HeartbeatMs = 1000;
++const int WatchdogStaleLimitMs = 12000;
++static std::atomic<bool> s_stopDone(false);
++static std::atomic<qint64> s_mainLoopBeat(0);
++
++static void watchdogLoop()
++{
++    qint64 lastBeat = s_mainLoopBeat.load();
++    qint64 lastChangeMs = QDateTime::currentMSecsSinceEpoch();
++    for (;;) {
++        struct timespec pause = { 2, 0 };
++        nanosleep(&pause, NULL);
++        const qint64 beat = s_mainLoopBeat.load();
++        const qint64 now = QDateTime::currentMSecsSinceEpoch();
++        if (beat != lastBeat) {
++            lastBeat = beat;
++            lastChangeMs = now;
++        } else if (now - lastChangeMs > WatchdogStaleLimitMs) {
++            qWarning("geoclue-hybris: main loop stalled for %lld s - exiting so that the next request gets a fresh process",
++                     static_cast<long long>(now - lastChangeMs) / 1000);
++            _exit(3);
++        }
++    }
++}
++
+ const int MaxXtraServers = 3;
+ const QString XtraConfigFile = QStringLiteral("/etc/gps_xtra.ini");
+ 
+@@ -152,7 +199,7 @@
+ HybrisProvider::HybrisProvider(QObject *parent)
+ :   QObject(parent), m_backend(Q_NULLPTR),
+     m_status(StatusUnavailable), m_positionInjectionConnected(false), m_xtraDownloadReply(Q_NULLPTR), m_xtraServerIndex(0),
+-    m_requestedConnect(false), m_gpsStarted(false),
++    m_requestedConnect(false), m_gpsStarted(false), m_exitTicks(0),
+     m_networkManager(new NetworkManager(this)), m_cellularTechnology(Q_NULLPTR),
+     m_ofonoExtModemManager(new QOfonoExtModemManager(this)),
+     m_connectionManager(new QOfonoConnectionManager(this)), m_connectionContext(Q_NULLPTR), m_ntpSocket(Q_NULLPTR),
+@@ -276,6 +323,10 @@
+     // Permanently drop back to the regular service user.
+     if (geteuid() != getuid() && setuid(getuid()) == -1)
+         qFatal("Failed to drop privileges, %s", strerror(errno));
++
++    // Main loop liveness for the watchdog (see watchdogLoop).
++    m_heartbeatTimer.start(HeartbeatMs, this);
++    std::thread(watchdogLoop).detach();   // runs until the process exits
+ }
+ 
+ HybrisProvider::~HybrisProvider()
+@@ -479,7 +530,21 @@
+     if (event->timerId() == m_idleTimer.timerId()) {
+         m_idleTimer.stop();
+         qCDebug(lcGeoclueHybris) << "have been idle for too long, quitting";
+-        qApp->quit();
++        // Without destructors: the HAL cleanup would wait forever for its
++        // state thread (nothing is running at this point, GNSS is off).
++        _exit(0);
++    } else if (event->timerId() == m_heartbeatTimer.timerId()) {
++        s_mainLoopBeat.fetch_add(1);
++    } else if (event->timerId() == m_exitTimer.timerId()) {
++        // Leaving after a stop: as soon as the stop was delivered, at the
++        // latest after ExitLatestAfterStopMs (see scheduleExitAfterStop).
++        m_exitTicks++;
++        if (s_stopDone.load() || m_exitTicks * ExitPollMs >= ExitLatestAfterStopMs) {
++            m_exitTimer.stop();
++            qCDebug(lcGeoclueHybris) << "exiting after the stop"
++                                     << (s_stopDone.load() ? "(stop delivered)" : "(stop still pending)");
++            _exit(0);
++        }
+     } else if (event->timerId() == m_fixLostTimer.timerId()) {
+         m_fixLostTimer.stop();
+         setStatus(StatusAcquiring);
+@@ -1023,6 +1088,15 @@
+     if (!m_backend)
+         return;
+ 
++    // The process is about to exit after a stop: a restart in this process
++    // is not reliable (see the notes next to watchdogLoop). Refuse, the
++    // client's retry reaches a fresh process.
++    if (m_exitTimer.isActive()) {
++        qCWarning(lcGeoclueHybris) << "positioning requested while exiting - refusing";
++        setStatus(StatusError);
++        return;
++    }
++
+     // Listen to all PositionChanged signals from org.freedesktop.Geoclue.Position interfaces. Used
+     // to inject the current position to achieve a faster fix.
+     if (!m_positionInjectionConnected) {
+@@ -1038,6 +1112,8 @@
+                                         HYBRIS_GNSS_POSITION_RECURRENCE_PERIODIC,
+                                         minimumRequestedUpdateInterval(),
+                                         PreferredAccuracy, PreferredInitialFixTime)) {
++        qCWarning(lcGeoclueHybris) << "setting the position mode failed";
++        setStatus(StatusError);
+         return;
+     }
+ 
+@@ -1082,13 +1158,33 @@
+ 
+     if (m_backend) {
+         qCDebug(lcGeoclueHybris) << "Stopping positioning";
+-        m_backend->gnssStop();
++        // May block forever (see watchdogLoop): never call it on the main
++        // thread. The stop reaches mnld before it blocks, so the GPS is
++        // switched off even when the helper thread never returns.
++        s_stopDone.store(false);
++        std::thread([this]() {
++            m_backend->gnssStop();
++            s_stopDone.store(true);
++        }).detach();
+         m_gpsStarted = false;
+         setStatus(StatusUnavailable);
+     }
+-    
+ 
+     m_fixLostTimer.stop();
++    scheduleExitAfterStop();
++}
++
++void HybrisProvider::scheduleExitAfterStop()
++{
++    // Positioning was stopped and nobody is left: leave, so that the next
++    // request starts a fresh process (the HAL is not restartable in this
++    // one). With clients still around -- positioning disabled by a setting
++    // -- the provider stays, their references would be lost otherwise.
++    if (m_exitTimer.isActive() || !m_watchedServices.isEmpty())
++        return;
++    qCDebug(lcGeoclueHybris) << "no clients left after the stop - exiting for a fresh process next time";
++    m_exitTicks = 0;
++    m_exitTimer.start(ExitPollMs, this);
+ }
+ 
+ void HybrisProvider::setStatus(HybrisProvider::Status status)

@@ -99,6 +99,18 @@ Item {
         return out
     }
     function isLabel(o) { return o.text !== undefined && o.font !== undefined }
+    // The accuracy label (objectName accuracyLabel): "--" or "± N m"
+    function accuracyLabel() {
+        var c = collect(navPage(), function(o) { return o.objectName === "accuracyLabel" })
+        return c.length > 0 ? c[0] : null
+    }
+    // Records the path commands that TrackCanvas.traceTrack() issues
+    // (moveTo / lineTo), so the clipping can be checked without pixels.
+    function pathRecorder() {
+        return { "cmds": [],
+                 "moveTo": function(x, y) { this.cmds.push([ "M", x, y ]) },
+                 "lineTo": function(x, y) { this.cmds.push([ "L", x, y ]) } }
+    }
     function findLabel(item, text) {
         var all = collect(item, isLabel)
         for (var i = 0; i < all.length; i++)
@@ -172,6 +184,9 @@ Item {
     // 12 m east of the on-track point (between 10 and 15 m: yellow); the
     // test track runs north, so only a sideways offset leaves it
     readonly property real lonNear: 8.0 + 12 / (111195 * Math.cos(50.0005 * Math.PI / 180))
+    // Arrow placement while 12 m beside the track (checked one step later,
+    // after the grey dot check).
+    property var arrowBeside: null
 
     function next() {
         switch (step++) {
@@ -188,9 +203,21 @@ Item {
             checkInside(navPage(), "nav page: labels inside the round display", true)
             check("flat mesh frozen on the navigation page", app.flatMesh.animated === false)
             check("right indicator hints at the stats page", app.rightIndicVisible === true)
-            check("gps interval 1 s with display on", app.gpsIntervalMs === 1000)
+            check("gps interval 2 Hz (500 ms) with display on", app.gpsIntervalMs === 500)
             check("sources inactive before start", TestProbe.positionSource.active === false
                   && TestProbe.satelliteSource.active === false)
+            // Start and finish symbols: first point of the first segment and
+            // last point of the last segment, both inside the overview.
+            var cv1 = canvas()
+            check("markers: start = first, goal = last track point",
+                  cv1.trackStart && cv1.trackStart.lat === 50.0 && cv1.trackStart.lon === 8.0
+                  && cv1.trackGoal && cv1.trackGoal.lat === 50.0 && Math.abs(cv1.trackGoal.lon - 8.0010) < 1e-9)
+            var mp1 = cv1.markerPositions(cv1.metrics())
+            check("markers: both on screen in the overview",
+                  mp1.start && mp1.start.on === true && mp1.goal && mp1.goal.on === true)
+            var aic0 = collect(navPage(), function(o) { return o.objectName === "altitudeIcon" })
+            check("mountain icon: hidden as long as there is no altitude",
+                  aic0.length === 1 && aic0[0].visible === false)
             check("track lengths: 2 segments with connector (~264 m)",
                   app.trackLengths.total > 262 && app.trackLengths.total < 266,
                   "total=" + (app.trackLengths ? app.trackLengths.total.toFixed(1) : "n/a"))
@@ -245,14 +272,16 @@ Item {
             runner.interval = 300
             check("source recreated after 1.5 s", app.gpsEnabled === true
                   && TestProbe.positionSource.active === true
-                  && TestProbe.positionSource.updateInterval === 1000)
+                  && TestProbe.positionSource.updateInterval === 500)
+            check("accuracy: \"--\" before the first trusted fix (navigating)",
+                  accuracyLabel() !== null && accuracyLabel().text === "--" && accuracyLabel().visible === true)
             check("satellite source active with display on", TestProbe.satelliteSource.active === true)
             TestProbe.emitFix(50.0005, 7.995, 3600 * 1000)   // 1 h old, ~350 m off track
             break
         case 8:
             check("stale cached fix ignored", app.hasFix === false, "hasFix=" + app.hasFix)
             TestProbe.emitSats(6, 4)
-            TestProbe.emitFix(50.0005, 8.0000, 0, 612.3, true)   // on the track, with altitude
+            TestProbe.emitFix(50.0005, 8.0000, 0, 647.8, true)   // on the track, with altitude (ellipsoidal: 600 m MSL after the geoid offset)
             runner.interval = 900
             break
         case 9:
@@ -262,19 +291,82 @@ Item {
             check("restart counter cleared by a fix", app.gpsRestarts === 0)
             check("position dot green on track (canvas bound)", app.positionColor === app.posColorOnTrack
                   && canvas().userColor === app.posColorOnTrack)
-            check("SAT label: in use / in view, green with a reliable fix",
+            check("SAT label: satellites with signal / in view, green with a reliable fix",
                   findLabel(navPage(), "SAT 4/6") !== null && findLabel(navPage(), "SAT 4/6").visible
                   && findLabel(navPage(), "SAT 4/6").color === app.posColorOnTrack)
-            check("altitude current: remembered, label green", Math.abs(app.lastAltitude - 612.3) < 0.01
-                  && app.altitudeCurrent === true && findLabel(navPage(), "612 m") !== null
-                  && findLabel(navPage(), "612 m").color === app.posColorOnTrack)
+            check("altitude current: remembered, label green", Math.abs(app.lastAltitude - 600) < 0.01
+                  && app.altitudeCurrent === true && findLabel(navPage(), "600 m") !== null
+                  && findLabel(navPage(), "600 m").color === app.posColorOnTrack)
+            // Stub fidelity: the real QML coordinate type has no altitudeValid
+            // (reading it is undefined). If someone "fixes" the stub by adding
+            // it again, an app that relies on it would pass here and fail on
+            // the watch -- as it did until 12.12.
+            check("stub mirrors Qt: coordinate has no altitudeValid, Position has",
+                  TestProbe.positionSource.position.coordinate.altitudeValid === undefined
+                  && TestProbe.positionSource.position.altitudeValid === true)
+            check("altitude: ellipsoidal 647.8 m shown as 600 m MSL (geoid 47.8 m)",
+                  Math.abs(app.position.alt - 647.8) < 0.001 && app.position.altValid === true
+                  && Math.abs(app.altitude - 600) < 0.001)
+            // Accuracy of the fix below the SAT label (the stub's fixes carry
+            // 5 m unless told otherwise): green with evidence.
+            check("accuracy: ± 5 m shown in green under the SAT label",
+                  findLabel(navPage(), "± 5 m") !== null
+                  && findLabel(navPage(), "± 5 m").color === app.posColorOnTrack
+                  && findLabel(navPage(), "± 5 m").visible === true,
+                  findLabel(navPage(), "± 5 m") ? "y=" + findLabel(navPage(), "± 5 m").y.toFixed(1) : "missing")
+            checkInside(navPage(), "nav page with SAT and accuracy: labels inside the round display", true)
+            // Direction arrow: on the track the own-position dot sits on the
+            // nearest point, so the arrow must have moved ahead along the
+            // track (which runs north here) and keep clear of the dot.
+            var apOn = canvas().arrowPlacement()
+            var dOn = apOn ? Math.sqrt(Math.pow(apOn.x - canvas().width / 2, 2)
+                                      + Math.pow(apOn.y - canvas().height / 2, 2)) : NaN
+            check("arrow: on the track it moves ahead of the dot",
+                  apOn !== null && apOn.onScreen === true && apOn.hasDir === true
+                  && apOn.shifted === true && apOn.clear === true
+                  && dOn >= canvas().dotRadiusPx + canvas().markerGapPx,
+                  apOn ? "d=" + dOn.toFixed(1) + " px, shifted=" + apOn.shifted
+                         + ", clear=" + apOn.clear : "null")
+            check("arrow: ahead = up the track (north), on the track line",
+                  apOn && apOn.y < canvas().height / 2 - canvas().dotRadiusPx
+                  && Math.abs(apOn.x - canvas().width / 2) < 0.5,
+                  apOn ? "x=" + apOn.x.toFixed(1) + " y=" + apOn.y.toFixed(1) + " ang=" + apOn.ang.toFixed(2) : "null")
+            // Long legs (sparse track, or any track when zoomed in): the track
+            // must lead out of the screen instead of vanishing. The first
+            // segment of the test track runs north through our position; at
+            // the 50 m view radius both of its ends (55.6 m) are off screen.
+            var cv9 = canvas()
+            var rec9 = pathRecorder()
+            cv9.traceTrack(rec9, cv9.metrics())
+            var yLo = Infinity, yHi = -Infinity, xDev = 0
+            for (var k9 = 0; k9 < rec9.cmds.length; k9++) {
+                yLo = Math.min(yLo, rec9.cmds[k9][2])
+                yHi = Math.max(yHi, rec9.cmds[k9][2])
+                xDev = Math.max(xDev, Math.abs(rec9.cmds[k9][1] - cv9.width / 2))
+            }
+            check("track: a long leg is clipped at the view edge, not dropped",
+                  rec9.cmds.length >= 3 && Math.abs(yLo + cv9.edgeMarginPx) < 0.01
+                  && Math.abs(yHi - cv9.height - cv9.edgeMarginPx) < 0.01 && xDev < 0.01,
+                  "cmds=" + rec9.cmds.length + " y=" + yLo.toFixed(1) + ".." + yHi.toFixed(1)
+                  + " viewRadius=" + app.viewRadius.toFixed(1))
+            var mp9 = cv9.markerPositions(cv9.metrics())
+            check("markers: off screen when zoomed in (start 56 m south, goal 111 m away)",
+                  mp9.start && mp9.start.on === false && mp9.goal && mp9.goal.on === false)
+            var aic9 = collect(navPage(), function(o) { return o.objectName === "altitudeIcon" })
+            var altLbl9 = findLabel(navPage(), "600 m")
+            check("mountain icon: shown with an altitude, left of the number, same colour",
+                  aic9.length === 1 && aic9[0].visible === true && altLbl9 !== null
+                  && aic9[0].x >= 0 && aic9[0].x + aic9[0].width <= altLbl9.x + 0.01
+                  && aic9[0].color === altLbl9.color,
+                  aic9.length === 1 ? "x=" + aic9[0].x.toFixed(1) + " w=" + aic9[0].width
+                                    + " label.x=" + (altLbl9 ? altLbl9.x.toFixed(1) : "?") : "missing")
             check("stats started at the first on-track fix (startAlong = nearest leg position, 55.6 m)",
                   app.stats.started === true && Math.abs(app.stats.startAlong - 55.6) < 0.5
                   && Math.abs(app.stats.walkedM) < 0.01, "startAlong=" + app.stats.startAlong)
             check("stats: ~208 m to go (264 total - 56 along)", Stats.remaining(app.stats, app.trackLengths.total) > 205
                   && Stats.remaining(app.stats, app.trackLengths.total) < 220,
                   "rem=" + Stats.remaining(app.stats, app.trackLengths.total).toFixed(1))
-            TestProbe.emitFix(50.0005, lonNear, 0, 612.3, true)  // 12 m beside the track
+            TestProbe.emitFix(50.0005, lonNear, 0, 647.8, true)  // 12 m beside the track
             runner.interval = 900
             break
         case 10:
@@ -285,6 +377,7 @@ Item {
                   findLabel(navPage(), "12 m") !== null && findLabel(navPage(), "12 m").color === app.posColorNear)
             check("stats: 12 m below the dead band, nothing counted",
                   Math.abs(app.stats.walkedM) < 0.01, "walked=" + app.stats.walkedM)
+            arrowBeside = canvas().arrowPlacement()
             TestProbe.emitSats(3, 0)                               // reception lost
             TestProbe.emitFix(50.0005, lonNear, 0, undefined, undefined, NaN)   // no accuracy = no evidence
             runner.interval = 900
@@ -293,9 +386,22 @@ Item {
             check("position dot grey without evidence (no accuracy)", app.positionColor === app.posColorNoRecv
                   && app.fixReliable === false
                   && canvas().userColor === app.posColorNoRecv)
+            check("satellites without signal: 0 usable shown, none with signal",
+                  app.satsUsable === 0 && app.satsInView === 3 && findLabel(navPage(), "SAT 0/3") !== null,
+                  "usable=" + app.satsUsable + " inView=" + app.satsInView)
+            check("accuracy: without evidence the label falls back to \"--\" in grey, like SAT",
+                  accuracyLabel() !== null && accuracyLabel().text === "--"
+                  && accuracyLabel().color === app.posColorNoRecv
+                  && findLabel(navPage(), "± 5 m") === null,
+                  accuracyLabel() ? accuracyLabel().text + " " + accuracyLabel().color : "missing")
+            // Before that: 12 m beside the track the nearest point is far
+            // enough from the centre for the arrow to stay where it is.
+            check("arrow: beside the track it stays on the nearest point",
+                  arrowBeside !== null && arrowBeside.shifted === false && arrowBeside.clear === true,
+                  arrowBeside ? "shifted=" + arrowBeside.shifted + ", clear=" + arrowBeside.clear : "null")
             check("altitude stale: last value kept, label grey", app.altitudeCurrent === false
-                  && Math.abs(app.lastAltitude - 612.3) < 0.01
-                  && findLabel(navPage(), "612 m") !== null && findLabel(navPage(), "612 m").color === app.posColorNoRecv)
+                  && Math.abs(app.lastAltitude - 600) < 0.01
+                  && findLabel(navPage(), "600 m") !== null && findLabel(navPage(), "600 m").color === app.posColorNoRecv)
             TestProbe.emitSats(6, 4)
             TestProbe.emitFix(50.0100, 8.0000, 0, undefined, undefined, 8)   // ~1 km off, < 10 s later
             runner.interval = 300
@@ -336,12 +442,18 @@ Item {
                   && findLabel(navPage(), "SAT 4/6").color === app.posColorNoRecv
                   && app.positionColor === app.posColorNoRecv && canvas().userColor === app.posColorNoRecv
                   && app.altitudeCurrent === false, "timedOut=" + app.fixTimedOut)
+            // 12.12.: indoors the receiver simply stops delivering; the last
+            // green accuracy ("± 8 m" from the fix before) must not stick.
+            check("accuracy: no fix for a while -> \"--\" in grey (not the last green value)",
+                  accuracyLabel() !== null && accuracyLabel().text === "--"
+                  && accuracyLabel().color === app.posColorNoRecv,
+                  accuracyLabel() ? accuracyLabel().text + " " + accuracyLabel().color : "missing")
             check("elapsed counts play time since the first on-track fix",
                   Stats.elapsed(app.stats, Date.now()) > 8000, "elapsed=" + Stats.elapsed(app.stats, Date.now()))
             // Short display-off phases keep the 1 s rate (no GNSS engine
             // reconfiguration on every wrist movement)
             TestProbe.setDisplayOn(false)
-            check("display off: gps stays 1 s right away", app.gpsIntervalMs === 1000)
+            check("display off: gps stays at 2 Hz right away", app.gpsIntervalMs === 500)
             runner.interval = 1200
             break
         case 15:
@@ -361,7 +473,7 @@ Item {
             runner.interval = 300
             TestProbe.setDisplayOn(true)
             app.fixTimeoutOverrideMs = 0
-            TestProbe.emitFix(50.0005, 8.0000, 0, 612.3, true)   // back on the track
+            TestProbe.emitFix(50.0005, 8.0000, 0, 647.8, true)   // back on the track
             break
         case 17:
             check("back on track: alert cleared, armed", app.offTrackAlert === false && app.offTrack.state === 1)
@@ -488,6 +600,73 @@ Item {
         case 32:
             check("90 m off with 8 m accuracy after > 10 s: alarm", TestProbe.buzzCount === 4
                   && app.offTrackAlert === true && app.offTrack.state === 2, "buzz=" + TestProbe.buzzCount)
+            // Indoor fake fix (12.12.): the engine keeps "fixing" with 2 m
+            // claimed accuracy while only two satellites have any signal.
+            // The shortened fix timeout of the display-off tests would flag
+            // "fix lost" between these 1.1 s steps: back to the real 15 s.
+            app.fixTimeoutOverrideMs = 0
+            TestProbe.emitSats(12, 2)
+            TestProbe.emitFix(50.0005, 8.0000, 0, 647.8, true, 2)   // on the track, "2 m"
+            runner.interval = 1100
+            break
+        case 33:
+            check("indoor fake fix (2 of 12 satellites with signal): grey, no distance, no alarm, height not current",
+                  TestProbe.buzzCount === 4 && app.fixReliable === false
+                  && app.positionColor === app.posColorNoRecv && canvas().userColor === app.posColorNoRecv
+                  && !isFinite(app.distanceToTrack) && app.evidenceWhy === "only 2 satellites with signal"
+                  && app.satsUsable === 2 && findLabel(navPage(), "SAT 2/12") !== null
+                  && findLabel(navPage(), "SAT 2/12").color === app.posColorNoRecv
+                  && app.altitudeCurrent === false,
+                  "why=" + app.evidenceWhy + " usable=" + app.satsUsable + " buzz=" + TestProbe.buzzCount)
+            check("accuracy: a fake fix's 2 m are NOT shown as trusted (\"--\", grey)",
+                  accuracyLabel() !== null && accuracyLabel().text === "--"
+                  && accuracyLabel().color === app.posColorNoRecv && app.accuracyCurrent === false,
+                  accuracyLabel() ? accuracyLabel().text : "missing")
+            // Frozen picture: enough signal, but from now on nothing changes
+            // (indoors the list stood still for two hours). The frozen stub
+            // emits a distinct, constant signal, so "changed" is exactly now.
+            // The period is shortened here.
+            app.fixFrozenOverrideMs = 1500
+            TestProbe.satFrozen = true
+            TestProbe.emitSats(6, 4)
+            TestProbe.emitFix(50.0005, 8.0000, 0, 647.8, true, 2)
+            runner.interval = 1100
+            break
+        case 34:
+            check("frozen picture just appeared: evidence (on track again)",
+                  app.fixReliable === true && app.evidenceWhy === "" && isFinite(app.distanceToTrack)
+                  && app.positionColor === app.posColorOnTrack,
+                  "why=" + app.evidenceWhy)
+            check("accuracy: the trusted fix's 2 m are shown in green",
+                  app.accuracyCurrent === true && findLabel(navPage(), "± 2 m") !== null
+                  && findLabel(navPage(), "± 2 m").color === app.posColorOnTrack)
+            TestProbe.emitFix(50.0005, 8.0000, 0, 647.8, true, 2)   // identical picture replayed
+            runner.interval = 1100
+            break
+        case 35:
+            check("identical picture for 1.1 s (under the limit): still evidence",
+                  app.fixReliable === true && app.evidenceWhy === "", "why=" + app.evidenceWhy)
+            TestProbe.emitFix(50.0005, 8.0000, 0, 647.8, true, 2)   // identical picture replayed
+            runner.interval = 1100
+            break
+        case 36:
+            check("satellite picture frozen (unchanged > 1.5 s here): no evidence",
+                  app.fixReliable === false && app.evidenceWhy === "satellite picture frozen"
+                  && !isFinite(app.distanceToTrack) && app.positionColor === app.posColorNoRecv,
+                  "why=" + app.evidenceWhy)
+            check("accuracy: back to \"--\" in grey while there is no evidence",
+                  app.accuracyCurrent === false && accuracyLabel() !== null && accuracyLabel().text === "--"
+                  && accuracyLabel().color === app.posColorNoRecv)
+            TestProbe.satFrozen = false
+            TestProbe.emitFix(50.0005, 8.0000, 0, 647.8, true, 2)   // picture moves again
+            runner.interval = 1100
+            break
+        case 37:
+            check("alive picture again: evidence is back",
+                  app.fixReliable === true && app.evidenceWhy === "" && isFinite(app.distanceToTrack)
+                  && app.positionColor === app.posColorOnTrack
+                  && accuracyLabel() !== null && accuracyLabel().text === "± 2 m"
+                  && accuracyLabel().color === app.posColorOnTrack, "why=" + app.evidenceWhy)
             runner.stop()
             console.log(failures === 0 ? "SMOKE ALL PASSED" : "SMOKE " + failures + " FAILED")
             Qt.quit()
@@ -512,10 +691,19 @@ Item {
         for (var i = 0; i < labels.length; i++) {
             if (/^\d\d:\d\d$/.test(labels[i].text))
                 hasClock = true
-            if (labels[i].text === "612 m")
+            if (labels[i].text === "600 m")
                 hasAlt = (labels[i].color === app.posColorOnTrack)
         }
         check("stats page: current time", hasClock)
         check("stats page: altitude shown in green", hasAlt)
+        var aicS = collect(sp, function(o) { return o.objectName === "altitudeIcon" })
+        var altS = findLabel(sp, "600 m")
+        check("stats page: mountain in front of the altitude",
+              aicS.length === 1 && aicS[0].visible === true && altS !== null
+              && aicS[0].x >= 0 && aicS[0].x + aicS[0].width <= altS.x + 0.01
+              && Math.abs(aicS[0].y + aicS[0].height / 2 - (altS.y + altS.height / 2)) <= 1,
+              aicS.length === 1 ? "icon x=" + aicS[0].x.toFixed(1) + " y=" + aicS[0].y.toFixed(1)
+                                + " label x=" + (altS ? altS.x.toFixed(1) : "?")
+                                + " y=" + (altS ? altS.y.toFixed(1) : "?") : "missing")
     }
 }

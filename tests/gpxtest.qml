@@ -2,6 +2,7 @@ import QtQuick
 import "../src/qml/gpx.js" as GPXJS
 import "../src/qml/offtrack.js" as OT
 import "../src/qml/stats.js" as ST
+import "../src/qml/fixevidence.js" as FE
 
 // Logic test for gpx.js, offtrack.js and stats.js (GPX parsing, track geometry,
 // formatting, off-track alarm state machine, hike statistics).
@@ -303,6 +304,156 @@ Item {
               && ST.fmtKm(NaN) === "")
         check("st: fmtDuration", ST.fmtDuration(0) === "0:00 h" && ST.fmtDuration(59000) === "0:00 h"
               && ST.fmtDuration(6300000) === "1:45 h" && ST.fmtDuration(36000000) === "10:00 h" && ST.fmtDuration(NaN) === "")
+
+        // --- pointAhead: walking along the track from a nearest point ------
+        // (the map moves the direction arrow ahead with it). At the equator
+        // one degree is exactly PI/180 * 6371 km, so metres map exactly.
+        var mPerDeg = Math.PI / 180 * 6371000
+        function m2deg(m) { return m / mPerDeg }
+        function mAt(a, lat, lon) { return GPXJS.distanceM(a, { lat: lat, lon: lon }) }
+        var east = [{ lat: 0, lon: 0 }, { lat: 0, lon: m2deg(10) }, { lat: 0, lon: m2deg(20) },
+                    { lat: 0, lon: m2deg(30) }, { lat: 0, lon: m2deg(40) }]
+        var rE = GPXJS.nearestOnTrack([east], 0.00001, m2deg(23))
+        check("ahead: nearest result names its place (s, i, t)",
+              rE && rE.s === 0 && rE.i === 3 && rE.t > 0.299 && rE.t < 0.301,
+              rE ? rE.s + "/" + rE.i + "/" + rE.t : "null")
+        var aE = GPXJS.pointAhead([east], rE.s, rE.i, rE.t, 5)
+        check("ahead: straight track, 5 m further", mAt(aE, 0, m2deg(28)) < 0.01 && Math.abs(aE.ahead - 5) < 1e-6,
+              mAt(aE, 0, m2deg(28)).toFixed(4) + " m, ahead=" + aE.ahead)
+        check("ahead: direction = the vertex after the new point",
+              aE.nextLat === east[3].lat && aE.nextLon === east[3].lon)
+        var a0 = GPXJS.pointAhead([east], rE.s, rE.i, rE.t, 0)
+        check("ahead: 0 m keeps the position and the direction",
+              mAt(a0, rE.point.lat, rE.point.lon) < 1e-6 && a0.nextLon === east[3].lon && a0.ahead === 0)
+        var corner = [{ lat: 0, lon: 0 }, { lat: 0, lon: m2deg(10) }, { lat: m2deg(10), lon: m2deg(10) }]
+        var rC = GPXJS.nearestOnTrack([corner], 0, m2deg(8))     // on the first leg, 2 m before the corner
+        check("ahead: corner fixture is on the first leg", rC && rC.i === 1 && rC.t > 0.799 && rC.t < 0.801,
+              rC ? rC.s + "/" + rC.i + "/" + rC.t : "null")
+        var aC = GPXJS.pointAhead([corner], rC.s, rC.i, rC.t, 5)
+        check("ahead: around a corner (2 m to it, 3 m up)", mAt(aC, m2deg(3), m2deg(10)) < 0.01,
+              mAt(aC, m2deg(3), m2deg(10)).toFixed(4) + " m")
+        check("ahead: direction after the corner", aC.nextLat === corner[2].lat && aC.nextLon === corner[2].lon)
+        var aC0 = GPXJS.pointAhead([corner], rC.s, rC.i, rC.t, 2)
+        check("ahead: landing exactly on a vertex looks past it",
+              mAt(aC0, 0, m2deg(10)) < 1e-6 && aC0.nextLat === corner[2].lat && aC0.nextLon === corner[2].lon)
+        var gapSegs = [[{ lat: 0, lon: 0 }, { lat: 0, lon: m2deg(10) }],
+                       [{ lat: 0, lon: m2deg(20) }, { lat: 0, lon: m2deg(30) }]]
+        var rG = GPXJS.nearestOnTrack(gapSegs, 0, m2deg(10))
+        var aG = GPXJS.pointAhead(gapSegs, rG.s, rG.i, rG.t, 5)
+        check("ahead: a gap between segments is a leg", mAt(aG, 0, m2deg(15)) < 0.01
+              && aG.nextLon === gapSegs[1][0].lon, rG.s + "/" + rG.i + "/" + rG.t)
+        var aEnd = GPXJS.pointAhead(gapSegs, rG.s, rG.i, rG.t, 1000)
+        check("ahead: stops at the end of the track", Math.abs(aEnd.ahead - 20) < 1e-6
+              && mAt(aEnd, 0, m2deg(30)) < 1e-6, "ahead=" + aEnd.ahead)
+        check("ahead: direction at the end continues the last leg",
+              Math.abs(aEnd.nextLon - m2deg(40)) < 1e-12 && aEnd.nextLat === 0)
+        var dup = [{ lat: 0, lon: 0 }, { lat: 0, lon: 0 }, { lat: 0, lon: m2deg(10) }]
+        var rD = GPXJS.nearestOnTrack([dup], 0, 0)
+        var aD = GPXJS.pointAhead([dup], rD.s, rD.i, rD.t, 4)
+        check("ahead: a zero-length leg is skipped", mAt(aD, 0, m2deg(4)) < 0.01)
+        var aS = GPXJS.pointAhead([[{ lat: 1, lon: 1 }]], 0, 0, undefined, 5)
+        check("ahead: single point -> stays, no direction", aS && aS.ahead === 0 && isNaN(aS.nextLat))
+
+        // --- pointTriangleDist: dot against the direction arrow -------------
+        check("tri: inside is 0", GPXJS.pointTriangleDist(2, 2, 0, 0, 10, 0, 0, 10) === 0)
+        check("tri: nearest edge", Math.abs(GPXJS.pointTriangleDist(5, -3, 0, 0, 10, 0, 0, 10) - 3) < 1e-9)
+        check("tri: nearest corner", Math.abs(GPXJS.pointTriangleDist(-3, -4, 0, 0, 10, 0, 0, 10) - 5) < 1e-9)
+        check("tri: hypotenuse", Math.abs(GPXJS.pointTriangleDist(8, 8, 0, 0, 10, 0, 0, 10) - 3 * Math.sqrt(2)) < 1e-6)
+        check("tri: a point on the border is inside", GPXJS.pointTriangleDist(5, 0, 0, 0, 10, 0, 0, 10) === 0)
+
+        // --- clipSegment: track legs against the view (0..10 square) --------
+        function clip(x0, y0, x1, y1)
+        {
+            return GPXJS.clipSegment(x0, y0, x1, y1, 0, 0, 10, 10)
+        }
+        function near(c, ax, ay, bx, by)
+        {
+            return c && Math.abs(c.x0 - ax) < 1e-9 && Math.abs(c.y0 - ay) < 1e-9
+                    && Math.abs(c.x1 - bx) < 1e-9 && Math.abs(c.y1 - by) < 1e-9
+        }
+        check("clip: fully inside stays", near(clip(2, 3, 7, 8), 2, 3, 7, 8))
+        check("clip: leaving to the right ends at the edge", near(clip(2, 5, 20, 5), 2, 5, 10, 5))
+        check("clip: entering from the left starts at the edge", near(clip(-4, 5, 6, 5), 0, 5, 6, 5))
+        check("clip: crossing the whole view", near(clip(-4, 5, 24, 5), 0, 5, 10, 5))
+        check("clip: vertical crossing", near(clip(5, -3, 5, 20), 5, 0, 5, 10))
+        check("clip: diagonal through the corner", near(clip(-5, -5, 15, 15), 0, 0, 10, 10))
+        check("clip: diagonal cut twice", near(clip(-5, 2, 15, 8), 0, 3.5, 10, 6.5))
+        check("clip: both outside on the same side -> null", clip(-5, 2, -1, 9) === null)
+        check("clip: passing below the view -> null", clip(-5, 12, 5, 20) === null)
+        check("clip: parallel inside", near(clip(-4, 5, 14, 5), 0, 5, 10, 5))
+        check("clip: parallel outside -> null", clip(-4, 12, 14, 12) === null)
+        check("clip: a point inside", near(clip(5, 5, 5, 5), 5, 5, 5, 5))
+        check("clip: a point outside -> null", clip(15, 5, 15, 5) === null)
+
+        // --- fixevidence: is a position update a real fix? ------------------
+        // Satellites as the app gets them from the SatelliteSource: objects
+        // with a signalStrength (MTK scale, dBHz-like integers).
+        function sats() {
+            var a = []
+            for (var i = 0; i < arguments.length; i++)
+                a.push({ "signalStrength": arguments[i] })
+            return a
+        }
+        check("ev: signature = sorted rounded signals > 0",
+              FE.signature(sats(31, 0, 12.4, 19, -3, NaN, 7)) === "7,12,19,31",
+              FE.signature(sats(31, 0, 12.4, 19, -3, NaN, 7)))
+        check("ev: signature ignores missing signal", FE.signature([{}, null]) === "")
+        var st = { sigMs: 0, changedMs: 0, usable: 0, max: 0, count: 0, sig: "" }
+        // outdoor picture: 14 in view, 13 with signal, 11 of them >= 20
+        FE.satUpdate(st, sats(37, 33, 30, 27, 26, 25, 24, 23, 22, 21, 20, 19, 13, 0), 1000)
+        check("ev: satellite update counts usable, max, in view",
+              st.usable === 11 && st.max === 37 && st.count === 14 && st.sigMs === 1000 && st.changedMs === 1000,
+              "usable=" + st.usable + " max=" + st.max + " count=" + st.count)
+        check("ev: outdoor fix with 2 m accuracy is evidence", FE.rejectReason(2, st, 1500, 15000) === "")
+        check("ev: accuracy at the limit (50 m) is fine", FE.rejectReason(50, st, 1500, 15000) === "")
+        check("ev: accuracy beyond the limit", FE.rejectReason(50.5, st, 1500, 15000) === "no usable accuracy")
+        check("ev: no accuracy (NaN / negative)", FE.rejectReason(NaN, st, 1500, 15000) === "no usable accuracy"
+              && FE.rejectReason(-1, st, 1500, 15000) === "no usable accuracy")
+        // the same picture again: nothing changed -> changedMs stays
+        FE.satUpdate(st, sats(37, 33, 30, 27, 26, 25, 24, 23, 22, 21, 20, 19, 13, 0), 2000)
+        check("ev: identical picture does not count as a change", st.changedMs === 1000 && st.sigMs === 2000)
+        // one signal moved by a dB: change
+        FE.satUpdate(st, sats(38, 33, 30, 27, 26, 25, 24, 23, 22, 21, 20, 19, 13, 0), 3000)
+        check("ev: a moved signal is a change", st.changedMs === 3000)
+        // exactly four usable satellites: still evidence; three: not
+        FE.satUpdate(st, sats(45, 30, 20, 19.9, 5, 0), 4000)
+        check("ev: 20 counts as usable, 19.9 does not", st.usable === 3 && st.max === 45, "usable=" + st.usable)
+        check("ev: three usable satellites are no evidence (a 3D fix needs four)",
+              FE.rejectReason(2, st, 4000, 15000) === "only 3 satellites with signal",
+              FE.rejectReason(2, st, 4000, 15000))
+        FE.satUpdate(st, sats(45, 30, 20, 20, 5), 5000)
+        check("ev: four usable satellites are evidence", FE.rejectReason(2, st, 5000, 15000) === "")
+        // indoors: the almanac list is still there, nobody has signal
+        FE.satUpdate(st, sats(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0), 6000)
+        check("ev: indoor picture: 12 in view, none with signal",
+              st.count === 12 && st.usable === 0 && FE.rejectReason(2, st, 6000, 15000) === "only 0 satellites with signal")
+        // frozen: updates keep coming (fresh), but the picture does not change
+        // (indoors 12.12.: 1/12 unchanged for two hours)
+        FE.satUpdate(st, sats(37, 33, 30, 27, 26, 25, 24, 23), 10000)
+        check("ev: fresh and changed -> evidence", FE.rejectReason(3, st, 20000, 25000) === "")
+        FE.satUpdate(st, sats(37, 33, 30, 27, 26, 25, 24, 23), 70000)
+        check("ev: identical picture 60 s later: still evidence",
+              FE.rejectReason(3, st, 70000, 25000) === "", FE.rejectReason(3, st, 70000, 25000))
+        FE.satUpdate(st, sats(37, 33, 30, 27, 26, 25, 24, 23), 71000)
+        check("ev: picture unchanged for 61 s -> no evidence (frozen)",
+              FE.rejectReason(3, st, 71000, 25000) === "satellite picture frozen",
+              FE.rejectReason(3, st, 71000, 25000))
+        FE.satUpdate(st, sats(36, 33, 30, 27, 26, 25, 24, 23), 72000)
+        check("ev: one signal moves -> the picture is alive again", FE.rejectReason(3, st, 72000, 25000) === "")
+        // stale: no satellite update for longer than the fix timeout
+        FE.satUpdate(st, sats(37, 33, 30, 27), 200000)
+        check("ev: satellite info older than the timeout -> no evidence",
+              FE.rejectReason(3, st, 200000 + 25001, 25000) === "satellite info is stale")
+        check("ev: satellite info just inside the timeout -> evidence",
+              FE.rejectReason(3, st, 200000 + 25000, 25000) === "")
+        check("ev: no satellite info at all (before the first update)",
+              FE.rejectReason(3, { sigMs: 0, changedMs: 0, usable: 0, max: 0, count: 0, sig: "" }, 1, 15000)
+              === "no satellite info"
+              && FE.rejectReason(3, null, 1, 15000) === "no satellite info")
+        check("ev: an empty list after a loss is no evidence",
+              (FE.satUpdate(st, [], 300000), st.usable === 0 && st.count === 0
+               && FE.rejectReason(3, st, 300000, 15000) === "only 0 satellites with signal"))
+        check("ev: thresholds as documented", FE.MAX_ACCURACY_M === 50 && FE.MIN_SIGNAL === 20 && FE.MIN_SATS === 4)
 
         console.log(failures === 0 ? "ALL TESTS PASSED" : failures + " TESTS FAILED")
         Qt.quit()

@@ -2,10 +2,13 @@ set(
     SRC
     main.cpp
     gpxfilelist.cpp
+    singleinstance.cpp
 )
 set(
     HEADERS
     gpxfilelist.h
+    singleinstance.h
+    instancepaths.h
 )
 
 add_library(${CMAKE_PROJECT_NAME} ${SRC} ${HEADERS})
@@ -21,10 +24,12 @@ asteroid_app_qml_module(${CMAKE_PROJECT_NAME}
 	qml/NavPage.qml
 	qml/StatsPage.qml
 	qml/StatsRow.qml
+	qml/MountainIcon.qml
 	qml/TrackCanvas.qml
 	qml/gpx.js
 	qml/offtrack.js
 	qml/stats.js
+	qml/fixevidence.js
 )
 
 set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES PREFIX "")
