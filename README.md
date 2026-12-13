@@ -117,7 +117,8 @@ getestet für Polar M600 / „pike").
     (pausiert). **Ja**: Zusammenfassung „Wanderung beendet“ mit Trackname,
     **Dauer** und **gegangenen Kilometern**, unten **OK** → Trackliste, ein
     neuer Track kann gewählt werden. (Tipp auf den Track der laufenden
-    Wanderung in der Liste: zurück zur Karte, pausiert. Tipp auf einen
+    Wanderung in der Liste oder der **Pfeil nach rechts oben** (seit 1.5.1,
+    Chevron wie auf der Karte): zurück zur Karte, pausiert. Tipp auf einen
     *anderen* Track: erst die Beenden-Nachfrage.)
   * **Fortsetzen:** Wurde die App geschlossen und wieder geöffnet, prüft sie
     beim Start auf eine nicht beendete Wanderung und fragt „Wollen Sie die
@@ -125,7 +126,9 @@ getestet für Polar M600 / „pike").
     (gegangene Kilometer, Dauer, letzte Position als grauer Punkt,
     „Pausiert“; Play startet das GPS). **Nein**: die Wanderung wird
     verworfen, ein neuer Track kann gewählt werden. Fehlt die GPX-Datei,
-    wird der Datensatz verworfen (Fehlerhinweis).
+    wird der Datensatz verworfen (Fehlerhinweis). Der Name in der Nachfrage,
+    am Stop-Button und in der Zusammenfassung ist der **Dateiname** (ohne
+    Endung, wie auf dem Startbildschirm), nicht der `<name>` aus der GPX.
 
 ## Abweichungs-Alarm (Off-track)
 
@@ -322,14 +325,15 @@ lösen kein erneutes `do_configure` aus — dann vorher
    wieder den ganzen Track).
 6. Pfeil rechts neben der Uhrzeit oder Wisch vom rechten Rand nach links →
    Statistikseite (Uhrzeit, Höhe, gegangen, bis Ziel, Dauer, Restzeit);
-   Wisch nach rechts → zurück.
+   Wisch nach rechts oder der **Pfeil oben links** (seit 1.5.1) → zurück.
 7. Pfeil oben links oder Wischen vom linken Rand → zurück zur Trackliste
    (GPS wird gestoppt). War Play gedrückt, **läuft die Wanderung weiter**:
-   Die Liste ist abgedunkelt, in der Mitte steht der **Stop-Button**.
-   Tippen → „Wollen Sie die Wanderung nun beenden?“ → **Nein**: zurück zur
-   Karte (pausiert); **Ja**: Zusammenfassung (Dauer, gegangene Kilometer) →
-   **OK** → Trackliste für den nächsten Track. Ohne Play (nur Vorschau
-   angesehen) ist alles wie zuvor verworfen.
+   Die Liste ist abgedunkelt, in der Mitte steht der **Stop-Button**, oben
+   rechts ein **Pfeil** zurück zur Karte. Stop-Button tippen → „Wollen Sie
+   die Wanderung nun beenden?“ → **Nein**: zurück zur Karte (pausiert);
+   **Ja**: Zusammenfassung (Dauer, gegangene Kilometer) → **OK** →
+   Trackliste für den nächsten Track. Ohne Play (nur Vorschau angesehen)
+   ist alles wie zuvor verworfen.
 8. **App geschlossen und wieder geöffnet** (während einer Wanderung):
    „Wollen Sie die Wanderung {Name} fortsetzen?“ → **Ja**: Karte mit allen
    Daten, pausiert (Play startet das GPS); **Nein**: Wanderung verworfen.
@@ -344,7 +348,7 @@ Projektions-Fortschritt, `pointAhead`, `pointTriangleDist`, `clipSegment`,
 Positions-Fallback) und die Wanderung mit Datensatz (`hike.js`: Beginnen,
 Datensatz inkl. laufender Spielzeit, Einlesen/Prüfung mit JSON-typischem
 `null` statt `NaN`, Dauer der Zusammenfassung) mit dem Host-Qt aus dem SDK
-(218 Checks, läuft headless):
+(219 Checks, läuft headless):
 
 ```bash
 SDK=/usr/local/oecore-x86_64/sysroots/x86_64-oesdk-linux
@@ -386,11 +390,13 @@ Wanderung durch (die Trackliste ist jetzt als erste Seite instanziiert):
 Stop-Button über der Liste, Nachfrage mit Ja/Nein, Nein → Karte pausiert,
 Ja → Zusammenfassung mit OK, Start mit Datensatz → Fortsetzen-Frage, Nein
 → verworfen, Ja → alle Daten zurück, anderer Track → erst beenden,
-fehlende GPX-Datei → Datensatz verworfen.
+fehlende GPX-Datei → Datensatz verworfen; seit 1.5.1 Chevron auf der Liste
+(zurück zur Karte) und auf der Statistikseite (zurück zur Karte), Name der
+Wanderung = Dateiname.
 Zusätzlich wird die Geometrie aller Beschriftungen
 der Karten-, Statistik-, Nachfrage- und Zusammenfassungsseite gegen die
 240-px-Kreisscheibe geprüft.
-147 Checks, ~70 s Laufzeit (die Stubs spiegeln das echte Qt: das QML-`coordinate`
+150 Checks, ~70 s Laufzeit (die Stubs spiegeln das echte Qt: das QML-`coordinate`
 hat kein `altitudeValid` — der Test prüft das eigens, seit 1.4.4):
 
 ```bash

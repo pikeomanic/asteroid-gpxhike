@@ -342,11 +342,17 @@ Item {
               HK.parse("not json") === null && HK.parse("[]") === null && HK.parse("{}") === null
               && HK.parse('{"trackPath":""}') === null && HK.parse('{"trackPath":5}') === null
               && HK.parse(42) === null)
-        check("hk: nameOf: trackName, else the file name without extension",
-              HK.nameOf({ trackPath: "/x/y/Tour.gpx", trackName: "Meine Tour" }) === "Meine Tour"
+        check("hk: begin names the hike like the start screen: the FILE name, not the GPX <name> (1.5.1)",
+              hk.name === "Tour"
+              && HK.begin({ path: "/x/List Name.gpx", fileName: "List Name", name: "Inner GPX name" }, T1).name === "List Name"
+              && HK.begin({ path: "/x/y.gpx", name: "Only inner name" }, T1).name === "Only inner name"
+              && HK.begin({ path: "/x/z.gpx" }, T1).name === "")
+        check("hk: nameOf always derives the file name from the path (ignores a stored trackName)",
+              HK.nameOf({ trackPath: "/x/y/Tour.gpx", trackName: "Meine Tour" }) === "Tour"
               && HK.nameOf({ trackPath: "/x/y/Tour.gpx" }) === "Tour"
               && HK.nameOf({ trackPath: "/x/y/Track.GPX" }) === "Track"
-              && HK.nameOf({ trackPath: "Plain" }) === "Plain")
+              && HK.nameOf({ trackPath: "Plain" }) === "Plain"
+              && HK.nameOf({ trackPath: "/x/A.B.gpx" }) === "A.B")
         var hkr = HK.fromRecord(back, T1 + 400000)
         check("hk: fromRecord: ongoing again with the recorded start time",
               hkr.ongoing === true && hkr.path === hk.path && hkr.name === "Tour" && hkr.startedMs === T1)

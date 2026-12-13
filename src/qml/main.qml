@@ -1026,6 +1026,14 @@ Application {
         console.log("gpxhike: unfinished hike found:", pendingRecord.trackPath)
     }
 
+    // Back to the track view of the running hike (paused): the chevron on
+    // the track list, "Nein" on the end question, or the list entry itself.
+    function reopenHike() {
+        if (!hike.ongoing)
+            return
+        selectTrack({ "name": hike.name, "path": hike.path }, loadHikeRecord())
+    }
+
     // "Ja"
     function answerYes() {
         var kind = questionKind
@@ -1051,8 +1059,7 @@ Application {
             pendingRecord = null
             endHike()
         } else if (kind === questionEnd) {
-            // Back to the track view of the hike (paused)
-            selectTrack({ "name": hike.name, "path": hike.path }, loadHikeRecord())
+            reopenHike()
         }
         // questionEndForOther: stay on the list, the hike goes on
     }
@@ -1130,6 +1137,7 @@ Application {
             }
             onDismissError: app.loadError = ""
             onStopRequested: app.askEndHike(app.questionEnd)
+            onOpenRequested: app.reopenHike()
             onYes: app.answerYes()
             onNo: app.answerNo()
         }

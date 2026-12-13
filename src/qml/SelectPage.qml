@@ -34,9 +34,13 @@ Item {
     // Non-empty: modal question with "Ja"/"Nein" over the list
     property string question: ""
 
+    // Chevron margins like the navigation page's top row
+    readonly property real cornerMargin: DeviceSpecs.hasRoundScreen ? Dims.l(8) : Dims.iconButtonMargin
+
     signal selectRequested(var file)
     signal dismissError()
     signal stopRequested()
+    signal openRequested()
     signal yes()
     signal no()
 
@@ -122,6 +126,20 @@ Item {
         anchors.fill: parent
         color: "#73000000"
         visible: page.hikeOngoing && page.question === ""
+    }
+    // Chevron back to the track view of the hike (like the forward arrow of
+    // the navigation page), top right; above the dim, below the question.
+    IconButton {
+        id: openButton
+        objectName: "openButton"
+        iconName: "ios-arrow-forward"
+        visible: page.hikeOngoing && page.question === ""
+        anchors {
+            top: parent.top
+            right: parent.right
+            margins: page.cornerMargin
+        }
+        onClicked: page.openRequested()
     }
     StopButton {
         id: stopButton

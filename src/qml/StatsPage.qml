@@ -57,6 +57,20 @@ Item {
         updateFrequency: WallClock.Minute
     }
 
+    // Chevron back to the navigation page without the swipe (1.5.1), top
+    // left like the back arrow there. The clock of the content column sits
+    // lower and centred, so nothing overlaps.
+    IconButton {
+        objectName: "backButton"
+        iconName: "ios-arrow-back"
+        anchors {
+            top: parent.top
+            left: parent.left
+            margins: DeviceSpecs.hasRoundScreen ? Dims.l(8) : Dims.iconButtonMargin
+        }
+        onClicked: if (page.pop) page.pop()
+    }
+
     Column {
         id: content
         anchors.centerIn: parent

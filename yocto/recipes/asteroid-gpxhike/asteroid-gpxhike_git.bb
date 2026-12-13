@@ -5,8 +5,17 @@ distance to the nearest point on the track."
 LICENSE = "GPL-3.0-only"
 LIC_FILES_CHKSUM = "file://LICENSE;md5=84dcc94da3adb52b53ae4fa38fe49e5d"
 
-PV = "1.5.0"
+PV = "1.5.1"
 PE = "1"
+# 1.5.1: three small wishes after the first wrist test of 1.5.0 ("works
+#         great"): (a) the dimmed track list with a running hike gets a
+#         forward chevron (ios-arrow-forward, top right, like the navigation
+#         page) straight back to the track view; (b) the statistics page gets
+#         a back chevron (ios-arrow-back, top left) so the swipe is not
+#         needed; (c) the hike is named like the start screen shows the track
+#         -- the FILE name without extension, not the <name> from the GPX
+#         (hike.js begin -> track.fileName, nameOf -> always from the path).
+#         Tests: 219 logic, 150 smoke.
 # 1.5.0: "Fortsetzen" (resume): a hike starts with the first Play of a track
 #         and ends only explicitly. Track list with a running hike: dimmed,
 #         stop button in the centre -> "Wollen Sie die Wanderung nun beenden?"

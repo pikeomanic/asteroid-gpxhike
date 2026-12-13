@@ -1,6 +1,13 @@
 # Projektstatus asteroid-gpxhike
 
-> Stand: 13.12.2026, 10:45 — **1.5.0-r1 auf Uhr 1 installiert; seit 1.4.16 keine Experimente mehr
+> Stand: 13.12.2026, 11:15 — **1.5.1-r1 auf Uhr 1 installiert (Headless-Ladetest sauber, kein
+> Wanderungs-Datensatz auf der Uhr → keine Fortsetzen-Frage). Erster Handgelenk-Test von 1.5.0:
+> „Funktioniert super!“ Drei kleine Wünsche umgesetzt: Chevron nach rechts oben auf der abgedunkelten
+> Trackliste (direkt zurück zur Karte, pausiert), Chevron nach links oben auf der Statistikseite (zurück
+> ohne Wisch), Name der Wanderung = Dateiname wie auf dem Startbildschirm (nicht der `<name>` aus der
+> GPX; `nameOf` leitet ihn immer aus dem Pfad ab, auch bei alten Datensätzen). Tests Logik 219/219,
+> Smoke 150/150; Haupt-Dist jetzt 1.5.1 (verify.sh ok). Nutzer-Instanz lief nicht → kein Neustart nötig.**
+> Zuvor 10:45 — **1.5.0-r1 auf Uhr 1 installiert; seit 1.4.16 keine Experimente mehr
 > (Basis), das „N“-Symbol ist weg. Neue Funktion „Fortsetzen“: Eine Wanderung beginnt mit dem ersten
 > Play und endet nur ausdrücklich — Trackliste mit laufender Wanderung abgedunkelt + Stop-Button →
 > „Wollen Sie die Wanderung nun beenden?“ (Ja/Nein, modal) → Ja: Zusammenfassung (Dauer, km) mit OK;
@@ -79,6 +86,39 @@
 > durchgetestet: Start bei Play, Socket-Verbindung, Self-Exit bei User-Beenden, Relaunch nach lipstick-Kill im
 > Display-aus, Self-Exit ohne App). Vorher 1.4.1-r1 (Feedback-Runde: Track komplett sichtbar, Pfeil zur
 > Statistik, Statistik-Start/Stetigkeit). Logiktests 97/97, UI-Smoke-Test 71/71.**
+
+## ✅ 13.12.2026 — 1.5.1: Chevrons auf Liste und Statistikseite, Wanderungsname = Dateiname
+
+### Nutzerfeedback (nach dem ersten Handgelenk-Test von 1.5.0)
+- „Funktioniert super!“ — (a) auf dem Stop-Overlay oben einen Pfeil nach rechts, im Stil des
+  Hauptbildschirms (Chevron), direkt zurück zur Trackdarstellung; (b) auf der Statistikseite einen Pfeil
+  nach links, zurück ohne Wischgeste; (c) den Namen der Tour beim Stop/Fortsetzen nicht aus der Datei
+  (GPX-`<name>`), sondern den Dateinamen wie auf dem Startbildschirm.
+
+### Umsetzung (PV 1.5.1, PR r1)
+- `SelectPage.qml`: `IconButton "ios-arrow-forward"` (`objectName: openButton`) oben rechts, Ränder wie
+  die Top-Row der NavPage (`cornerMargin`: rund `Dims.l(8)`, eckig `Dims.iconButtonMargin`), sichtbar
+  wie der Stop-Button, über der Abdunkelung und unter der Nachfrage; Signal `openRequested` →
+  `main.reopenHike()` (neu, auch von „Nein" der Beenden-Nachfrage benutzt: `selectTrack` mit Datensatz).
+- `StatsPage.qml`: `IconButton "ios-arrow-back"` (`objectName: backButton`) oben links → `pop()`. Die
+  Uhrzeit der Inhaltsspalte beginnt tiefer und zentriert — keine Überlappung (Smoke-Geometrie grün).
+- `hike.js`: `begin()` nimmt `track.fileName` (Listenname = `completeBaseName`), Fallback `track.name`;
+  `nameOf()` leitet den Namen **immer** aus dem Pfad ab (Basisname ohne `.gpx/.GPX`) — der gespeicherte
+  `trackName` dient nur noch dem Journal, dadurch zeigen auch Datensätze aus 1.5.0-r1 (mit GPX-`<name>`)
+  den Dateinamen.
+- Tests: Logik **219/219** (begin mit fileName/Fallback, nameOf ignoriert trackName), Smoke **150/150**
+  (+3: Chevron auf der Liste sichtbar und führt zur pausierten Karte mit intakter Statistik; Chevron auf
+  der Statistikseite vorhanden und führt zurück; Fortsetzen-Name = „test" aus `/tmp/test.gpx` statt
+  „Test Track"). Fallstrick: der IconButton-Stub ist eine MouseArea → `clicked(null)` (bekannt, wieder
+  getroffen).
+- Build ohne Warnungen; IPK `asteroid-gpxhike_1.5.1-r1_armv7vehf-neon.ipk` (225 590 B, md5 **146aff93…**)
+  → Haupt-Dist (1.5.0 dort ersetzt, `verify.sh` ok) + Windows-Dists; **Installiert 11:07**
+  (`1:1.5.1-r1`, `.so` md5 6ac242cd… = Build). Headless-Ladetest (keine Nutzer-Instanz lief): Trackliste,
+  keine QML-Fehler, `hike=` leer → keine Fortsetzen-Frage; Instanz danach gestoppt, Uhr sauber.
+
+### Am Handgelenk zu prüfen (1.5.1)
+- Chevron oben rechts auf der abgedunkelten Liste → Karte pausiert; Chevron oben links auf der
+  Statistikseite → Karte; Dateiname in Fortsetzen-Frage, unter dem Stop-Button und in der Zusammenfassung.
 
 ## ✅ 13.12.2026 — Dritter Draußen-Test (1.4.15): „Sehr gut" → 1.4.16 (N weg, Basis) + 1.5.0 (Fortsetzen)
 
@@ -1841,8 +1881,8 @@ sofort sichtbar (kein closeClient im Journal).
 | GPS-Runtime-IPKs | `~/asteroidos/gpxhike-dist/` — kuratierte Installationsmenge (10 IPKs + install.sh + verify.sh; App dort 1.5.0) |
 | Launcher-Patch (Keep-alive) | Uhr: `asteroid-launcher` r2 (beide Uhren); Vorlage: Repo `yocto/appends/asteroid-launcher/` = `~/asteroidos/asteroid-build/build/workspace/appends/asteroid-launcher/` |
 | Build-Logs | `/tmp/gpxhike-build*.log` (flüchtig) |
-| Logik-Tests | `tests/gpxtest.qml` (218 Checks, headless via SDK-`qml`, siehe README) |
-| UI-Smoke-Test | `tests/host/run.sh` (echtes QML gegen Stub-Module, 147 Checks, ~70 s) |
+| Logik-Tests | `tests/gpxtest.qml` (219 Checks, headless via SDK-`qml`, siehe README) |
+| UI-Smoke-Test | `tests/host/run.sh` (echtes QML gegen Stub-Module, 150 Checks, ~70 s) |
 | AsteroidOS-Wissenskorpus | `~/asteroidos/asteroid-rag` (Clone von github.com/moWerk/asteroid-rag, s. unten) |
 | GPS-Rechte-Unit (reboot-stabil) | Uhr: `/etc/systemd/system/geoclue-hybris-gpsperms.service`; Vorlage: `~/asteroidos/asteroid-build/build/workspace/appends/geoclue-provider-hybris-hal/` (Provider-bbappend r7) |
 | EPO (AGPS) | Uhr: `/data/misc/gps/EPO.DAT` + `/usr/bin/mtk-gps-epo` (+ `.service/.timer`); Vorlagen im selben appends-Ordner; Upstream: AsteroidOS/meta-smartwatch PR #382 |

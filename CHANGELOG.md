@@ -4,6 +4,24 @@ All versions are built with the AsteroidOS Qt 6 toolchain for the Polar M600
 ("pike"). `r<n>` is the package revision of the same version. Logic tests =
 `tests/gpxtest.qml`, UI smoke test = `tests/host/run.sh` (see README).
 
+## 1.5.1 (13.12.2026) — chevrons on the list and the statistics page, hike name = file name
+
+* After the first wrist test of 1.5.0 ("works great"):
+  * **Track list with a running hike: forward chevron** (`ios-arrow-forward`,
+    top right, margins like the navigation page's top row) straight back to
+    the track view of the hike (paused; `SelectPage.openRequested` →
+    `main.reopenHike()`, also used by "Nein" on the end question). Hidden
+    while the question is up.
+  * **Statistics page: back chevron** (`ios-arrow-back`, top left) back to
+    the navigation page without the swipe.
+  * **The hike is named like the start screen**: the file name without
+    extension (`hike.js begin` → `track.fileName`; `nameOf` always derives it
+    from the path, so records of 1.5.0 with the GPX `<name>` show the right
+    name too).
+* Tests: 219 logic, 150 smoke (+3: chevron on the list, back chevron on the
+  statistics page, name from the file). Installed on watch 1 (13.12. 11:07),
+  headless load test clean; the main dist holds 1.5.1 (verify.sh OK).
+
 ## 1.5.0 (13.12.2026) — the hike: end it explicitly, continue it after closing the app
 
 * **A hike starts with the first Play of a track and ends only explicitly.**

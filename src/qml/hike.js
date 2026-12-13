@@ -31,10 +31,19 @@ function create()
     return { ongoing: false, path: "", name: "", startedMs: 0 }
 }
 
-// First Play of a track
+// First Play of a track. The hike is named like the start screen shows the
+// track: the FILE name without extension (track.fileName), not the <name>
+// from inside the GPX (1.5.1, user's wish).
 function begin(track, nowMs)
 {
-    return { ongoing: true, path: track.path, name: track.name, startedMs: nowMs }
+    return { ongoing: true, path: track.path, name: nameOfTrack(track), startedMs: nowMs }
+}
+
+function nameOfTrack(track)
+{
+    if (track.fileName)
+        return "" + track.fileName
+    return "" + (track.name !== undefined ? track.name : "")
 }
 
 // From a persisted record (app start with an unfinished hike)
@@ -44,10 +53,11 @@ function fromRecord(rec, nowMs)
              startedMs: isFinite(rec.startedMs) && rec.startedMs > 0 ? rec.startedMs : nowMs }
 }
 
+// Name of a record's track: always derived from the path (file name without
+// extension, like the start screen) -- the stored trackName is only for the
+// journal, so records of older versions (GPX <name>) show the right name too.
 function nameOf(track)
 {
-    if (track.trackName)
-        return "" + track.trackName
     var p = "" + track.trackPath
     return p.substring(p.lastIndexOf("/") + 1).replace(/\.(gpx|GPX)$/, "")
 }
