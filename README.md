@@ -173,6 +173,19 @@ getestet für Polar M600 / „pike").
 
 ## Satellitenanzeige und GPS-Takt
 
+* **Qt-Plugin gepatcht (seit 1.5.1):** `qtpositioning-geoclue` r1 (Patch
+  `0001-satellite-always-broadcast.patch` im Repo unter `yocto/appends/`,
+  IPK im Dist) abonniert die Satelliten-Signale immer als **Broadcast**.
+  Das Stock-Plugin (r0) wechselte sobald der geoclue-Master einen gültigen
+  Provider meldete (draußen: nach dem ersten Fix) auf eine
+  provider-spezifische D-Bus-Verbindung — und genau diese lief nach jedem
+  **Stop/Start der Quelle** (Pause → Play, Trackliste → Pfeil → Play) noch
+  etwa eine Sekunde, dann Stille: 15 s später „satellite info is stale“,
+  SAT grau, Alarm pausiert, obwohl die Positionen weiterkamen (Journal
+  13.12. 11:15 + 11:16). Drinnen (kein Fix, Broadcast-Modus) trat es nicht
+  auf. Der Patch ist auf der Uhr mit einem Start-Stopp-Start-Testprogramm
+  verifiziert (Sat-Updates 2 Hz ohne Unterbrechung); der Draußen-Beweis ist
+  der nächste Pause/Play-Test.
 * Die Sat-Quelle (`SatelliteSource`) läuft **durchgehend**, solange die
   Navigation läuft — bewusst unabhängig vom Display. Bis 1.4.2 wurde sie mit
   jedem Display-aus/-an ein- und ausgeschaltet; das geoclue-Plugin baut dabei
@@ -249,7 +262,7 @@ auf der Uhr kann sie nicht aus dem Nichts auflösen — es braucht eine
 **kuratierte IPK-Menge mit geprüfter Abhängigkeits-Schließung**:
 
 ```
-~/asteroidos/gpxhike-dist/            # 10 IPKs + install.sh + verify.sh
+~/asteroidos/gpxhike-dist/            # 10 IPKs + install.sh + verify.sh (App 1.5.1, qtpositioning-geoclue r1)
 ./install.sh                          # läuft ÜBER ADB (kein ssh nötig)
 ```
 

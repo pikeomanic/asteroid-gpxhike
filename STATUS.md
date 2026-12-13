@@ -1,6 +1,16 @@
 # Projektstatus asteroid-gpxhike
 
-> Stand: 13.12.2026, 11:15 — **1.5.1-r1 auf Uhr 1 installiert (Headless-Ladetest sauber, kein
+> Stand: 13.12.2026, 11:40 — **Fehler nach dem Draußen-Test von 1.5.1 an der Wurzel behoben: Nach jedem
+> Stop/Start der Satellitenquelle (Pause → Play, Trackliste → Pfeil → Play) lieferte sie ~1 s und verstummte
+> → 15 s später „satellite info is stale“, SAT grau, Alarm pausiert (Positionen kamen weiter). Ursache im
+> Stock-Qt-Plugin `qtpositioning-geoclue` r0: ohne Fix abonniert es den Satelliten-Broadcast (zuverlässig),
+> mit gültigem Provider eine provider-spezifische Verbindung — und die stirbt nach einem Neustart. Drinnen
+> (kein Fix) deshalb nie reproduzierbar. Fix: bbappend + Patch (immer Broadcast; Stop trennt die Verbindung),
+> `qtpositioning-geoclue` r1 gebaut, im Haupt-Dist (ersetzt r0, verify.sh ok), **auf Uhr 1 installiert**;
+> mit einem cross-kompilierten Testprogramm auf der Uhr verifiziert (Start-Stopp-Start: Sat 2 Hz ohne
+> Unterbrechung). App unverändert 1.5.1. Nutzer-Instanz (im Grau-Zustand) von mir beendet → Datensatz
+> bleibt, Fortsetzen-Frage beim nächsten Start. Draußen-Beweis: nächster Pause/Play-Test.**
+> Zuvor 11:15 — **1.5.1-r1 auf Uhr 1 installiert (Headless-Ladetest sauber, kein
 > Wanderungs-Datensatz auf der Uhr → keine Fortsetzen-Frage). Erster Handgelenk-Test von 1.5.0:
 > „Funktioniert super!“ Drei kleine Wünsche umgesetzt: Chevron nach rechts oben auf der abgedunkelten
 > Trackliste (direkt zurück zur Karte, pausiert), Chevron nach links oben auf der Statistikseite (zurück
@@ -86,6 +96,73 @@
 > durchgetestet: Start bei Play, Socket-Verbindung, Self-Exit bei User-Beenden, Relaunch nach lipstick-Kill im
 > Display-aus, Self-Exit ohne App). Vorher 1.4.1-r1 (Feedback-Runde: Track komplett sichtbar, Pfeil zur
 > Statistik, Statistik-Start/Stetigkeit). Logiktests 97/97, UI-Smoke-Test 71/71.**
+
+## ✅ 13.12.2026 — Draußen-Test 1.5.1: „30 s Funktion, dann SAT grau" → Qt-Plugin `qtpositioning-geoclue` r1
+
+### Nutzerbericht
+- „Zunächst alles in Ordnung, GPS läuft. Dann nach links gegangen, Stop-Symbol. Über den Pfeil wieder
+  auf die Trackansicht, Pause-Mode (OK). Play gedrückt: ca. 30 Sekunden volle Funktion, dann SAT grau
+  und keine Funktion mehr."
+
+### Journal (PID 5757, 1.5.1, 11:14–11:21, draußen)
+- 11:14:13 erster Play → Sat-Updates alle 0,5 s, Evidenz, alles gut (bis 11:14:55).
+- 11:14:55 zurück zur Liste (SatelliteSource/PositionSource aus). 11:15:02 Pfeil → Karte (pausiert).
+- 11:15:30 Play → 11:15:37 wieder Play (Pause dazwischen): „fix with evidence again", 11:15:42
+  „empty satellite update (gap)", **danach keine Sat-Zeile mehr** → 11:15:50 „fix without evidence:
+  **satellite info is stale**" → grau; Positionen laufen weiter (2 m).
+- 11:16:26 Liste, 11:16:29 Pfeil, 11:16:35 Play (+ Pause), 11:16:41 Play: Sat-Updates 41.2–40.5
+  (Reste), 11:16:46 gap, 11:16:55 stale → grau bis zum Ende der Session (drinnen ab 11:19:11 dann
+  ohnehin kein Fix). Muster: **der erste Play einer App-Sitzung funktioniert, jeder Play nach einem
+  Stop nicht.** (≈ 15 s Evidenz-Timeout + die letzten Updates = die „30 Sekunden".)
+
+### Ursache (Plugin-Quelltext `qgeosatelliteinfosource_geocluemaster.cpp`)
+- `startUpdates()` → `createMasterClient(Detailed, Gps)` → der Master ruft `positionProviderChanged`:
+  - **service/path leer** (Master hat noch keinen gültigen Provider = kein Fix): Plugin verbindet eine
+    **generische D-Bus-Match** (kein Sender, Interface `org.freedesktop.Geoclue.Satellite`, Signal
+    `SatelliteChanged`) → Broadcast jedes Providers, überlebt auch Provider-Neustarts. Zuverlässig.
+  - **service/path gesetzt** (Fix vorhanden): Plugin **trennt die Match** und abonniert die
+    provider-spezifische Schnittstelle (`m_provider->AddReference()`, `m_sat` verbunden). Beim allersten
+    Start (Fix kommt später) funktioniert das weitere 36 s — aber ein **Neustart der Quelle in diesen
+    Modus** (Stop/Start bei laufendem GPS) liefert ~1 s und verstummt (kein Fehler-Signal; der
+    Request-Timer feuert einmal → leere Liste → dann nichts mehr).
+- `stopUpdates()` trennt nur `m_sat`, nie die generische Match (Leak → deshalb kamen nach dem Pause
+  11:15:34/11:16:39 noch Updates). Drinnen kein Fix → immer Broadcast-Modus → **nicht reproduzierbar**
+  (mein Testprogramm drinnen mit r0: 90 Updates in 45 s, einwandfrei).
+- Das ist Pitfall 30 / der 1.4.3-Fund („Quelle nie toggeln"), den die Wanderungs-Logik (Liste ↔ Karte,
+  Pause/Play) jetzt bei jeder Fortsetzung auslöst.
+
+### Fix: bbappend `qtpositioning-geoclue` (Workspace-Layer, PR r1) + Patch
+- `appends/qtpositioning-geoclue.bbappend` (FILESEXTRAPATHS, SRC_URI += Patch, `PR = "r1"`) und
+  `appends/qtpositioning-geoclue/0001-satellite-always-broadcast.patch` (im Repo gesnapshotted
+  `yocto/appends/…`, `yocto/README.md` erweitert): `positionProviderChanged()` benutzt **immer** die
+  Broadcast-Match (Q_UNUSED service/path; ein GNSS-Provider, nichts zu filtern), und
+  `cleanupSatelliteSource()` trennt sie bei einem echten Stop (kein Leak mehr; `positionProviderChanged`
+  verbindet sie beim nächsten Start neu). Der provider-spezifische Modus existiert nicht mehr.
+- Build: `bitbake qtpositioning-geoclue` → `qtpositioning-geoclue_1.0-r1_armv7vehf-neon.ipk` (72 666 B,
+  md5 67102ba4…; Plugin `.so` md5 ab818004… = Build). Haupt-Dist: r0 ersetzt, `verify.sh` ok;
+  Windows-Dist ebenso. **Installiert 11:31** (`1.0-r1`).
+
+### Verifikation auf der Uhr (cross-kompiliertes Testprogramm `/tmp/sattest`)
+- C++ (Qt Core/Positioning/DBus, kein QML): Position- + Satellitenquelle „geoclue", Start → 10 s →
+  Stop → 5 s → Start → 45 s, Zähler alle 5 s. Build mit dem SDK-Compiler gegen das **Target-Sysroot des
+  SDK** (`$SDKT/usr/include/QtCore|QtPositioning|QtDBus`, libs `-lQt6Positioning -lQt6Core -lQt6DBus`;
+  Pitfall 37) — nicht gegen das recipe-sysroot (dort fehlen die libstdc++-Header/crt-Dateien für den
+  SDK-gcc 15.2).
+- **Mit r1 (draußen nicht nötig, drinnen):** Sat-Updates durchgehend 10 je 5 s (2 Hz) über den
+  Stop/Start hinweg, 83 gesamt, Reconnect nach dem Stop sauber. ✅ Kein Regress.
+- **Mit r0 drinnen:** identisch sauber (Broadcast-Modus) → der Draußen-Fall ist über die Code-Änderung
+  abgedeckt (kein spezifischer Modus mehr); **Beweis am Handgelenk = nächster Pause/Play-Test draußen.**
+- Aufräumen: Testprogramm + Logs auf der Uhr gelöscht, Units reset-failed, keine Instanzen.
+
+### App-Seite: unverändert
+- 1.5.1 bleibt; die defensive Neuerstellung der Sat-Quelle (AccessError/UnknownSourceError) und der
+  15-s-Lückenfilter bleiben. Mit dem Patch ist Stop/Start der Quelle unkritisch (Pitfall 30 damit
+  gegenstandslos für r1).
+
+### Am Handgelenk zu prüfen
+- Draußen: Play → Pause → Play, Play → Liste → Pfeil → Play: SAT muss grün bleiben (Journal: keine
+  „satellite info is stale"-Zeile nach Play, Sat-Zeilen laufen weiter). Beim nächsten Start kommt die
+  Fortsetzen-Frage (ich habe die hängende Instanz beendet; Datensatz „meine-wanderung" ist da).
 
 ## ✅ 13.12.2026 — 1.5.1: Chevrons auf Liste und Statistikseite, Wanderungsname = Dateiname
 
@@ -1878,7 +1955,7 @@ sofort sichtbar (kein closeClient im Journal).
 | App-Quellcode | `/home/heino/asteroidos/apps/asteroid-gpxhike` (dieses Repo) |
 | Bitbake-Rezept | `~/asteroidos/asteroid-build/build/workspace/recipes/asteroid-gpxhike/asteroid-gpxhike_git.bb` (qt6-cmake + externalsrc, baut direkt aus dem Repo) |
 | Fertiges IPK | `~/asteroidos/asteroid-build/build/tmp/deploy/ipk/armv7vehf-neon/asteroid-gpxhike_<PV>-r<n>_armv7vehf-neon.ipk` (aktuell 1.5.0-r1); offizielle IPKs im Haupt-Dist `~/asteroidos/gpxhike-dist/`, Versuchsstände 1.4.12–1.4.16 archiviert in `…/experimental/` (+ Windows) |
-| GPS-Runtime-IPKs | `~/asteroidos/gpxhike-dist/` — kuratierte Installationsmenge (10 IPKs + install.sh + verify.sh; App dort 1.5.0) |
+| GPS-Runtime-IPKs | `~/asteroidos/gpxhike-dist/` — kuratierte Installationsmenge (10 IPKs + install.sh + verify.sh; App dort 1.5.1, `qtpositioning-geoclue` r1 gepatcht) |
 | Launcher-Patch (Keep-alive) | Uhr: `asteroid-launcher` r2 (beide Uhren); Vorlage: Repo `yocto/appends/asteroid-launcher/` = `~/asteroidos/asteroid-build/build/workspace/appends/asteroid-launcher/` |
 | Build-Logs | `/tmp/gpxhike-build*.log` (flüchtig) |
 | Logik-Tests | `tests/gpxtest.qml` (219 Checks, headless via SDK-`qml`, siehe README) |
@@ -2081,6 +2158,9 @@ Neu bauen bei Bedarf:
 30. `satellitesInView`/`satellitesInUse` des geoclue-Plugins: **leere Liste ≠ 0 Satelliten** — das Plugin
     emittiert sie bei `requestUpdateTimeout` (kein Update im Intervall) und in den ersten Sekunden nach
     `start()`; nach vielen start/stop-Zyklen `error = 0` (AccessError). Quelle deshalb nie toggeln.
+    **13.12.: die Wurzel war der Moduswechsel des Plugins (Broadcast → provider-spezifisch nach dem
+    ersten Fix; ein Neustart im spezifischen Modus verstummt nach ~1 s) — mit `qtpositioning-geoclue`
+    r1 (Patch, immer Broadcast) ist Stop/Start unkritisch; Pitfall damit nur noch für r0.**
 
 31. **MTK-HAL `used_in_fix_mask` ist unzuverlässig** (0–2 „in use“ bei 11 in view und 1–2 m Genauigkeit):
     „Satelliten in Use“ nie als Fix-/Empfangskriterium verwenden, nur die Genauigkeit des Fixes (`fixReliable`).
@@ -2096,6 +2176,8 @@ Neu bauen bei Bedarf:
 34. **JS-Funktionsdeklarationen im selben Scope werden gehoistet:** ein neuer Test-Helper `near()` in `gpxtest.qml` überschrieb den bestehenden `near()` der Clip-Tests (9 FAIL, ohne Zusammenhang mit der Änderung) → Helper eindeutig benennen (`hdNear`).
 35. **QML: NaN auf eine NaN-Property zuweisen feuert das Changed-Signal** (NaN !== NaN): 1.4.13 loggte mit jedem Fix (329 Zeilen in 4 min). Bei `property real x: NaN` mit Handler/Log vorher NaN-bewusst vergleichen (heading.js `differs`). Auch der Initialwert-Write 0 → NaN beim Laden feuert einmal.
 36. **BorderGestureArea emittiert gestureFinished pro released** (MouseArea; mehrere Touch-Kontakte an der Kante → 13.12. layers = 2/3/4 in 150 ms): ein push() über einen Rand-Wisch gegen eine Layer-Anzahl absichern, sonst stapeln sich Seiten.
+37. **Cross-Compile eines Testprogramms für die Uhr:** mit dem SDK (`. /usr/local/oecore-x86_64/environment-setup-armv7vehf-neon-oe-linux-gnueabi`, `$CXX`) gegen das **Target-Sysroot des SDK** (`/usr/local/oecore-x86_64/sysroots/armv7vehf-neon-oe-linux-gnueabi`): Include-Pfade je Qt-Modul `-I$SDKT/usr/include/QtCore -I…/QtPositioning -I…/QtDBus`, Libs `-lQt6Positioning -lQt6Core -lQt6DBus`. **Nicht** `--sysroot=<recipe-sysroot der App>`: dort gibt es die libstdc++-Header (15.3.0) und `crtbegin.o` an anderen Pfaden als der SDK-gcc (15.2) erwartet → `type_traits`/`crtbegin.o` nicht gefunden. Start auf der Uhr per `systemd-run --user --unit=… --collect /bin/sh -c "prog > /tmp/x.log 2>&1"` (Ausgabe danach lesen; adb-Timeout größer als die Laufzeit wählen — ein abgebrochenes `adb shell` stoppt die Unit nicht).
+38. **`sed -i "${N}a …"` mit leerem `$N`** (grep-Muster nicht getroffen, z. B. Tippo `aster-launcher` statt `asteroid-launcher`) fügt nach **jeder** Zeile ein → Datei zerstört (13.12. `yocto/README.md`, per `git checkout` gerettet). Vor solchen Einfügungen `[ -n "$N" ] || exit 1`, oder den Editor mit exaktem Text nehmen und beim „text not found" die Zeile mit `cat -A` vergleichen.
 
 ## GPS-Kette (Wichtig!)
 

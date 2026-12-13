@@ -4,6 +4,35 @@ All versions are built with the AsteroidOS Qt 6 toolchain for the Polar M600
 ("pike"). `r<n>` is the package revision of the same version. Logic tests =
 `tests/gpxtest.qml`, UI smoke test = `tests/host/run.sh` (see README).
 
+## 1.5.1a (13.12.2026) — satellite source fixed at the root: qtpositioning-geoclue r1
+
+* **Outdoor test of 1.5.1:** map → list (stop symbol) → chevron → map
+  (paused) → Play: full function for ~30 s, then SAT grey and "no function".
+* **Journal:** on every Play after a stop the satellite source delivered ~1 s
+  and went silent (11:15:37 → gap 11:15:42 → "satellite info is stale" at
+  11:15:50; again 11:16:41 → 11:16:55) while positions kept coming (2–5 m).
+  The first Play of a session was always fine.
+* **Cause in the stock plugin** (`qgeosatelliteinfosource_geocluemaster.cpp`):
+  with no valid provider yet (no fix) it subscribes to the `SatelliteChanged`
+  **broadcast** (any sender) — reliable. Once the master reports a valid
+  provider it disconnects that and subscribes **provider-specific** — and a
+  restart into that mode dies after ~1 s. Indoors (no fix) the bug cannot
+  happen, which is why the earlier wrist tests never showed it; the new
+  pause/list round-trips of the hike trigger it on every resume.
+* **Fix:** bbappend for `qtpositioning-geoclue` (workspace layer, snapshot in
+  `yocto/appends/qtpositioning-geoclue/`): `positionProviderChanged()` always
+  uses the broadcast match (one GNSS provider, nothing to filter), and a real
+  stop drops it (`cleanupSatelliteSource`). Package r1, IPK in the dist
+  (replaces r0), installed on watch 1 (13.12. 11:31).
+* **Verified on the watch** with a cross-compiled test program
+  (`/tmp/sattest`: position + satellite source, start → 10 s → stop → 5 s →
+  start → 45 s): with r1 the satellite updates keep flowing at 2 Hz across
+  the restart (83 updates, no gap). With r0 the same test passes **indoors**
+  (broadcast mode throughout) — the outdoor case is covered by the code
+  change (the specific mode no longer exists); the wrist proof is the next
+  pause/resume outdoors.
+* App unchanged (1.5.1). No app rebuild needed.
+
 ## 1.5.1 (13.12.2026) — chevrons on the list and the statistics page, hike name = file name
 
 * After the first wrist test of 1.5.0 ("works great"):

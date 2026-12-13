@@ -1,0 +1,99 @@
+From: asteroid-gpxhike maintenance <gpxhike@localhost>
+Subject: [PATCH] satellite source: always use the broadcast match
+
+A provider-specific SatelliteChanged subscription stopped delivering after
+about a second whenever the source was started while the geoclue master
+already had a valid provider -- i.e. on every stop/start of the source
+(pause/resume of a navigation app). The master-less broadcast match that the
+plugin uses until the first fix kept working across provider restarts, so
+use it always; a real stop now also drops it.
+
+Upstream-Status: Inappropriate [AsteroidOS/hybris-specific behaviour]
+--- a/qgeosatelliteinfosource_geocluemaster.cpp
++++ b/qgeosatelliteinfosource_geocluemaster.cpp
+@@ -243,50 +243,26 @@
+ {
+     Q_UNUSED(name);
+     Q_UNUSED(description);
++    Q_UNUSED(service);
++    Q_UNUSED(path);
+ 
++    // Always listen to the broadcast of every org.freedesktop.Geoclue.Satellite
++    // object on the session bus instead of subscribing to the provider that
++    // the master reports: a provider-specific subscription stopped delivering
++    // after about a second whenever this source was started while the master
++    // already had a valid provider (stop/start of the source, e.g. pause and
++    // resume of a navigation app; Polar M600, AsteroidOS, 13.12.2026). The
++    // broadcast match has no sender and therefore keeps working across
++    // provider process restarts too. There is only one GNSS provider, so
++    // there is nothing to filter. (asteroid-gpxhike)
+     cleanupSatelliteSource();
+ 
+-    QString providerService;
+-    QString providerPath;
+-
+-    if (service.isEmpty() || path.isEmpty()) {
+-        // No valid position provider has been selected. This probably means that the GPS provider
+-        // has not yet obtained a position fix. It can still provide satellite information though.
+-        if (!m_satellitesChangedConnected) {
+-            QDBusConnection conn = QDBusConnection::sessionBus();
+-            conn.connect(QString(), QString(), QStringLiteral("org.freedesktop.Geoclue.Satellite"),
+-                         QStringLiteral("SatelliteChanged"), this,
+-                         SLOT(satelliteChanged(const QDBusMessage&)));
+-            m_satellitesChangedConnected = true;
+-            return;
+-        }
+-    } else {
+-        if (m_satellitesChangedConnected) {
+-            QDBusConnection conn = QDBusConnection::sessionBus();
+-            conn.disconnect(QString(), QString(),
+-                            QStringLiteral("org.freedesktop.Geoclue.Satellite"),
+-                            QStringLiteral("SatelliteChanged"), this,
+-                            SLOT(satelliteChanged(const QDBusMessage&)));
+-            m_satellitesChangedConnected = false;
+-        }
+-
+-        providerService = service;
+-        providerPath = path;
+-    }
+-
+-    if (providerService.isEmpty() || providerPath.isEmpty()) {
+-        setError(QGeoSatelliteInfoSource::AccessError);
+-        return;
+-    }
+-
+-    m_provider = new OrgFreedesktopGeoclueInterface(providerService, providerPath, QDBusConnection::sessionBus());
+-    m_provider->AddReference();
+-
+-    m_sat = new OrgFreedesktopGeoclueSatelliteInterface(providerService, providerPath, QDBusConnection::sessionBus());
+-
+-    if (m_running) {
+-        connect(m_sat, static_cast<SignalSat>(&OrgFreedesktopGeoclueSatelliteInterface::SatelliteChanged),
+-                   this, static_cast<SlotSat>(&QGeoSatelliteInfoSourceGeoclueMaster::satelliteChanged));
++    if (!m_satellitesChangedConnected) {
++        QDBusConnection conn = QDBusConnection::sessionBus();
++        conn.connect(QString(), QString(), QStringLiteral("org.freedesktop.Geoclue.Satellite"),
++                     QStringLiteral("SatelliteChanged"), this,
++                     SLOT(satelliteChanged(const QDBusMessage&)));
++        m_satellitesChangedConnected = true;
+     }
+ }
+ 
+@@ -321,6 +297,17 @@
+ 
+ void QGeoSatelliteInfoSourceGeoclueMaster::cleanupSatelliteSource()
+ {
++    // A real stop (or the destructor) also drops the broadcast subscription,
++    // so a stopped source emits nothing; positionProviderChanged() reconnects
++    // it when the source is started again. (asteroid-gpxhike)
++    if (m_satellitesChangedConnected) {
++        QDBusConnection conn = QDBusConnection::sessionBus();
++        conn.disconnect(QString(), QString(), QStringLiteral("org.freedesktop.Geoclue.Satellite"),
++                        QStringLiteral("SatelliteChanged"), this,
++                        SLOT(satelliteChanged(const QDBusMessage&)));
++        m_satellitesChangedConnected = false;
++    }
++
+     if (m_provider)
+         m_provider->RemoveReference();
+     delete m_provider;
