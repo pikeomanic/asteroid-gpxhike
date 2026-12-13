@@ -47,5 +47,29 @@
         <source>Time left</source>
         <translation>Resterende tijd</translation>
     </message>
+    <message id="id-end-hike-question">
+        <source>Do you want to end the hike now?</source>
+        <translation>Wilt u de wandeling nu beëindigen?</translation>
+    </message>
+    <message id="id-resume-hike-question">
+        <source>Do you want to continue the hike %1?</source>
+        <translation>Wilt u de wandeling %1 voortzetten?</translation>
+    </message>
+    <message id="id-yes">
+        <source>Yes</source>
+        <translation>Ja</translation>
+    </message>
+    <message id="id-no">
+        <source>No</source>
+        <translation>Nee</translation>
+    </message>
+    <message id="id-ok">
+        <source>OK</source>
+        <translation>OK</translation>
+    </message>
+    <message id="id-hike-summary">
+        <source>Hike finished</source>
+        <translation>Wandeling beëindigd</translation>
+    </message>
 </context>
 </TS>

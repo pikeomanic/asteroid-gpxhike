@@ -23,6 +23,8 @@ Item {
     // courseChanged emissions of the app (1.4.13 fired one per fix: NaN
     // assigned to NaN counts as a change -- 2 journal lines per second)
     property int courseChanges: 0
+    // statistics before leaving the page (summary checks, 1.5.0)
+    property real walkedBefore: 0
 
     property string gpxText:
         '<?xml version="1.0" encoding="UTF-8"?>' +
@@ -50,7 +52,7 @@ Item {
         function setBatteryPolling(on) { polling = on }
         function refreshBattery() {}
         function rescan() {}
-        function readTextFile(path) { return root.gpxText }
+        function readTextFile(path) { return path.indexOf("/missing/") === 0 ? "" : root.gpxText }
         function settingValue(key, def) { return settings[key] !== undefined ? settings[key] : def }
         function setSetting(key, value) { var s = settings; s[key] = value; settings = ({}) ; settings = s }
     }
@@ -86,6 +88,16 @@ Item {
     // The track canvas of the navigation page
     function canvas() {
         var c = collect(navPage(), function(o) { return o.repaintEnabled !== undefined })
+        return c.length > 0 ? c[0] : null
+    }
+    // The track list (first page): the Item with the hikeOngoing property
+    function selectPage() {
+        var c = collect(app, function(o) { return o.hikeOngoing !== undefined })
+        return c.length > 0 ? c[0] : null
+    }
+    // An item by objectName inside a tree
+    function byName(item, name) {
+        var c = collect(item, function(o) { return o.objectName === name })
         return c.length > 0 ? c[0] : null
     }
     // Items of a tree matching a predicate (visual children, recursively)
@@ -583,8 +595,8 @@ Item {
             check("display off while a track is loaded: override flag stays set (launcher keeps the app)",
                   app.overridesSystemGestures === true && app.displayOffWithTrack === true)
             check("no extra buzz while alerted", TestProbe.buzzCount === 2)
-            check("stats record persisted on display-off", typeof gpxFiles.settings["hikeStats"] === "string"
-                  && gpxFiles.settings["hikeStats"].indexOf("walkedM") > 0)
+            check("hike record persisted on display-off", typeof gpxFiles.settings["hike"] === "string"
+                  && gpxFiles.settings["hike"].indexOf("walkedM") > 0)
             runner.interval = 10500
             break
         case 16:
@@ -648,13 +660,19 @@ Item {
             topLayer().pop()
             break
         case 22:
-            navPage().pop()                 // back to the track list (leaves the hike)
+            navPage().pop()                 // back to the track list: the hike goes on (1.5.0)
             break
         case 23:
-            check("left the nav page: track gone, mesh animates, stats record cleared", app.track === null
-                  && app.flatMesh.animated === true && app.rightIndicVisible === false
-                  && gpxFiles.settings["hikeStats"] === "")
-            app.selectTrack({ "name": "Test Track", "path": "/tmp/test.gpx" })
+            check("left the nav page with the hike running: track gone, mesh animates, record kept, stop button shown",
+                  app.track === null && app.flatMesh.animated === true && app.rightIndicVisible === false
+                  && app.hike.ongoing === true && app.hike.name === "Test Track"
+                  && typeof gpxFiles.settings["hike"] === "string"
+                  && selectPage() !== null && selectPage().hikeOngoing === true
+                  && byName(selectPage(), "stopButton").visible === true
+                  && selectPage().question === "")
+            // Tapping the hike's track in the list (the list's handler
+            // continues the hike from the record)
+            selectPage().selectRequested({ "name": "Test Track", "path": "/tmp/test.gpx" })
             runner.interval = 1000            // the zoom Behaviour animates back to the overview
             break
         case 24:
@@ -663,27 +681,14 @@ Item {
                   app.zoomManual === false && app.zoomFar === false
                   && Math.abs(app.viewRadius - app.overview.radius) < 0.5,
                   "r=" + app.viewRadius.toFixed(1) + " overview=" + app.overview.radius.toFixed(1))
-            check("stats start anew for the new hike", app.stats.started === false)
-            check("course-up app: a new track starts north-up again", isNaN(app.course) && isNaN(canvas().rotationDeg))
-            // A record of a hike that was interrupted (app killed) is restored...
-            gpxFiles.setSetting("hikeStats", JSON.stringify({
-                "trackPath": "/tmp/test.gpx", "savedAtMs": Date.now(),
-                "stats": { "started": true, "progress": 100, "refProgress": 100,
-                           "walkedM": 1234, "elapsedMs": 3600000 } }))
-            app.restoreStats("/tmp/test.gpx")
-            check("interrupted hike restored (as paused)", app.stats.started === true
-                  && Math.abs(app.stats.walkedM - 1234) < 0.01 && app.stats.elapsedMs === 3600000
-                  && !isFinite(app.stats.playSinceMs))
-            // ...but not for another track or when it is older than 12 h
-            app.restoreStats("/tmp/other.gpx")
-            check("record of another track ignored", app.stats.started === false)
-            gpxFiles.setSetting("hikeStats", JSON.stringify({
-                "trackPath": "/tmp/test.gpx", "savedAtMs": Date.now() - 13 * 3600 * 1000,
-                "stats": { "started": true, "walkedM": 5, "elapsedMs": 5 } }))
-            app.restoreStats("/tmp/test.gpx")
-            check("record older than 12 h ignored", app.stats.started === false)
-            gpxFiles.setSetting("hikeStats", "")
-            app.startNavigation()
+            check("hike continued from the record (paused): statistics and last position are back",
+                  app.hike.ongoing === true && app.navigating === false && app.stats.started === true
+                  && app.stats.walkedM > 100 && app.stats.elapsedMs > 15000
+                  && !isFinite(app.stats.playSinceMs)
+                  && app.hasFix === true && app.fixReliable === false && app.position.reliable === false,
+                  "walked=" + app.stats.walkedM.toFixed(0) + " elapsed=" + Math.round(app.stats.elapsedMs / 1000))
+            check("course-up app: the re-opened track starts north-up", isNaN(app.course) && isNaN(canvas().rotationDeg))
+            app.startNavigation()             // Play again: the hike goes on (no new begin)
             break
         case 25:
             check("restart: idle until on track", app.offTrack.state === 0)
@@ -691,8 +696,8 @@ Item {
             TestProbe.emitFix(50.0100, 8.0000, 0)                // off track immediately
             break
         case 26:
-            check("off track at start -> no alarm (never on track)", TestProbe.buzzCount === 2
-                  && app.offTrack.state === 0 && app.stats.started === false)
+            check("off track at start -> no alarm (never on track in this play phase)",
+                  TestProbe.buzzCount === 2 && app.offTrack.state === 0 && app.stats.started === true)
             // fixes need >= 800 ms spacing: the on-track fix comes via lateFix
             lateFix.fixLat = 50.0005; lateFix.fixLon = 8.0000; lateFix.fixAcc = undefined
             lateFix.restart()
@@ -845,6 +850,140 @@ Item {
         case 43:
             check("back on the navigation page after the guard test",
                   stack().layers.length === 1 && topLayer() === navPage())
+            break
+
+        // --- the hike (1.5.0): stop button, ending with summary, continuing ---
+        case 44:
+            root.walkedBefore = app.stats.walkedM
+            navPage().pop()                 // back to the list: the hike goes on
+            runner.interval = 600
+            break
+        case 45:
+            check("list with a running hike: stop button visible with the track name, list below it",
+                  selectPage() !== null && selectPage().hikeOngoing === true && selectPage().hikeName === "Test Track"
+                  && byName(selectPage(), "stopButton").visible === true && app.track === null
+                  && typeof gpxFiles.settings["hike"] === "string")
+            selectPage().stopRequested()    // the stop button
+            break
+        case 46:
+            check("stop button asks before ending (modal Ja/Nein), nothing ended yet",
+                  app.question !== "" && selectPage().question === app.question
+                  && byName(selectPage(), "questionOverlay").visible === true
+                  && byName(selectPage(), "yesButton") !== null && byName(selectPage(), "noButton") !== null
+                  && byName(selectPage(), "stopButton").visible === false
+                  && app.hike.ongoing === true && typeof gpxFiles.settings["hike"] === "string",
+                  "question=" + app.question)
+            checkInside(selectPage(), "question overlay: its labels inside the round display", true)
+            byName(selectPage(), "noButton").clicked()       // "Nein"
+            runner.interval = 600
+            break
+        case 47:
+            check("'Nein' -> back to the track view (paused), hike and statistics intact",
+                  navPage() !== null && app.navigating === false && app.hike.ongoing === true
+                  && app.question === "" && app.stats.started === true
+                  && Math.abs(app.stats.walkedM - root.walkedBefore) < 0.01,
+                  "walked=" + app.stats.walkedM.toFixed(0))
+            navPage().pop()
+            runner.interval = 600
+            break
+        case 48:
+            selectPage().stopRequested()
+            break
+        case 49:
+            check("question up again after 'Nein' and coming back", app.question !== "")
+            byName(selectPage(), "yesButton").clicked()      // "Ja"
+            break
+        case 50:
+            check("'Ja' -> summary page, hike ended, record cleared, no stop button",
+                  stack().layers.length === 1 && app.navItem === null && topLayer().durationText !== undefined
+                  && app.hike.ongoing === false && gpxFiles.settings["hike"] === ""
+                  && selectPage().hikeOngoing === false && app.question === ""
+                  && byName(selectPage(), "stopButton").visible === false)
+            var sp = topLayer()
+            check("summary: track name, duration and kilometres of the hike",
+                  sp.trackName === "Test Track" && /^\d+:\d\d h$/.test(sp.durationText)
+                  && sp.walkedText === Stats.fmtKm(root.walkedBefore),
+                  sp.durationText + " " + sp.walkedText + " (walked " + root.walkedBefore.toFixed(0) + " m)")
+            checkInside(sp, "summary page: labels inside the round display", false)
+            byName(sp, "okButton").clicked()
+            runner.interval = 600
+            break
+        case 51:
+            check("'OK' -> back to the track list, no hike, no stop button",
+                  stack().layers.length === 0 && navPage() === null && selectPage() !== null
+                  && selectPage().hikeOngoing === false && app.track === null)
+            // App start with an unfinished hike: a record lies in the settings
+            gpxFiles.setSetting("hike", JSON.stringify({
+                "trackPath": "/tmp/test.gpx", "trackName": "Test Track",
+                "startedMs": Date.now() - 7200000, "savedAtMs": Date.now(),
+                "stats": { "started": true, "progress": 100, "refProgress": 100,
+                           "walkedM": 2345, "elapsedMs": 1800000 },
+                "lastLat": 50.0005, "lastLon": 8.0, "lastAltMsl": 600 }))
+            app.checkHikeAtStart()
+            break
+        case 52:
+            // (qsTrId has no catalog in the host test, so the %1 of the
+            // question stays unreplaced here; the record is checked instead)
+            check("app start with an unfinished hike: question up with the record, list blocked",
+                  app.question !== "" && app.pendingRecord !== null && app.pendingRecord.trackPath === "/tmp/test.gpx"
+                  && byName(selectPage(), "questionOverlay").visible === true && app.hike.ongoing === false
+                  && navPage() === null, "question=" + app.question)
+            selectPage().no()                 // not continued
+            break
+        case 53:
+            check("'Nein' at start: hike dropped, record cleared, track list free",
+                  app.question === "" && app.hike.ongoing === false && gpxFiles.settings["hike"] === ""
+                  && navPage() === null && selectPage().hikeOngoing === false
+                  && byName(selectPage(), "questionOverlay").visible === false)
+            gpxFiles.setSetting("hike", JSON.stringify({
+                "trackPath": "/tmp/test.gpx", "trackName": "Test Track",
+                "startedMs": Date.now() - 7200000, "savedAtMs": Date.now(),
+                "stats": { "started": true, "progress": 100, "refProgress": 100,
+                           "walkedM": 2345, "elapsedMs": 1800000 },
+                "lastLat": 50.0005, "lastLon": 8.0, "lastAltMsl": 600 }))
+            app.checkHikeAtStart()
+            break
+        case 54:
+            selectPage().yes()                // continue the hike
+            runner.interval = 600
+            break
+        case 55:
+            check("'Ja' at start: track view with all data (statistics, last position, altitude), paused, grey",
+                  navPage() !== null && app.navigating === false && app.hike.ongoing === true
+                  && app.hike.name === "Test Track" && app.question === ""
+                  && Math.abs(app.stats.walkedM - 2345) < 0.01 && app.stats.elapsedMs === 1800000
+                  && app.hasFix === true && app.position.lat === 50.0005 && app.position.lon === 8.0
+                  && app.fixReliable === false && Math.abs(app.lastAltitude - 600) < 0.01
+                  && isNaN(app.course) && canvas().courseUp === false
+                  && findLabel(navPage(), "id-paused") !== null && findLabel(navPage(), "id-paused").visible)
+            check("record of the continued hike still there", typeof gpxFiles.settings["hike"] === "string"
+                  && JSON.parse(gpxFiles.settings["hike"]).trackPath === "/tmp/test.gpx")
+            navPage().pop()
+            runner.interval = 600
+            break
+        case 56:
+            // Another track while a hike runs: the hike has to be ended first
+            selectPage().selectRequested({ "name": "Other", "path": "/tmp/other.gpx" })
+            check("another track while a hike runs -> end question, nothing loaded",
+                  app.question !== "" && app.track === null && navPage() === null)
+            selectPage().no()
+            check("'Nein' -> stay on the list, hike untouched", app.question === "" && app.hike.ongoing === true
+                  && app.track === null && typeof gpxFiles.settings["hike"] === "string")
+            // Unfinished hike whose track file is gone: record dropped on "Ja"
+            app.endHike()
+            gpxFiles.setSetting("hike", JSON.stringify({ "trackPath": "/missing/x.gpx", "trackName": "Gone" }))
+            app.checkHikeAtStart()
+            check("record without numbers parses (null-safe), name from the record",
+                  app.question !== "" && app.pendingRecord !== null && app.pendingRecord.trackName === "Gone"
+                  && (app.pendingRecord.lastLat !== app.pendingRecord.lastLat))
+            break
+        case 57:
+            selectPage().yes()
+            break
+        case 58:
+            check("'Ja' with the track file gone: error toast, hike dropped, list free",
+                  app.loadError !== "" && app.question === "" && app.hike.ongoing === false
+                  && gpxFiles.settings["hike"] === "" && navPage() === null)
             runner.stop()
             console.log(failures === 0 ? "SMOKE ALL PASSED" : "SMOKE " + failures + " FAILED")
             Qt.quit()

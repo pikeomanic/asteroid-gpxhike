@@ -1,6 +1,17 @@
 # Projektstatus asteroid-gpxhike
 
-> Stand: 13.12.2026, 09:45 — **1.4.15-r1 auf Uhr 1 installiert. Zweiter Draußen-Test (1.4.14): „jetzt
+> Stand: 13.12.2026, 10:45 — **1.5.0-r1 auf Uhr 1 installiert; seit 1.4.16 keine Experimente mehr
+> (Basis), das „N“-Symbol ist weg. Neue Funktion „Fortsetzen“: Eine Wanderung beginnt mit dem ersten
+> Play und endet nur ausdrücklich — Trackliste mit laufender Wanderung abgedunkelt + Stop-Button →
+> „Wollen Sie die Wanderung nun beenden?“ (Ja/Nein, modal) → Ja: Zusammenfassung (Dauer, km) mit OK;
+> Datensatz (Track, Statistik inkl. laufender Spielzeit, letzte Position, Höhe) in QSettings `hike`
+> (alle 5 min, Pause, Display-aus, Verlassen der Seite, Component.onDestruction) → App-Start mit
+> Datensatz: „Wollen Sie die Wanderung {Name} fortsetzen?“ → Ja: Karte pausiert mit allen Daten,
+> Nein: verworfen. Neu: hike.js, TextButton, StopButton, QuestionOverlay, SummaryPage, 6 IDs × 9
+> Kataloge. Tests: Logik 218/218, Smoke 147/147 (Stub-LayerStack instanziiert jetzt die erste Seite).
+> App-IPK im Haupt-Dist jetzt 1.5.0 (verify.sh ok). Nutzer-Instanz (1.4.15) unangetastet → App neu
+> starten; Praxistest 1.5.0 am Handgelenk offen.**
+> Zuvor 09:45 — **1.4.15-r1 auf Uhr 1 installiert. Zweiter Draußen-Test (1.4.14): „jetzt
 > funktioniert es" — gebremst hat das TEMPO des Empfängers (liest bei langsamem Gehen 0,0 m/s, der Kurs war
 > dabei jedes Mal richtig; die 0,5-m/s-Sperre ließ die Karte 2,5 min falsch stehen). 1.4.15: keine
 > Tempo-Sperre für den Empfängerkurs, Glättung 0,3 je Fix, Kurve ab 50° (±50°), 1°-Schritte, Kurs-Log alle
@@ -68,6 +79,99 @@
 > durchgetestet: Start bei Play, Socket-Verbindung, Self-Exit bei User-Beenden, Relaunch nach lipstick-Kill im
 > Display-aus, Self-Exit ohne App). Vorher 1.4.1-r1 (Feedback-Runde: Track komplett sichtbar, Pfeil zur
 > Statistik, Statistik-Start/Stetigkeit). Logiktests 97/97, UI-Smoke-Test 71/71.**
+
+## ✅ 13.12.2026 — Dritter Draußen-Test (1.4.15): „Sehr gut" → 1.4.16 (N weg, Basis) + 1.5.0 (Fortsetzen)
+
+### Nutzerfeedback
+- „Test draußen durchgeführt und ich muss sagen: Sehr gut! Nur das Symbol N stört etwas … kann wieder
+  weg. Wir nehmen dann diese Version aus dem experimentellen Status heraus, das ist unsere neue Basis."
+- Neue Funktion „Fortsetzen": Wanderung hält ab dem ersten Play den Track und alle Daten, bis sie
+  wirklich beendet wurde. Beenden: von der Trackdarstellung zurück zur Trackliste → dort zentral ein
+  Stop-Button → Nachfrage „Wollen Sie die Wanderung nun beenden?" (Ja/Nein); Nein → Hauptfenster;
+  Ja → Zusammenfassung (Dauer, gegangene Kilometer) mit OK → Trackliste. App geschlossen/geöffnet:
+  Prüfung auf nicht beendete Wanderung → „Wollen Sie die Wanderung {Name} fortsetzen?"; Ja → Trackdarstellung
+  mit allen Daten, Nein → neuer Track.
+
+### 1.4.16 — das „N" ist weg (Commit 8e6b47d, Basis)
+- `TrackCanvas`: `northMarker()`/`northOrbitPx` und das Zeichnen entfernt; die Richtungsspitze am
+  Positionspunkt bleibt; `readonly property bool courseUp`. Smoke: N-Checks → courseUp-Checks
+  (133/133), Logik 202/202. IPK md5 36f8e3c4… in `experimental/` (Linux + Windows).
+
+### 1.5.0 — Fortsetzen (PV 1.5.0, PR r1): Zustandsmodell und Datensatz
+- **Zustandsmodell** (`main.qml`, `hike.js` neu/rein/getestet): `hike = {ongoing, path, name, startedMs}`
+  als `property var`, immer **neu zugewiesen** (Objekt = Änderungssignal für die SelectPage-Bindings).
+  `beginHike()` beim ersten Play (`startNavigation`, wenn `!hike.ongoing`), `endHike()` nur bei
+  „Beenden → Ja" oder „Fortsetzen → Nein". **Datensatz** QSettings-Schlüssel `hike` (JSON): Pfad, Name,
+  Startzeit, `Stats.snapshot()` (Serialisierung **inkl. der laufenden Spielzeit**, sonst ginge bei
+  App-Schließen bis zu 5 min Dauer verloren), letzte Position, Höhe (MSL). Gesichert: alle 5 min
+  (Timer, nur navigierend), Pause, Display-aus, Verlassen der Kartenseite, `Component.onDestruction`
+  (graceful Teardown durch lipstick). Ersetzt die 12-h-Statistik-Wiederherstellung (Key `hikeStats`,
+  `restoreStats/persistStats/clearStats`, `restoreMaxAgeMs` — alles entfernt).
+- **`leaveNavPage`** ist mit laufender Wanderung **nicht mehr das Ende**: Datensatz sichern,
+  Laufzeitzustand (`clearRuntimeState`) leeren, `stats` neu (die Werte liegen im Datensatz).
+- **JSON-Falle:** `JSON.stringify(NaN)` → `null`, und `isFinite(null)` ist **true** → `Hike.num()`
+  bzw. `Stats._num()` normalisieren (typeof number + isFinite); `Stats.restore` null-sicher.
+
+### 1.5.0 — UI: Trackliste, Nachfrage, Zusammenfassung, Start
+- **Trackliste** (`SelectPage.qml`): `hikeOngoing`, `hikeName`, `question` + Signale `stopRequested/yes/no`.
+  Abgedunkelte Liste (Rectangle ohne MouseArea → Liste bleibt bedienbar), `StopButton` zentriert
+  (rot, weißes Quadrat; selbst gezeichnet, das Icon-Theme hat nur `ios-stopwatch`), Trackname darunter,
+  `QuestionOverlay` (modal: Vollfläche-Rectangle + MouseArea schluckt jeden Touch, Panel 80 % × 46 %
+  mit Text (Wrap/Elide) und `TextButton` „Ja"/„Nein"). Listentipp: eigener Track → Karte pausiert
+  (Fortsetzen aus dem Datensatz); fremder Track → erst die Beenden-Nachfrage (`questionEndForOther`,
+  Nein = bleiben).
+- **Beenden** (`askEndHike`/`answerYes`/`answerNo`/`finishHike`): Ja → `finishHike()` liest die Werte aus
+  dem **Datensatz** (die Karte ist dann nicht geladen: Statistik sonst 0 — im Smoke-Test aufgefallen),
+  baut `summary`, `endHike()`, `layerStack.push(summaryLayer)` → `SummaryPage.qml` (Titel „Wanderung
+  beendet", Trackname, `StatsRow` Dauer + Gegangen, `TextButton` „OK" klein unten → `pop()`); Zurück-
+  Wisch geht ebenfalls (Wanderung ist da schon beendet). *Dauer* = Spielzeit der Statistik, wenn
+  gestartet, sonst Wandzeit seit dem ersten Play (`Hike.durationMs`).
+- **Fortsetzen beim Start** (`checkHikeAtStart` in `Component.onCompleted`): Datensatz da → Frage mit
+  `qsTrId("id-resume-hike-question").arg(name)` (im Host-Test ohne Katalog bleibt `%1` ersetztlos —
+  Qt meldet `QString::arg: Argument missing`; auf der Uhr kommt der Katalog). Ja → `hike =
+  Hike.fromRecord`, `selectTrack(file, record)`: Statistik + letzte Position (grauer Punkt, „Pausiert")
+  + Höhe, pausiert, nordausgerichtet; Play startet GPS. Nein → `endHike()` (verworfen). GPX-Datei
+  fehlt → Fehlerhinweis + Datensatz verworfen.
+- **Bausteine neu:** `TextButton.qml` (abgerundeter Text-Knopf, `small`-Variante), `StopButton.qml`,
+  `QuestionOverlay.qml`, `SummaryPage.qml` — alle in `src/CMakeLists.txt` (qml_module) eingetragen.
+  Keine `Nemo.Mce`-Typen darin (Pitfall 19).
+- **Übersetzungen:** 6 neue IDs in allen 9 Katalogen (`de`: exakt die Nutzerformulierungen
+  „Wollen Sie die Wanderung nun beenden?", „Wollen Sie die Wanderung %1 fortsetzen?", Ja, Nein, OK,
+  „Wanderung beendet"; fr–sv erste ungeprüfte Übersetzungen). `lconvert` des gebauten `de.qm` zeigt alle.
+
+### 1.5.0 — Tests, Build, Ablage
+- Logik **218/218** (+16: begin/fromRecord/record/parse-Roundtrip inkl. null→NaN, ungültige
+  Datensätze, nameOf, durationMs, snapshot, restore null-sicher). Smoke **147/147** (+14): der Stub-
+  LayerStack **instanziiert jetzt die erste Seite** (wie der echte) → Stop-Button, Nachfrage (Geometrie
+  in der Kreisscheibe), Nein → Karte pausiert mit Statistiken, Ja → Zusammenfassung (Dauer/km aus dem
+  Datensatz), OK → Liste, Start mit Datensatz → Frage (Nein: verworfen; Ja: 2345 m/1800 s/letzte
+  Position/Höhe/Pausiert), fremder Track → erst beenden, fehlende Datei → verworfen. Fallstricke beim
+  Testen: `case` ohne `break` fällt durch (lies Fall 44 zweimal laufen: erst mit, dann ohne Seite —
+  `walkedBefore` wurde mit den schon geleerten Statistiken überschrieben); `topLayer() !== navPage()`
+  ist falsch, wenn die Zusammenfassung `layers[0]` ist.
+- Build ohne Warnungen (`qmllint` unverändert: nur die bekannten unqualified-Zugriffe). IPK
+  `asteroid-gpxhike_1.5.0-r1_armv7vehf-neon.ipk` (222 558 B, md5 **a71197a0…**) → **Haupt-Dist**
+  `~/asteroidos/gpxhike-dist/` (1.4.11 dort entfernt; `verify.sh`: Abhängigkeits-Schließung ok) +
+  `C:\Users\Heino\gpxhike-dist\` + `apps-dist` + Archiv in `experimental/`. **Installiert 10:40**
+  (`1:1.5.0-r1`, `.so` md5 e99993a1… = Build, 9 `.qm`). Die Nutzer-Instanz (PID 3110, 1.4.15, seit
+  09:45) blieb unangetastet → **App schließen + neu starten**.
+
+### Am Handgelenk zu prüfen (1.5.0)
+1. Track → Play → zurück zur Liste: abgedunkelt, roter Stop-Button, Trackname; Liste darunter
+   bedienbar. Stop → Nachfrage lesbar (Text passt in die Kreisscheibe?); Nein → Karte pausiert; Ja →
+   Zusammenfassung (Dauer, km), OK → Liste ohne Stop-Button.
+2. Wanderung laufen lassen, App schließen, neu öffnen → „Wollen Sie die Wanderung <Name> fortsetzen?";
+   Ja → km/Dauer/letzte Position (grau) da; Play → weiter.
+3. Journal: `gpxhike: hike started`, `hike continued: elapsed = … walked = …`, `hike finished:`,
+   `hike ended`, `unfinished hike found:`.
+
+### Offen / Hinweis
+- [ ] **Praxistest 1.5.0 am Handgelenk (Nutzer).**
+- [ ] „Nein" auf die Fortsetzen-Frage verwirft die Wanderung **ohne** Zusammenfassung (so spezifiziert:
+      „Bei Nein kann man einen neuen Track auswählen") — falls gewünscht, Zusammenfassung auch dort.
+- [ ] App-Schließ-Wisch (lipstick) bei offener Nachfrage: das Overlay schluckt jeden Touch — Verhalten
+      am Handgelenk prüfen.
+- [ ] Später: Herzfrequenz o. ä. einfach als weitere Felder in `Hike.record()`/`parse()` aufnehmen.
 
 ## 🧭 13.12.2026 — Zweiter Draußen-Test (1.4.14): „funktioniert" → 1.4.15 feinjustiert + Pause nordausgerichtet
 
@@ -1733,12 +1837,12 @@ sofort sichtbar (kein closeClient im Journal).
 |---|---|
 | App-Quellcode | `/home/heino/asteroidos/apps/asteroid-gpxhike` (dieses Repo) |
 | Bitbake-Rezept | `~/asteroidos/asteroid-build/build/workspace/recipes/asteroid-gpxhike/asteroid-gpxhike_git.bb` (qt6-cmake + externalsrc, baut direkt aus dem Repo) |
-| Fertiges IPK | `~/asteroidos/asteroid-build/build/tmp/deploy/ipk/armv7vehf-neon/asteroid-gpxhike_<PV>-r<n>_armv7vehf-neon.ipk` (aktuell 1.4.15-r1); Experimente 1.4.12–1.4.15 auch in `~/asteroidos/gpxhike-dist/experimental/` (+ Windows) |
-| GPS-Runtime-IPKs | `~/asteroidos/gpxhike-dist/` — kuratierte Installationsmenge (10 IPKs + install.sh + verify.sh; App dort noch 1.4.11) |
+| Fertiges IPK | `~/asteroidos/asteroid-build/build/tmp/deploy/ipk/armv7vehf-neon/asteroid-gpxhike_<PV>-r<n>_armv7vehf-neon.ipk` (aktuell 1.5.0-r1); offizielle IPKs im Haupt-Dist `~/asteroidos/gpxhike-dist/`, Versuchsstände 1.4.12–1.4.16 archiviert in `…/experimental/` (+ Windows) |
+| GPS-Runtime-IPKs | `~/asteroidos/gpxhike-dist/` — kuratierte Installationsmenge (10 IPKs + install.sh + verify.sh; App dort 1.5.0) |
 | Launcher-Patch (Keep-alive) | Uhr: `asteroid-launcher` r2 (beide Uhren); Vorlage: Repo `yocto/appends/asteroid-launcher/` = `~/asteroidos/asteroid-build/build/workspace/appends/asteroid-launcher/` |
 | Build-Logs | `/tmp/gpxhike-build*.log` (flüchtig) |
-| Logik-Tests | `tests/gpxtest.qml` (202 Checks, headless via SDK-`qml`, siehe README) |
-| UI-Smoke-Test | `tests/host/run.sh` (echtes QML gegen Stub-Module, 133 Checks, ~55 s) |
+| Logik-Tests | `tests/gpxtest.qml` (218 Checks, headless via SDK-`qml`, siehe README) |
+| UI-Smoke-Test | `tests/host/run.sh` (echtes QML gegen Stub-Module, 147 Checks, ~70 s) |
 | AsteroidOS-Wissenskorpus | `~/asteroidos/asteroid-rag` (Clone von github.com/moWerk/asteroid-rag, s. unten) |
 | GPS-Rechte-Unit (reboot-stabil) | Uhr: `/etc/systemd/system/geoclue-hybris-gpsperms.service`; Vorlage: `~/asteroidos/asteroid-build/build/workspace/appends/geoclue-provider-hybris-hal/` (Provider-bbappend r7) |
 | EPO (AGPS) | Uhr: `/data/misc/gps/EPO.DAT` + `/usr/bin/mtk-gps-epo` (+ `.service/.timer`); Vorlagen im selben appends-Ordner; Upstream: AsteroidOS/meta-smartwatch PR #382 |

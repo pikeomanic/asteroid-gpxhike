@@ -134,15 +134,25 @@ function etaMs(st, totalM, nowMs) {
     return rem / (st.walkedM / el)
 }
 
-// Plain object for JSON persistence (the record is restored by main.qml
-// when the same track is selected again after the app was closed during
-// the hike, e.g. by a stock launcher without the keep-resident patch).
-// Restored always as "paused": the in-progress interval is lost (at most
-// the persistence period), which keeps the elapsed time honest even if the
-// user reopens the app much later.
+// Plain object for JSON persistence. Restored always as "paused".
 function serialize(st) {
     return { started: st.started, startAlong: st.startAlong, progress: st.progress,
              refProgress: st.refProgress, walkedM: st.walkedM, elapsedMs: st.elapsedMs }
+}
+
+// Like serialize(), but the running play interval is added to elapsedMs:
+// a snapshot for the hike record (hike.js) taken while navigating, so that
+// closing the app loses nothing of the duration.
+function snapshot(st, nowMs) {
+    var s = serialize(st)
+    if (isFinite(st.playSinceMs))
+        s.elapsedMs += Math.max(0, nowMs - st.playSinceMs)
+    return s
+}
+
+function _num(v) {
+    // JSON turns NaN into null, and isFinite(null) is true
+    return (typeof v === "number" && isFinite(v)) ? v : NaN
 }
 
 function restore(obj) {
@@ -150,11 +160,15 @@ function restore(obj) {
     if (!obj || typeof obj !== "object" || obj.started !== true)
         return st
     st.started = true
-    st.progress = isFinite(obj.progress) ? obj.progress : NaN
-    st.startAlong = isFinite(obj.startAlong) ? obj.startAlong : st.progress
-    st.refProgress = isFinite(obj.refProgress) ? obj.refProgress : st.progress
-    st.walkedM = isFinite(obj.walkedM) && obj.walkedM >= 0 ? obj.walkedM : 0
-    st.elapsedMs = isFinite(obj.elapsedMs) && obj.elapsedMs >= 0 ? obj.elapsedMs : 0
+    st.progress = _num(obj.progress)
+    var startAlong = _num(obj.startAlong)
+    st.startAlong = isFinite(startAlong) ? startAlong : st.progress
+    var refProgress = _num(obj.refProgress)
+    st.refProgress = isFinite(refProgress) ? refProgress : st.progress
+    var walked = _num(obj.walkedM)
+    st.walkedM = walked >= 0 ? walked : 0
+    var elapsedMs = _num(obj.elapsedMs)
+    st.elapsedMs = elapsedMs >= 0 ? elapsedMs : 0
     return st
 }
 

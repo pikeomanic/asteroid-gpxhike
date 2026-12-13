@@ -4,6 +4,39 @@ All versions are built with the AsteroidOS Qt 6 toolchain for the Polar M600
 ("pike"). `r<n>` is the package revision of the same version. Logic tests =
 `tests/gpxtest.qml`, UI smoke test = `tests/host/run.sh` (see README).
 
+## 1.5.0 (13.12.2026) — the hike: end it explicitly, continue it after closing the app
+
+* **A hike starts with the first Play of a track and ends only explicitly.**
+  The track and everything collected in it (statistics, last position; later
+  e.g. heart rate) are held until then -- across closing the app, lipstick
+  killing it or a reboot.
+* **Ending:** back from the map to the track list the hike goes on: the
+  list is dimmed with a **stop button** in the centre (track name below).
+  Tap -> "Wollen Sie die Wanderung nun beenden?" (modal, Ja/Nein; new
+  `QuestionOverlay.qml`, `StopButton.qml`, `TextButton.qml`). **Nein** ->
+  back to the map (paused). **Ja** -> summary "Wanderung beendet" (new
+  `SummaryPage.qml`): track name, duration, kilometres walked, **OK** ->
+  track list for the next track. Tapping the hike's own track re-opens it;
+  another track asks to end the hike first.
+* **Continuing:** an app start with an unfinished hike (record in the
+  QSettings, key `hike`) asks "Wollen Sie die Wanderung {name} fortsetzen?".
+  **Ja** -> map with all data (statistics, last position as a grey dot,
+  altitude, "Paused"; Play starts GPS). **Nein** -> record dropped. Missing
+  GPX file -> record dropped with the load error.
+* **Record** (new pure `hike.js`): track path/name, start time, statistics
+  as a snapshot incl. the running play interval (`Stats.snapshot`), last
+  position, altitude. Saved every 5 min, on pause, display-off, leaving the
+  page and at shutdown (`Component.onDestruction`). Replaces the 12-h
+  statistics restore of 1.4.0. `Stats.restore` is now null-safe (JSON turns
+  NaN into null, and `isFinite(null)` is true -- pitfall).
+* Translations: 6 new IDs (`id-end-hike-question`, `id-resume-hike-question`
+  with %1, `id-yes`, `id-no`, `id-ok`, `id-hike-summary`) in all 9 catalogs.
+* Tests: 218 logic (+16 hike.js/snapshot/restore), 147 smoke (+14: the stub
+  LayerStack now instantiates the first page; the whole hike is driven
+  through: stop button, question, Nein/Ja, summary, OK, start question,
+  other track, missing file). Installed on watch 1 (13.12. 10:40); the app
+  IPK in the main dist is now 1.5.0 (verify.sh OK).
+
 ## 1.4.16 (13.12.2026) — the "N" symbol is gone: new basis
 
 * Third outdoor test of 1.4.15: **very good.** The "N" orbiting the

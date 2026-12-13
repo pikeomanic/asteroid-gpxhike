@@ -24,6 +24,10 @@ asteroid_app_qml_module(${CMAKE_PROJECT_NAME}
 	qml/NavPage.qml
 	qml/StatsPage.qml
 	qml/StatsRow.qml
+	qml/SummaryPage.qml
+	qml/QuestionOverlay.qml
+	qml/TextButton.qml
+	qml/StopButton.qml
 	qml/MountainIcon.qml
 	qml/TrackCanvas.qml
 	qml/gpx.js
@@ -31,6 +35,7 @@ asteroid_app_qml_module(${CMAKE_PROJECT_NAME}
 	qml/stats.js
 	qml/fixevidence.js
 	qml/heading.js
+	qml/hike.js
 )
 
 set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES PREFIX "")

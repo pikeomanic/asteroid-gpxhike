@@ -19,14 +19,26 @@ import QtQuick
 import org.asteroid.controls
 import org.asteroid.utils
 
-// First page: pick one of the GPX files stored on the watch.
+// First page: pick one of the GPX files stored on the watch. While a hike
+// is running (1.5.0) a stop button lies over the dimmed list: it asks
+// whether to end the hike; the list itself stays usable (tapping the
+// hike's track re-opens it). Questions ("end now?", "continue?") are shown
+// as a modal overlay with "Ja"/"Nein" (QuestionOverlay.qml).
 Item {
     id: page
 
     property string loadErrorText: ""
+    // A hike is running (Play was pressed, main.qml: hike): stop button
+    property bool hikeOngoing: false
+    property string hikeName: ""
+    // Non-empty: modal question with "Ja"/"Nein" over the list
+    property string question: ""
 
     signal selectRequested(var file)
     signal dismissError()
+    signal stopRequested()
+    signal yes()
+    signal no()
 
     ListView {
         id: trackList
@@ -102,5 +114,51 @@ Item {
             anchors.fill: parent
             onClicked: page.dismissError()
         }
+    }
+
+    // Stop button over the list while a hike is running. The dim takes no
+    // touches: the list stays usable below it.
+    Rectangle {
+        anchors.fill: parent
+        color: "#73000000"
+        visible: page.hikeOngoing && page.question === ""
+    }
+    StopButton {
+        id: stopButton
+        objectName: "stopButton"
+        anchors.centerIn: parent
+        visible: page.hikeOngoing && page.question === ""
+        onClicked: page.stopRequested()
+    }
+    Label {
+        anchors {
+            top: stopButton.bottom
+            horizontalCenter: parent.horizontalCenter
+            topMargin: Dims.l(2)
+        }
+        width: Dims.w(70)
+        visible: stopButton.visible
+        horizontalAlignment: Text.AlignHCenter
+        elide: Text.ElideRight
+        font.pixelSize: Dims.l(5)
+        color: "#dddddd"
+        style: Text.Outline
+        styleColor: "#000000"
+        text: page.hikeName
+    }
+
+    // Modal question, above everything else of the page
+    QuestionOverlay {
+        id: questionOverlay
+        objectName: "questionOverlay"
+        anchors.fill: parent
+        visible: page.question !== ""
+        text: page.question
+        //% "Yes"
+        yesText: qsTrId("id-yes")
+        //% "No"
+        noText: qsTrId("id-no")
+        onYes: page.yes()
+        onNo: page.no()
     }
 }

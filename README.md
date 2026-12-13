@@ -94,7 +94,7 @@ getestet für Polar M600 / „pike").
 * Vor dem ersten GPS-Fix wird eine Vorschau des gesamten Tracks angezeigt
   („Warte auf GPS“). Liegt der nächstgelegene Trackpunkt außerhalb des
   Bildschirms, zeigt ein gelber Pfeil am Rand in seine Richtung.
-* **Kartenausrichtung in Gehrichtung** (Experiment, seit 1.4.13): Ist ein
+* **Kartenausrichtung in Gehrichtung** (seit 1.4.13, seit 1.4.16 Basis): Ist ein
   Kurs über Grund bekannt — seit 1.4.14 primär der Kurs des Empfängers
   (RMC), sonst aus den GPS-Positionen —, dreht sich die Karte, sodass die
   **Gehrichtung nach oben** zeigt (course-up); der eigene Positionspunkt
@@ -103,6 +103,29 @@ getestet für Polar M600 / „pike").
   neuen Trackwahl und **in der Pause** (seit 1.4.15) bleibt bzw. wird die
   Karte nordausgerichtet. Details und Grenzen
   unten („Kurs über Grund“).
+* **Wanderung und Fortsetzen** (seit 1.5.0): Eine Wanderung beginnt mit dem
+  ersten **Play** in einem Track und endet **nur ausdrücklich**. Bis dahin
+  hält die App den Track und alles darin Gesammelte (Statistik, letzte
+  Position; später z. B. Herzfrequenz) — auch über Schließen der App, einen
+  Absturz oder Neustart der Uhr (Datensatz in den QSettings, alle 5 min sowie
+  bei Pause, Display-aus, Verlassen der Kartenseite und beim Beenden
+  gesichert).
+  * **Beenden:** Zurück von der Karte zur Trackliste (Wisch/Pfeil) — die
+    Wanderung läuft weiter, die Liste ist abgedunkelt und zeigt in der Mitte
+    einen **Stop-Button** (rot, mit Tracknamen darunter). Tippen → Nachfrage
+    „Wollen Sie die Wanderung nun beenden?“ — **Nein**: zurück zur Karte
+    (pausiert). **Ja**: Zusammenfassung „Wanderung beendet“ mit Trackname,
+    **Dauer** und **gegangenen Kilometern**, unten **OK** → Trackliste, ein
+    neuer Track kann gewählt werden. (Tipp auf den Track der laufenden
+    Wanderung in der Liste: zurück zur Karte, pausiert. Tipp auf einen
+    *anderen* Track: erst die Beenden-Nachfrage.)
+  * **Fortsetzen:** Wurde die App geschlossen und wieder geöffnet, prüft sie
+    beim Start auf eine nicht beendete Wanderung und fragt „Wollen Sie die
+    Wanderung {Name} fortsetzen?“ — **Ja**: Karte mit allen bisherigen Daten
+    (gegangene Kilometer, Dauer, letzte Position als grauer Punkt,
+    „Pausiert“; Play startet das GPS). **Nein**: die Wanderung wird
+    verworfen, ein neuer Track kann gewählt werden. Fehlt die GPX-Datei,
+    wird der Datensatz verworfen (Fehlerhinweis).
 
 ## Abweichungs-Alarm (Off-track)
 
@@ -292,7 +315,7 @@ lösen kein erneutes `do_configure` aus — dann vorher
 3. Play (unten) → GPS wird aktiv, nach dem Fix zentriert die Karte auf die
    eigene Position und skaliert automatisch (mindestens 50 m Radius); sobald
    ein Kurs über Grund bekannt ist, dreht sich die Karte in Gehrichtung
-   (Experiment seit 1.4.13).
+   (seit 1.4.13).
 4. Pause (unten) → GPS aus. Play → weiter.
 5. Zoom-Button (unten links über dem Maßstab) → schaltet zwischen 500 m und 50 m
    um (bleibt so bis zur erneuten Betätigung; eine neue Trackauswahl zeigt
@@ -301,8 +324,15 @@ lösen kein erneutes `do_configure` aus — dann vorher
    Statistikseite (Uhrzeit, Höhe, gegangen, bis Ziel, Dauer, Restzeit);
    Wisch nach rechts → zurück.
 7. Pfeil oben links oder Wischen vom linken Rand → zurück zur Trackliste
-   (GPS wird dabei automatisch gestoppt, die Statistik dieser Wanderung
-   verworfen).
+   (GPS wird gestoppt). War Play gedrückt, **läuft die Wanderung weiter**:
+   Die Liste ist abgedunkelt, in der Mitte steht der **Stop-Button**.
+   Tippen → „Wollen Sie die Wanderung nun beenden?“ → **Nein**: zurück zur
+   Karte (pausiert); **Ja**: Zusammenfassung (Dauer, gegangene Kilometer) →
+   **OK** → Trackliste für den nächsten Track. Ohne Play (nur Vorschau
+   angesehen) ist alles wie zuvor verworfen.
+8. **App geschlossen und wieder geöffnet** (während einer Wanderung):
+   „Wollen Sie die Wanderung {Name} fortsetzen?“ → **Ja**: Karte mit allen
+   Daten, pausiert (Play startet das GPS); **Nein**: Wanderung verworfen.
 
 ## Logik-Tests (ohne Uhr)
 
@@ -310,8 +340,11 @@ lösen kein erneutes `do_configure` aus — dann vorher
 Bounding-Boxes fürs Karten-Culling, die Zustandsmaschine des
 Abweichungs-Alarms, die Wanderungs-Statistik (`stats.js`, Track-Längen,
 Projektions-Fortschritt, `pointAhead`, `pointTriangleDist`, `clipSegment`,
-`fixevidence.js`) und den Kurs über Grund (`heading.js`: Empfängerkurs,
-Positions-Fallback) mit dem Host-Qt aus dem SDK (202 Checks, läuft headless):
+`fixevidence.js`), den Kurs über Grund (`heading.js`: Empfängerkurs,
+Positions-Fallback) und die Wanderung mit Datensatz (`hike.js`: Beginnen,
+Datensatz inkl. laufender Spielzeit, Einlesen/Prüfung mit JSON-typischem
+`null` statt `NaN`, Dauer der Zusammenfassung) mit dem Host-Qt aus dem SDK
+(218 Checks, läuft headless):
 
 ```bash
 SDK=/usr/local/oecore-x86_64/sysroots/x86_64-oesdk-linux
@@ -348,10 +381,16 @@ Box des gedrehten Rechtecks, Culling, Richtungspfeil, courseUp-Flag) und seit 1.
 der Empfängerkurs auf App-Ebene (pending/bestätigt/Stehen ignoriert, keine
 courseChanged-Signale ohne Änderung, Statistikseite öffnet trotz doppeltem
 Wisch nur einmal) und seit 1.4.15 (Pause → nordausgerichtet, Fortsetzen
-north-up bis zum ersten Kurs).
+north-up bis zum ersten Kurs); seit 1.5.0 fährt der Test die ganze
+Wanderung durch (die Trackliste ist jetzt als erste Seite instanziiert):
+Stop-Button über der Liste, Nachfrage mit Ja/Nein, Nein → Karte pausiert,
+Ja → Zusammenfassung mit OK, Start mit Datensatz → Fortsetzen-Frage, Nein
+→ verworfen, Ja → alle Daten zurück, anderer Track → erst beenden,
+fehlende GPX-Datei → Datensatz verworfen.
 Zusätzlich wird die Geometrie aller Beschriftungen
-der Karten- und der Statistikseite gegen die 240-px-Kreisscheibe geprüft.
-133 Checks, ~55 s Laufzeit (die Stubs spiegeln das echte Qt: das QML-`coordinate`
+der Karten-, Statistik-, Nachfrage- und Zusammenfassungsseite gegen die
+240-px-Kreisscheibe geprüft.
+147 Checks, ~70 s Laufzeit (die Stubs spiegeln das echte Qt: das QML-`coordinate`
 hat kein `altitudeValid` — der Test prüft das eigens, seit 1.4.4):
 
 ```bash
@@ -374,7 +413,8 @@ tests/host/run.sh     # erwartet: "SMOKE ALL PASSED"
   loaded - app stayed resident`.
   **Voraussetzung:** gepatchter Launcher (auf beiden Uhren installiert, r1
   der Stock-Launcher schließt die App wie jede andere bei Display-aus; die
-  Wanderungs-Statistik wird dann bei erneuter Trackwahl fortgesetzt, das GPS
+  laufende Wanderung bleibt dabei als Datensatz erhalten — beim nächsten
+  Start fragt die App, ob sie fortgesetzt werden soll, das GPS
   muss neu gestartet werden).
   **Bis 1.4.11 gab es zusätzlich den Helfer `/usr/libexec/gpxhike-keeper`**
   (Resume-Flag, Local-Socket, systemd-User-Unit), der die App nach einem
@@ -418,10 +458,16 @@ tests/host/run.sh     # erwartet: "SMOKE ALL PASSED"
   Verbindungsstück). *Dauer* ist die Summe der Play-Zeit seit dem ersten
   „on track“ (Pausen zählen nicht). *Restzeit* = Reststrecke /
   Durchschnittstempo, erst ab 50 m gegangen und 60 s Dauer (sonst „--“).
-  Die Statistik wird alle 5 Minuten, bei Display-aus und bei Pause in den
-  QSettings gesichert und nach einem App-Neustart fortgesetzt, wenn
-  derselbe Track erneut ausgewählt wird (Record höchstens 12 h alt); wer
-  die Kartenseite verlässt, verwirft sie.
+  Die Statistik ist Teil des Wanderungs-Datensatzes (seit 1.5.0, Schlüssel
+  `hike` in den QSettings): alle 5 Minuten, bei Display-aus, Pause, beim
+  Verlassen der Kartenseite und beim Beenden der App gesichert; beim
+  Fortsetzen einer nicht beendeten Wanderung kommt alles zurück. Verworfen
+  wird sie erst, wenn die Wanderung beendet wird (Stop-Button → Ja →
+  Zusammenfassung) oder beim Start „Nein" zur Fortsetzen-Frage gesagt wird.
+  *Dauer* in der Zusammenfassung = die Spielzeit der Statistik (wie auf der
+  Statistikseite), falls noch kein on-track-Fix vorlag die Zeit seit dem
+  ersten Play. Bis 1.4.16 galten stattdessen ein 12-h-Limit und „Verlassen
+  der Kartenseite verwirft".
 * **Zoom-Toggle** gilt für die laufende Navigation (nicht persistent); die
   erste Betätigung schaltet den automatischen Zoom ab, das Laden eines
   Tracks zeigt wieder den ganzen Track mit automatischem Zoom.
@@ -433,7 +479,7 @@ tests/host/run.sh     # erwartet: "SMOKE ALL PASSED"
   (`DeviceSpecs.hasRoundScreen ? … : …`) sind für runde Uhnen gedacht und
   laufen auf der Pike nicht; dort gelten die eckigen Werte (Maßstab/
   Abstand 5 %/4 % vom Rand, Statusblock gespiegelt dazu in der Ecke).
-* **Kurs über Grund / course-up** (Experiment, seit 1.4.13, `src/qml/heading.js`):
+* **Kurs über Grund / course-up** (seit 1.4.13, Basis seit 1.4.16, `src/qml/heading.js`):
   **Primäre Quelle ist der Kurs des Empfängers** (RMC, `position.directionValid`/
   `direction` — der Provider liefert ihn über sein Velocity-Interface, das
   Qt-Plugin abonniert es direkt beim Provider). Er wird **ohne Tempo-Sperre**
@@ -466,11 +512,12 @@ tests/host/run.sh     # erwartet: "SMOKE ALL PASSED"
   map north-up (paused)`), beim Fortsetzen nordausgerichtet, bis der erste
   Kurs kommt. Das Journal meldet `gpxhike: course N deg from receiver |
   receiver M deg | speed X m/s` und in der Positionszeile `receiver course =
-  N deg at X m/s`. **Kein Umschalter** — Experiment; 1.4.12 (nordausgerichtet,
-  ohne Keeper) liegt für den Vergleich in `gpxhike-dist/experimental/`.
+  N deg at X m/s`. **Kein Umschalter** (immer Gehrichtung, sobald ein Kurs
+  da ist); 1.4.12 (nordausgerichtet, ohne Keeper) liegt für den Vergleich in
+  `gpxhike-dist/experimental/`.
   Bis 1.4.12 war die Karte **nordausgerichtet** (bewusst einfach; „das
-  GPS-Heading beim Wandern ist zu unzuverlässig“) — dieses Experiment
-  prüft das am Handgelenk.
+  GPS-Heading beim Wandern ist zu unzuverlässig“) — die Draußen-Tests vom
+  13.12. haben das widerlegt (seit 1.4.14 der Kurs des Empfängers).
 * Projektion: lokale equirectangular-Näherung um den Kartenmittelpunkt
   (für Wanderdistanzen mehr als genau genug).
 * Batterie: GPS mit 2 Hz bei Display an, alle 10 s bei Display aus. Im

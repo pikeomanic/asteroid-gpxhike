@@ -4,6 +4,7 @@ import "../src/qml/offtrack.js" as OT
 import "../src/qml/stats.js" as ST
 import "../src/qml/fixevidence.js" as FE
 import "../src/qml/heading.js" as HD
+import "../src/qml/hike.js" as HK
 
 // Logic test for gpx.js, offtrack.js and stats.js (GPX parsing, track geometry,
 // formatting, off-track alarm state machine, hike statistics).
@@ -305,6 +306,69 @@ Item {
               && ST.fmtKm(NaN) === "")
         check("st: fmtDuration", ST.fmtDuration(0) === "0:00 h" && ST.fmtDuration(59000) === "0:00 h"
               && ST.fmtDuration(6300000) === "1:45 h" && ST.fmtDuration(36000000) === "10:00 h" && ST.fmtDuration(NaN) === "")
+
+        // --- hike.js: the hike (1.5.0) and its record ----------------------
+        var T1 = 1700000000000
+        var hk = HK.create()
+        check("hk: no hike at first", hk.ongoing === false && hk.path === "" && hk.startedMs === 0)
+        hk = HK.begin({ path: "/home/ceres/gpx/Tour.gpx", name: "Tour" }, T1)
+        check("hk: begin -> ongoing with track and start time",
+              hk.ongoing === true && hk.path === "/home/ceres/gpx/Tour.gpx" && hk.name === "Tour" && hk.startedMs === T1)
+        // Record with statistics that are playing (running interval included by Stats.snapshot)
+        var st = ST.create()
+        ST.onTrack(st, 500, true, T1)
+        ST.onProgress(st, 700)
+        var snap = ST.snapshot(st, T1 + 90000)
+        var rec = HK.record(hk, snap, { lat: 50.1, lon: 8.2, accuracy: 3 }, 612.5, T1 + 90000)
+        check("hk: record holds track, name, start, statistics, position, altitude",
+              rec.trackPath === hk.path && rec.trackName === "Tour" && rec.startedMs === T1 && rec.savedAtMs === T1 + 90000
+              && rec.stats.walkedM === 200 && rec.stats.elapsedMs === 90000 && snap.started === true
+              && rec.lastLat === 50.1 && rec.lastLon === 8.2 && rec.lastAltMsl === 612.5)
+        check("st: snapshot adds the running play interval, serialize does not",
+              ST.serialize(st).elapsedMs === 0 && ST.snapshot(st, T1 + 90000).elapsedMs === 90000 && st.elapsedMs === 0)
+        // Round trip through QSettings (JSON string): NaN becomes null
+        var json = JSON.stringify(HK.record(hk, snap, null, NaN, T1))
+        var back = HK.parse(json)
+        check("hk: parse of a JSON record", back !== null && back.trackPath === hk.path && back.trackName === "Tour"
+              && back.stats.walkedM === 200 && back.lastLat !== back.lastLat && back.lastAltMsl !== back.lastAltMsl,
+              "lastLat=" + back.lastLat + " lastAltMsl=" + back.lastAltMsl)
+        check("hk: parse normalises null (JSON NaN) to NaN, numbers survive",
+              HK.parse('{"trackPath":"/a.gpx","startedMs":null,"lastLat":null,"lastAltMsl":12.5}').startedMs !== HK.parse('{"trackPath":"/a.gpx"}').startedMs
+              && HK.parse('{"trackPath":"/a.gpx","lastAltMsl":12.5}').lastAltMsl === 12.5)
+        check("hk: an already parsed object is accepted too", HK.parse({ trackPath: "/b.gpx", trackName: "B" }).trackName === "B")
+        check("hk: empty and missing records -> null",
+              HK.parse("") === null && HK.parse(null) === null && HK.parse(undefined) === null)
+        check("hk: invalid records -> null",
+              HK.parse("not json") === null && HK.parse("[]") === null && HK.parse("{}") === null
+              && HK.parse('{"trackPath":""}') === null && HK.parse('{"trackPath":5}') === null
+              && HK.parse(42) === null)
+        check("hk: nameOf: trackName, else the file name without extension",
+              HK.nameOf({ trackPath: "/x/y/Tour.gpx", trackName: "Meine Tour" }) === "Meine Tour"
+              && HK.nameOf({ trackPath: "/x/y/Tour.gpx" }) === "Tour"
+              && HK.nameOf({ trackPath: "/x/y/Track.GPX" }) === "Track"
+              && HK.nameOf({ trackPath: "Plain" }) === "Plain")
+        var hkr = HK.fromRecord(back, T1 + 400000)
+        check("hk: fromRecord: ongoing again with the recorded start time",
+              hkr.ongoing === true && hkr.path === hk.path && hkr.name === "Tour" && hkr.startedMs === T1)
+        check("hk: fromRecord without start time takes now",
+              HK.fromRecord({ trackPath: "/c.gpx" }, T1).startedMs === T1)
+        // Duration of the summary: play time once the statistics started,
+        // otherwise the wall time since the first Play
+        check("hk: durationMs",
+              HK.durationMs(hk, { started: true }, 90000, T1 + 400000) === 90000
+              && HK.durationMs(hk, { started: false }, 0, T1 + 400000) === 400000
+              && HK.durationMs({ startedMs: NaN }, { started: false }, 0, T1) === 0
+              && HK.durationMs(hk, { started: true }, NaN, T1 + 10) === 10)
+        // Stats.restore with a JSON record (null instead of NaN)
+        var rst = ST.restore(JSON.parse(JSON.stringify(ST.serialize(ST.create()))))
+        check("st: restore of a not-started record -> fresh", rst.started === false)
+        var rnull = ST.restore({ started: true, progress: null, refProgress: null, walkedM: null, elapsedMs: null })
+        check("st: restore handles null (JSON NaN) fields",
+              rnull.started === true && (rnull.progress !== rnull.progress) && rnull.walkedM === 0 && rnull.elapsedMs === 0)
+        var rok = ST.restore({ started: true, progress: 700, startAlong: 500, refProgress: 700, walkedM: 200, elapsedMs: 90000 })
+        check("st: restore round trip keeps the values",
+              rok.progress === 700 && rok.startAlong === 500 && rok.refProgress === 700 && rok.walkedM === 200
+              && rok.elapsedMs === 90000 && isNaN(rok.playSinceMs))
 
         // --- pointAhead: walking along the track from a nearest point ------
         // (the map moves the direction arrow ahead with it). At the equator

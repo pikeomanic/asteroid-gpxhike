@@ -5,8 +5,24 @@ distance to the nearest point on the track."
 LICENSE = "GPL-3.0-only"
 LIC_FILES_CHKSUM = "file://LICENSE;md5=84dcc94da3adb52b53ae4fa38fe49e5d"
 
-PV = "1.4.16"
+PV = "1.5.0"
 PE = "1"
+# 1.5.0: "Fortsetzen" (resume): a hike starts with the first Play of a track
+#         and ends only explicitly. Track list with a running hike: dimmed,
+#         stop button in the centre -> "Wollen Sie die Wanderung nun beenden?"
+#         (Ja/Nein modal); Nein -> back to the track view (paused); Ja ->
+#         summary (track name, duration, km walked) with OK -> track list.
+#         The record (track, name, start time, statistics incl. the running
+#         play interval, last position, altitude) is persisted in QSettings
+#         ("hike") every 5 min, on pause, display-off, leaving the page and at
+#         shutdown (Component.onDestruction). App start with a record: "Wollen
+#         Sie die Wanderung <name> fortsetzen?" -- Ja -> track view with all
+#         data (paused, grey dot from the last position), Nein -> record
+#         dropped. Another track while a hike runs asks to end it first.
+#         New: hike.js (pure), TextButton, StopButton, QuestionOverlay,
+#         SummaryPage; 6 new IDs in 9 catalogs (de en fr es it nl pt pl sv).
+#         Replaces the 12-h statistics restore of 1.4.0. Tests: 218 logic,
+#         147 smoke.
 # 1.4.16: the "N" symbol (orbiting the position dot in course-up mode) is
 #         gone on request after the third outdoor test ("very good"); the
 #         heading beak on the dot stays, TrackCanvas.courseUp tells whether

@@ -27,6 +27,7 @@ import "offtrack.js" as OffTrack
 import "stats.js" as Stats
 import "fixevidence.js" as FixEvidence
 import "heading.js" as Heading
+import "hike.js" as Hike
 
 Application {
     id: app
@@ -191,48 +192,55 @@ Application {
     }
 
     // ---------- hike statistics (stats page) ----------
-    // Pure state in stats.js; see there for the definitions. The record is
-    // persisted (throttled) so that it survives the app being closed while
-    // navigating (stock launcher without the keep-resident patch, crash):
-    // it is restored when the same track is selected again within
-    // restoreMaxAgeMs, and dropped when the user leaves the navigation
-    // page.
+    // Pure state in stats.js; see there for the definitions. The values are
+    // part of the hike record (see below) and live as long as the hike.
     property var stats: Stats.create()
     property var trackLengths: null       // GPXJS.trackLengths() of the loaded track
-    readonly property int restoreMaxAgeMs: 12 * 3600 * 1000
-    readonly property string statsSettingKey: "hikeStats"
 
-    function restoreStats(path) {
-        stats = Stats.create()
-        var rec = gpxFiles.settingValue(statsSettingKey, "")
-        if (rec === "")
-            return
-        try {
-            rec = typeof rec === "string" ? JSON.parse(rec) : rec
-        } catch (e) {
-            console.log("gpxhike: stats record unreadable, starting fresh")
-            return
-        }
-        if (!rec || rec.trackPath !== path || !rec.savedAtMs
-                || Date.now() - rec.savedAtMs > restoreMaxAgeMs)
-            return
-        stats = Stats.restore(rec.stats)
-        console.log("gpxhike: stats restored, elapsed =", Math.round(stats.elapsedMs / 1000), "s")
+    // ---------- the hike (since 1.5.0) ----------
+    // A hike starts with the first Play of a track and ends only explicitly:
+    // back on the track list a stop button asks "end now?", "Ja" shows a
+    // summary with duration and kilometres. Everything collected meanwhile
+    // (statistics, last position; later e.g. heart rate) is held with the
+    // hike -- across closing the app, lipstick killing it or a reboot: the
+    // record is persisted (QSettings, key hikeSettingKey; every 5 minutes,
+    // on pause, display-off and leaving the page) and the next start asks
+    // whether to continue the hike. Pure helpers: hike.js. `hike` is always
+    // REASSIGNED (new object = change signal for the SelectPage).
+    property var hike: Hike.create()
+    readonly property string hikeSettingKey: "hike"
+    property var pendingRecord: null       // the record behind the start question
+    // Non-empty: modal question over the track list (SelectPage.question)
+    property string question: ""
+    property int questionKind: 0
+    readonly property int questionEnd: 1            // stop button pressed
+    readonly property int questionEndForOther: 2    // another track chosen while a hike runs
+    readonly property int questionContinue: 3       // app start: continue the hike?
+    // Values of the summary page (shown after ending a hike)
+    property var summary: { "name": "", "durationText": "--", "walkedText": "--" }
+
+    function loadHikeRecord() {
+        return Hike.parse(gpxFiles.settingValue(hikeSettingKey, ""))
     }
 
-    function persistStats() {
-        if (!stats.started)
+    function persistHike() {
+        if (!hike.ongoing || !track)
             return
-        gpxFiles.setSetting(statsSettingKey, JSON.stringify({
-            "trackPath": track ? track.path : "",
-            "savedAtMs": Date.now(),
-            "stats": Stats.serialize(stats)
-        }))
+        gpxFiles.setSetting(hikeSettingKey, JSON.stringify(
+                                Hike.record(hike, Stats.snapshot(stats, Date.now()),
+                                            position, lastAltitude, Date.now())))
     }
 
-    function clearStats() {
-        stats = Stats.create()
-        gpxFiles.setSetting(statsSettingKey, "")
+    function beginHike() {
+        hike = Hike.begin(track, Date.now())
+        console.log("gpxhike: hike started,", hike.name)
+        persistHike()
+    }
+
+    function endHike() {
+        hike = Hike.create()
+        gpxFiles.setSetting(hikeSettingKey, "")
+        console.log("gpxhike: hike ended")
     }
 
     // Total length of the loaded track (meters), NaN without one
@@ -651,9 +659,9 @@ Application {
             if (track !== null)
                 displayOffWithTrack = true
         }
-        // Cheap moment to save the hike statistics (the app is about to idle)
+        // Cheap moment to save the hike record (the app is about to idle)
         if (!displayOn)
-            persistStats()
+            persistHike()
     }
 
     // Background: the flat mesh of the Application type animates its
@@ -677,17 +685,17 @@ Application {
             flatMesh.animated = !navPageOpen
     }
 
-    // Hike statistics: persisted every five minutes while navigating (and
-    // on display-off/pause), so lipstick closing the app costs at most that.
-    // Started with the navigation, not with the first on-track fix: the
-    // inner fields of the stats object do not notify, persistStats() itself
-    // returns early until the statistics have started.
+    // Hike record: persisted every five minutes while navigating (and on
+    // pause, display-off, leaving the page and at shutdown), so closing the
+    // app costs at most that. persistHike() returns early without a hike.
     Timer {
         interval: 5 * 60 * 1000
         running: app.navigating
         repeat: true
-        onTriggered: app.persistStats()
+        onTriggered: app.persistHike()
     }
+    // Graceful teardown (lipstick closing the app): last chance to save
+    Component.onDestruction: persistHike()
 
     // ---------- off-track alarm ----------
     // Pure state machine in offtrack.js: it only sees the distance to the
@@ -844,12 +852,21 @@ Application {
             viewRadius = Math.max(minR, d / 0.7)
     }
 
-    function selectTrack(file) {
+    // Loads a track into the track view. `record` (optional): the hike record
+    // of a running hike on this track -> its statistics and last position
+    // are continued (selectTrack is called from the list handler, from
+    // "Nein" on the end question and from "Ja" on the continue question).
+    function selectTrack(file, record) {
         loadError = ""
         var text = gpxFiles.readTextFile(file.path)
         var t = text ? GPXJS.parseGpx(text) : null
         if (!t) {
             loadError = qsTrId("id-load-error")
+            if (record) {
+                // The track of the hike is gone: nothing left to continue
+                console.log("gpxhike: track of the hike missing - record dropped:", file.path)
+                endHike()
+            }
             return
         }
         t.fileName = file.name
@@ -872,11 +889,28 @@ Application {
         lastAccuracy = NaN
         accuracyCurrent = false
         resetOffTrack()
-        // New hike: the course-up map starts north-up until the first
-        // accepted displacement (heading.js)
+        // The course-up map starts north-up until the first course sample
         heading = Heading.create()
         course = NaN
-        restoreStats(file.path)
+        // Statistics and last position of the running hike of this track,
+        // fresh otherwise (no hike yet, or one on another track -- that case
+        // never reaches here, see onSelectRequested). The restored position
+        // only centres the map (grey dot, "Paused"); the first real fix
+        // takes over.
+        if (record && hike.ongoing && record.trackPath === file.path) {
+            stats = Stats.restore(record.stats)
+            if (isFinite(record.lastLat) && isFinite(record.lastLon)) {
+                position = { "lat": record.lastLat, "lon": record.lastLon, "accuracy": NaN,
+                             "reliable": false, "alt": NaN, "altValid": false }
+                hasFix = true
+            }
+            if (isFinite(record.lastAltMsl))
+                lastAltitude = record.lastAltMsl
+            console.log("gpxhike: hike continued: elapsed =", Math.round(stats.elapsedMs / 1000),
+                        "s, walked =", Math.round(stats.walkedM), "m")
+        } else {
+            stats = Stats.create()
+        }
         // A (re)loaded track is first shown completely; the zoom toggle
         // applies from then on for this navigation session only.
         zoomManual = false
@@ -910,6 +944,13 @@ Application {
         gpsRestartTimer.stop()
         navigating = true
         Stats.setPlaying(stats, true, Date.now())
+        // The first Play of this track starts the hike (1.5.0): from now on
+        // the track and everything collected belong to the hike until it is
+        // ended explicitly on the track list.
+        if (!hike.ongoing)
+            beginHike()
+        else
+            persistHike()
         // North-up until the first course of this play phase: the pause
         // shows the map north-up, the receiver's course sets it again with
         // the first fix that carries one, the fallback starts measuring anew.
@@ -931,13 +972,26 @@ Application {
         fixWatch.stop()
         gpsEnabled = true
         Stats.setPlaying(stats, false, Date.now())
-        persistStats()
+        persistHike()
     }
 
-    // Called when the navigation page is popped (back swipe or arrow)
+    // Called when the navigation page is popped (back swipe or arrow). With
+    // a hike running (1.5.0) that is NOT the end: the record keeps the track
+    // and the data, the track list shows the stop button, tapping the
+    // track again continues (paused). Without a hike (Play never pressed)
+    // everything is dropped as before.
     function leaveNavPage() {
         navigating = false
         resetOffTrack()
+        if (hike.ongoing)
+            persistHike()
+        clearRuntimeState()
+        stats = Stats.create()
+        gpxFiles.rescan()
+    }
+
+    // The loaded track and everything derived from it (not the hike record)
+    function clearRuntimeState() {
         track = null
         trackLengths = null
         overview = null
@@ -946,18 +1000,84 @@ Application {
         nearestPoint = null
         distanceToTrack = NaN
         course = NaN
+        heading = Heading.create()
         navPageOpen = false
         navItem = null
-        // The hike is over: the statistics of this track start anew next time
-        clearStats()
-        gpxFiles.rescan()
     }
 
-    // The app always starts at the track list. (<= 1.4.11 could jump straight
-    // into navigation here when the keeper had left a resume flag behind;
-    // with the launcher keeping the app resident there is no restart during
-    // a hike any more, and a flag could only make the next manual start
-    // skip the track list.)
+    // ---------- ending and continuing a hike (1.5.0) ----------
+
+    // Stop button on the track list, or another track chosen while a hike
+    // runs (the hike has to be ended first)
+    function askEndHike(kind) {
+        questionKind = kind
+        //% "Do you want to end the hike now?"
+        question = qsTrId("id-end-hike-question")
+    }
+
+    // App start: an unfinished hike asks whether to continue
+    function checkHikeAtStart() {
+        pendingRecord = loadHikeRecord()
+        if (!pendingRecord)
+            return
+        questionKind = questionContinue
+        //% "Do you want to continue the hike %1?"
+        question = qsTrId("id-resume-hike-question").arg(Hike.nameOf(pendingRecord))
+        console.log("gpxhike: unfinished hike found:", pendingRecord.trackPath)
+    }
+
+    // "Ja"
+    function answerYes() {
+        var kind = questionKind
+        question = ""
+        questionKind = 0
+        if (kind === questionContinue) {
+            var rec = pendingRecord
+            pendingRecord = null
+            hike = Hike.fromRecord(rec, Date.now())
+            selectTrack({ "name": hike.name, "path": rec.trackPath }, rec)
+        } else {
+            finishHike()
+        }
+    }
+
+    // "Nein"
+    function answerNo() {
+        var kind = questionKind
+        question = ""
+        questionKind = 0
+        if (kind === questionContinue) {
+            // Not continued: the hike is dropped, a new track can be chosen
+            pendingRecord = null
+            endHike()
+        } else if (kind === questionEnd) {
+            // Back to the track view of the hike (paused)
+            selectTrack({ "name": hike.name, "path": hike.path }, loadHikeRecord())
+        }
+        // questionEndForOther: stay on the list, the hike goes on
+    }
+
+    // "Ja" on "end now?": the hike is over, the summary is shown. Asked from
+    // the track list, so the track is not loaded: the values come from the
+    // record (its elapsed time is the snapshot incl. the running interval).
+    function finishHike() {
+        var rec = loadHikeRecord()
+        var st = rec ? Stats.restore(rec.stats) : Stats.create()
+        var walked = st.started ? st.walkedM : 0
+        summary = { "name": hike.name,
+                    "durationText": Stats.fmtDuration(Hike.durationMs(hike, st, st.elapsedMs, Date.now())),
+                    "walkedText": Stats.fmtKm(walked) }
+        console.log("gpxhike: hike finished:", summary.durationText + ",", summary.walkedText)
+        endHike()
+        navigating = false
+        resetOffTrack()
+        clearRuntimeState()
+        stats = Stats.create()
+        layerStack.push(summaryLayer)
+    }
+
+    // The app starts at the track list. If a hike was not ended (record in
+    // the settings), the list asks whether to continue it (1.5.0).
     Component.onCompleted: {
         console.log("gpxhike: battery", gpxFiles.batteryPercent, "%")
         console.log("gpxhike: screen", Screen.width + "x" + Screen.height, "round =", DeviceSpecs.hasRoundScreen,
@@ -966,6 +1086,7 @@ Application {
         gpxFiles.setBatteryPolling(displayOn)
         findFlatMesh()
         console.log("gpxhike: started, lastTrack =", gpxFiles.lastTrackPath)
+        checkHikeAtStart()
     }
 
     // ---------- pages ----------
@@ -981,7 +1102,8 @@ Application {
             // navItem is assigned right after push(), i.e. after this signal
             console.log("gpxhike: layers =", layers.length,
                         layers.length === 0 ? "(track list)"
-                        : (layers.length === 1 ? "(navigation page on top)"
+                        : (layers.length === 1 ? (layers[0].durationText !== undefined ? "(summary page on top)"
+                                                                  : "(navigation page on top)")
                            : "(statistics page on top)"))
             if (currentLayer === null && app.track !== null)
                 app.leaveNavPage()
@@ -992,8 +1114,36 @@ Application {
         id: selectLayer
         SelectPage {
             loadErrorText: app.loadError
-            onSelectRequested: (file) => app.selectTrack(file)
+            hikeOngoing: app.hike.ongoing
+            hikeName: app.hike.name
+            question: app.question
+            onSelectRequested: (file) => {
+                if (app.hike.ongoing && file.path !== app.hike.path) {
+                    // Another track while a hike is running: one hike at a
+                    // time, the running one has to be ended first
+                    app.askEndHike(app.questionEndForOther)
+                } else {
+                    // The hike's own track: continue it (paused); otherwise
+                    // a fresh track
+                    app.selectTrack(file, app.hike.ongoing ? app.loadHikeRecord() : null)
+                }
+            }
             onDismissError: app.loadError = ""
+            onStopRequested: app.askEndHike(app.questionEnd)
+            onYes: app.answerYes()
+            onNo: app.answerNo()
+        }
+    }
+
+    // Summary after ending a hike (main.qml: finishHike): plain layer on the
+    // stack; "OK" pops it, the back gesture works as well (the hike is
+    // already ended when the page appears).
+    Component {
+        id: summaryLayer
+        SummaryPage {
+            trackName: app.summary.name
+            durationText: app.summary.durationText
+            walkedText: app.summary.walkedText
         }
     }
 
