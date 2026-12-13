@@ -6,12 +6,35 @@ about a second whenever the source was started while the geoclue master
 already had a valid provider -- i.e. on every stop/start of the source
 (pause/resume of a navigation app). The master-less broadcast match that the
 plugin uses until the first fix kept working across provider restarts, so
-use it always; a real stop now also drops it.
+use it always; stopUpdates() drops it at once (r2: deferred to the request
+timer, which every incoming update restarts, the source kept delivering
+for up to 30 s after a stop), cleanupSatelliteSource() too.
 
 Upstream-Status: Inappropriate [AsteroidOS/hybris-specific behaviour]
---- a/qgeosatelliteinfosource_geocluemaster.cpp
-+++ b/qgeosatelliteinfosource_geocluemaster.cpp
-@@ -243,50 +243,26 @@
+
+--- a/qgeosatelliteinfosource_geocluemaster.cpp	2026-12-13 11:25:25.782514055 +0100
++++ b/qgeosatelliteinfosource_geocluemaster.cpp	2026-12-13 12:05:29.092691806 +0100
+@@ -127,6 +127,19 @@
+ 
+     m_running = false;
+ 
++    // (asteroid-gpxhike) Regular updates ended: drop the broadcast match at
++    // once. Leaving it to cleanupSatelliteSource() -- deferred until the
++    // request timer fires, which every incoming update restarts -- let the
++    // source keep delivering for up to 30 s after stopUpdates() while the
++    // provider was still relaying the shutting-down chip.
++    if (m_satellitesChangedConnected) {
++        QDBusConnection conn = QDBusConnection::sessionBus();
++        conn.disconnect(QString(), QString(), QStringLiteral("org.freedesktop.Geoclue.Satellite"),
++                        QStringLiteral("SatelliteChanged"), this,
++                        SLOT(satelliteChanged(const QDBusMessage&)));
++        m_satellitesChangedConnected = false;
++    }
++
+     // Only stop positioning if single update not requested.
+     if (!m_requestTimer.isActive()) {
+         cleanupSatelliteSource();
+@@ -243,50 +256,26 @@
  {
      Q_UNUSED(name);
      Q_UNUSED(description);
@@ -79,7 +102,7 @@ Upstream-Status: Inappropriate [AsteroidOS/hybris-specific behaviour]
      }
  }
  
-@@ -321,6 +297,17 @@
+@@ -321,6 +310,17 @@
  
  void QGeoSatelliteInfoSourceGeoclueMaster::cleanupSatelliteSource()
  {

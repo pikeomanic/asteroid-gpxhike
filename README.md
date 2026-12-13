@@ -173,9 +173,10 @@ getestet für Polar M600 / „pike").
 
 ## Satellitenanzeige und GPS-Takt
 
-* **Qt-Plugin gepatcht (seit 1.5.1):** `qtpositioning-geoclue` r1 (Patch
+* **Qt-Plugin gepatcht (seit 1.5.1):** `qtpositioning-geoclue` r2 (Patch
   `0001-satellite-always-broadcast.patch` im Repo unter `yocto/appends/`,
-  IPK im Dist) abonniert die Satelliten-Signale immer als **Broadcast**.
+  IPK im Dist) abonniert die Satelliten-Signale immer als **Broadcast** und
+  trennt die Subscription sofort bei Stop.
   Das Stock-Plugin (r0) wechselte sobald der geoclue-Master einen gültigen
   Provider meldete (draußen: nach dem ersten Fix) auf eine
   provider-spezifische D-Bus-Verbindung — und genau diese lief nach jedem
@@ -184,8 +185,9 @@ getestet für Polar M600 / „pike").
   SAT grau, Alarm pausiert, obwohl die Positionen weiterkamen (Journal
   13.12. 11:15 + 11:16). Drinnen (kein Fix, Broadcast-Modus) trat es nicht
   auf. Der Patch ist auf der Uhr mit einem Start-Stopp-Start-Testprogramm
-  verifiziert (Sat-Updates 2 Hz ohne Unterbrechung); der Draußen-Beweis ist
-  der nächste Pause/Play-Test.
+  verifiziert (Sat-Updates 2 Hz ohne Unterbrechung; r2: nach Stop sofort
+  Stille) und durch den Draußen-Test 13.12. 11:42–11:55 bestätigt (mehrere
+  Pause/Play- und Listen-Runden, 0× „stale").
 * Die Sat-Quelle (`SatelliteSource`) läuft **durchgehend**, solange die
   Navigation läuft — bewusst unabhängig vom Display. Bis 1.4.2 wurde sie mit
   jedem Display-aus/-an ein- und ausgeschaltet; das geoclue-Plugin baut dabei
@@ -262,7 +264,7 @@ auf der Uhr kann sie nicht aus dem Nichts auflösen — es braucht eine
 **kuratierte IPK-Menge mit geprüfter Abhängigkeits-Schließung**:
 
 ```
-~/asteroidos/gpxhike-dist/            # 10 IPKs + install.sh + verify.sh (App 1.5.1, qtpositioning-geoclue r1)
+~/asteroidos/gpxhike-dist/            # 10 IPKs + install.sh + verify.sh (App 1.5.2, qtpositioning-geoclue r2)
 ./install.sh                          # läuft ÜBER ADB (kein ssh nötig)
 ```
 
@@ -332,7 +334,11 @@ lösen kein erneutes `do_configure` aus — dann vorher
    eigene Position und skaliert automatisch (mindestens 50 m Radius); sobald
    ein Kurs über Grund bekannt ist, dreht sich die Karte in Gehrichtung
    (seit 1.4.13).
-4. Pause (unten) → GPS aus. Play → weiter.
+4. Pause (unten) → GPS aus, die Karte nordausgerichtet; **Punkt, Höhe und
+   Abstand werden grau wie bei Empfangsverlust** (seit 1.5.2 — bis 1.5.1
+   blieben sie grün, weil der letzte Fix weiter als „aktuell" zählte), die
+   Position selbst bleibt als Kartenmitte. Play → weiter; die alte Position
+   bleibt grau, bis der erste neue Fix da ist.
 5. Zoom-Button (unten links über dem Maßstab) → schaltet zwischen 500 m und 50 m
    um (bleibt so bis zur erneuten Betätigung; eine neue Trackauswahl zeigt
    wieder den ganzen Track).
@@ -405,11 +411,12 @@ Ja → Zusammenfassung mit OK, Start mit Datensatz → Fortsetzen-Frage, Nein
 → verworfen, Ja → alle Daten zurück, anderer Track → erst beenden,
 fehlende GPX-Datei → Datensatz verworfen; seit 1.5.1 Chevron auf der Liste
 (zurück zur Karte) und auf der Statistikseite (zurück zur Karte), Name der
-Wanderung = Dateiname.
+Wanderung = Dateiname; seit 1.5.2 Pause = Punkt/Höhe/Abstand grau und Play
+mit grauer Alt-Position bis zum ersten Fix.
 Zusätzlich wird die Geometrie aller Beschriftungen
 der Karten-, Statistik-, Nachfrage- und Zusammenfassungsseite gegen die
 240-px-Kreisscheibe geprüft.
-150 Checks, ~70 s Laufzeit (die Stubs spiegeln das echte Qt: das QML-`coordinate`
+152 Checks, ~70 s Laufzeit (die Stubs spiegeln das echte Qt: das QML-`coordinate`
 hat kein `altitudeValid` — der Test prüft das eigens, seit 1.4.4):
 
 ```bash

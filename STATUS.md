@@ -1,6 +1,19 @@
 # Projektstatus asteroid-gpxhike
 
-> Stand: 13.12.2026, 11:40 — **Fehler nach dem Draußen-Test von 1.5.1 an der Wurzel behoben: Nach jedem
+> ⚠️ **Draußen-Tests: Ich bin dabei NICHT live dabei** (Nutzer, 13.12.: das USB-Kabel ist zu kurz für die
+> ADB-Verbindung). Draußen-Test → danach Uhr ran, **Journal von der Uhr ziehen** (`journalctl … | grep gpxhike`,
+> ohne `--user`, Pitfall 33) und auswerten; nichts per adb streamen. Das gilt für jeden Praxistest.
+>
+> Stand: 13.12.2026, 12:15 — **Draußen-Test mit dem gepatchten Plugin bestanden (11:42–11:55: mehrere
+> Pause/Play- und Listen-Runden, 313 Satellitenzeilen, 0× „stale"). Zwei Kleinigkeiten behoben: (a) App
+> **1.5.2**: Pause = kein aktueller Fix → Punkt, Höhe, Abstand grau wie bei Empfangsverlust (bis 1.5.1
+> blieben sie grün); Play hält die Alt-Position grau bis zum ersten neuen Fix. (b) Plugin
+> **`qtpositioning-geoclue` r2**: Broadcast-Subscription wird sofort bei Stop getrennt (r1: bis zu 30 s
+> weitere Signale nach Pause, da der Timer von jedem Update neu gestartet wurde). Beides auf Uhr 1
+> installiert (App-IPK ersetzt 1.5.1 im Haupt-Dist, Plugin r2 ersetzt r1; verify.sh ok; Nutzer-Instanz
+> pausiert weiter gelaufen → 1.5.2 greift nach dem nächsten Start). Tests Logik 219/219, Smoke 152/152.
+> Nutzerfrage nach Klick-Verzögerung: unten (Abschnitt 1.5.2) eingeordnet.**
+> Zuvor 11:40 — **Fehler nach dem Draußen-Test von 1.5.1 an der Wurzel behoben: Nach jedem
 > Stop/Start der Satellitenquelle (Pause → Play, Trackliste → Pfeil → Play) lieferte sie ~1 s und verstummte
 > → 15 s später „satellite info is stale“, SAT grau, Alarm pausiert (Positionen kamen weiter). Ursache im
 > Stock-Qt-Plugin `qtpositioning-geoclue` r0: ohne Fix abonniert es den Satelliten-Broadcast (zuverlässig),
@@ -96,6 +109,65 @@
 > durchgetestet: Start bei Play, Socket-Verbindung, Self-Exit bei User-Beenden, Relaunch nach lipstick-Kill im
 > Display-aus, Self-Exit ohne App). Vorher 1.4.1-r1 (Feedback-Runde: Track komplett sichtbar, Pfeil zur
 > Statistik, Statistik-Start/Stetigkeit). Logiktests 97/97, UI-Smoke-Test 71/71.**
+
+## ✅ 13.12.2026 — Draußen-Test mit Plugin-Patch bestanden; 1.5.2 (Pause = grau) + Plugin r2
+
+### Workflow-Hinweis (Nutzer, bitte dauerhaft merken)
+- **Ich kann bei Draußen-Tests nicht live dabei sein** (USB-Kabel zu kurz für adb). Ablauf: Nutzer testet
+  ungekabelt → Uhr danach anstecken → ich ziehe das Journal (`journalctl --no-pager --since … | grep gpxhike`,
+  ohne `--user`, Pitfall 33) und werte aus. Kein Streaming, kein Live-Eingriff. (Stand 11.12. schon als
+  Nebennotiz; jetzt als feste Regel.)
+
+### Draußen-Test 1.5.1 + Plugin r1 (PID 5935, 11:42–11:55)
+- 11:42:27 Start → Fortsetzen-Frage („unfinished hike found") → 11:42:32 „hike continued: elapsed = 685 s"
+  → Play 11:42:35 → Fix/Evidenz → **Satellitenzeilen durchgehend** (313 in der Session), Pause 11:43:25 →
+  Play 11:43:31 → Liste 11:44:30 → Pfeil → Play 11:44:36 → … → Pause 11:52:31: **0× „satellite info is
+  stale"**, Evidenz nur bei echtem „only 3 satellites with signal" (schwaches Signal, korrekt).
+  `app stayed resident` bei jedem Display-aus. → **Plugin-Fix draußen bestätigt.**
+- Nutzer: „Super, jetzt läuft es!"
+
+### 1.5.2 — Pause = kein aktueller Fix (Commit folgt)
+- Nutzer: „Bei Pause draußen wird SAT grau, aber Punkt, Höhe und Abstand nicht; drinnen (kein Empfang)
+  werden alle grau — so soll es auch bei Pause sein."
+- Ursache: `fixReliable = hasFix && !fixTimedOut && position.reliable` — unabhängig von `navigating`;
+  bei Pause stoppt die Quelle ohne Timeout → der letzte Fix blieb „aktuell" (grün). SAT/Genauigkeit sind
+  bei Pause ohnehin **ausgeblendet** (`visible: navigating`) — das war das „grau".
+- Fix: `fixReliable` verlangt `navigating` → Pause: Punkt grau, Höhe grau mit letztem Wert, Abstand in
+  Punktfarbe grau (Position bleibt Kartenmitte) — identisch zum Empfangsverlust. **Play:** `fixTimedOut =
+  hasFix` → die Alt-Position bleibt grau, bis der erste neue Fix der Play-Phase kommt (sonst wäre eine
+  Stunde alter Fix sofort wieder grün); „fix back after N s" nur mit bekannter `lastFixMs`.
+- Tests: Logik 219/219, Smoke **152/152** (+2: Pause → Punkt/Höhe/Abstand grau, Statistikseite Höhe grau
+  im Pause-Zustand; Play → Alt-Position grau bis zum ersten Fix). Build ohne Warnungen; IPK md5 544c7495…
+  im Haupt-Dist (1.5.1 ersetzt). **Installiert 12:05** (`1:1.5.2-r1`, `.so` d35e858a… = Build); die
+  pausierte Nutzer-Instanz (5935) blieb unberührt → greift nach dem nächsten Start.
+
+### Plugin `qtpositioning-geoclue` r2 — Subscription-Ende sofort bei Stop
+- Journal-Befund: nach Pause 11:52:31 kamen noch bis 11:53:01 Satelliten-Signale an. Ursache: der Patch r1
+  trennte die Broadcast-Match erst im verzögerten `cleanupSatelliteSource()` — der Request-Timer wird aber
+  von jedem eingehenden Update neu gestartet, feuert also solange nicht, wie der Provider noch liefert
+  (r9: bis zu 30 s nach dem Stopp, der Chip sendet beim Abschalten weiter). Harmlos (SAT-Label bei Pause
+  unsichtbar), aber unnötige App-Wake-ups.
+- r2: `stopUpdates()` trennt die Match sofort (patch-Datei neu generiert, 3 Hunks; `PR = "r2"`). Build,
+  IPK md5 d5ac14e1… im Haupt-Dist (r1 ersetzt, verify.sh ok), **Installiert 12:09** (`.so` f32c1517… =
+  Build). Harness `/tmp/sattest` erneut: **nach Stop sofort sat +0**, nach Start wieder 2 Hz (80 Updates).
+  Uhr aufgeräumt (Harness + Logs gelöscht).
+
+### Nutzerfrage: Verzögerung beim Klicken (Chevrons, Play/Pause) — „systembedingt?"
+- Einordnung: **größtenteils ja, teils unser App-Main-Thread.**
+  1. **Eingabepfad der Uhr:** Touch → MCE/lipstick → Wayland → Qt-Eingabe; auf der Pike (Quad A7 1,2 GHz,
+     Governor `ondemand`, 92 % der aktiven Zeit im untersten Takt — Messung 10.12.) läuft die CPU im
+     Leerlauf oft mit 598 MHz und braucht einige zehn ms zum Hochtakten. Ein Tipp, der aus dem Idle kommt,
+     trifft eine langsame CPU → spürbare 100–300 ms, bevor QML überhaupt reagiert.
+  2. **LayerStack-Animationen:** Seiten-Push/Pop animieren ~200–300 ms (`pushAnimX`, `swipeAnimation`) —
+     die Aktion „erscheint" erst nach der Animation, auch wenn der Handler sofort läuft.
+  3. **App-Main-Thread bei 2 Hz:** jeder Fix löst `nearestOnTrack` über den ganzen Track + Canvas-Repaint
+     (Software-Raster) aus; bei langen Tracks einige ms bis einige zehn ms. Ein Tipp, der genau in so eine
+     Arbeit fällt, wartet darauf. Bei 2 Hz ist die Chance klein, aber „oft etwas Delay" passt zu
+     1 + 2.
+- Was man tun könnte (nicht gemacht): Ticks/Handler mit Zeitstempeln loggen (`Date.now()` im onClicked vs.
+  Journal-Eintrag), CPU-Governor (`performance`/`interactive` testweise), Canvas-Repaint auf einen
+  Thread-Anteil reduzieren (Schwerpunkt bleibt die Kernel-/Compositor-Seite). Messbar nur am Handgelenk
+  mit Zeitstempeln — auf Wunsch.
 
 ## ✅ 13.12.2026 — Draußen-Test 1.5.1: „30 s Funktion, dann SAT grau" → Qt-Plugin `qtpositioning-geoclue` r1
 
@@ -1954,12 +2026,12 @@ sofort sichtbar (kein closeClient im Journal).
 |---|---|
 | App-Quellcode | `/home/heino/asteroidos/apps/asteroid-gpxhike` (dieses Repo) |
 | Bitbake-Rezept | `~/asteroidos/asteroid-build/build/workspace/recipes/asteroid-gpxhike/asteroid-gpxhike_git.bb` (qt6-cmake + externalsrc, baut direkt aus dem Repo) |
-| Fertiges IPK | `~/asteroidos/asteroid-build/build/tmp/deploy/ipk/armv7vehf-neon/asteroid-gpxhike_<PV>-r<n>_armv7vehf-neon.ipk` (aktuell 1.5.0-r1); offizielle IPKs im Haupt-Dist `~/asteroidos/gpxhike-dist/`, Versuchsstände 1.4.12–1.4.16 archiviert in `…/experimental/` (+ Windows) |
-| GPS-Runtime-IPKs | `~/asteroidos/gpxhike-dist/` — kuratierte Installationsmenge (10 IPKs + install.sh + verify.sh; App dort 1.5.1, `qtpositioning-geoclue` r1 gepatcht) |
+| Fertiges IPK | `~/asteroidos/asteroid-build/build/tmp/deploy/ipk/armv7vehf-neon/asteroid-gpxhike_<PV>-r<n>_armv7vehf-neon.ipk` (aktuell 1.5.2-r1); offizielle IPKs im Haupt-Dist `~/asteroidos/gpxhike-dist/`, Versuchsstände 1.4.12–1.4.16 archiviert in `…/experimental/` (+ Windows) |
+| GPS-Runtime-IPKs | `~/asteroidos/gpxhike-dist/` — kuratierte Installationsmenge (10 IPKs + install.sh + verify.sh; App dort 1.5.2, `qtpositioning-geoclue` r2 gepatcht) |
 | Launcher-Patch (Keep-alive) | Uhr: `asteroid-launcher` r2 (beide Uhren); Vorlage: Repo `yocto/appends/asteroid-launcher/` = `~/asteroidos/asteroid-build/build/workspace/appends/asteroid-launcher/` |
 | Build-Logs | `/tmp/gpxhike-build*.log` (flüchtig) |
 | Logik-Tests | `tests/gpxtest.qml` (219 Checks, headless via SDK-`qml`, siehe README) |
-| UI-Smoke-Test | `tests/host/run.sh` (echtes QML gegen Stub-Module, 150 Checks, ~70 s) |
+| UI-Smoke-Test | `tests/host/run.sh` (echtes QML gegen Stub-Module, 152 Checks, ~70 s) |
 | AsteroidOS-Wissenskorpus | `~/asteroidos/asteroid-rag` (Clone von github.com/moWerk/asteroid-rag, s. unten) |
 | GPS-Rechte-Unit (reboot-stabil) | Uhr: `/etc/systemd/system/geoclue-hybris-gpsperms.service`; Vorlage: `~/asteroidos/asteroid-build/build/workspace/appends/geoclue-provider-hybris-hal/` (Provider-bbappend r7) |
 | EPO (AGPS) | Uhr: `/data/misc/gps/EPO.DAT` + `/usr/bin/mtk-gps-epo` (+ `.service/.timer`); Vorlagen im selben appends-Ordner; Upstream: AsteroidOS/meta-smartwatch PR #382 |
@@ -2160,7 +2232,8 @@ Neu bauen bei Bedarf:
     `start()`; nach vielen start/stop-Zyklen `error = 0` (AccessError). Quelle deshalb nie toggeln.
     **13.12.: die Wurzel war der Moduswechsel des Plugins (Broadcast → provider-spezifisch nach dem
     ersten Fix; ein Neustart im spezifischen Modus verstummt nach ~1 s) — mit `qtpositioning-geoclue`
-    r1 (Patch, immer Broadcast) ist Stop/Start unkritisch; Pitfall damit nur noch für r0.**
+    r1 (Patch, immer Broadcast) ist Stop/Start unkritisch; Pitfall damit nur noch für r0. r2 trennt die
+    Subscription zudem sofort bei Stop (r1: bis 30 s Nachlauf-Signale).**
 
 31. **MTK-HAL `used_in_fix_mask` ist unzuverlässig** (0–2 „in use“ bei 11 in view und 1–2 m Genauigkeit):
     „Satelliten in Use“ nie als Fix-/Empfangskriterium verwenden, nur die Genauigkeit des Fixes (`fixReliable`).

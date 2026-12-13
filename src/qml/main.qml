@@ -93,7 +93,11 @@ Application {
     property int fixTimeoutOverrideMs: 0      // host tests only
     readonly property int fixTimeoutMs: fixTimeoutOverrideMs > 0 ? fixTimeoutOverrideMs
         : (gpsIntervalMs > 5000 ? 25000 : 15000)     // 10 s rate: two fixes + margin
-    readonly property bool fixReliable: hasFix && !fixTimedOut
+    // ... and only while navigating: paused means no current fix -- dot,
+    // altitude and distance turn grey like on a reception loss (13.12.,
+    // user's wish; until 1.5.1 only the SAT label disappeared, which is
+    // hidden while paused anyway, and the last fix stayed green).
+    readonly property bool fixReliable: hasFix && !fixTimedOut && navigating
                                        && position !== null && position.reliable === true
 
     // Altitude from the GPS fix. Only trusted with a reliable fix whose
@@ -363,7 +367,7 @@ Application {
             app.gpsError = ""
             app.hasFix = true
             app.gpsRestarts = 0
-            if (app.fixTimedOut)
+            if (app.fixTimedOut && app.lastFixMs > 0)
                 console.log("gpxhike: fix back after", Math.round((now - app.lastFixMs) / 1000), "s")
             app.fixTimedOut = false
             fixWatch.restart()
@@ -933,7 +937,10 @@ Application {
         lastFixMs = 0
         staleFixRejects = 0
         lastFixReliable = false
-        fixTimedOut = false
+        // The position on screen is from before the pause (maybe an hour
+        // ago): it stays grey ("not current") until the first new fix of this
+        // play phase arrives, instead of turning green again on Play.
+        fixTimedOut = hasFix
         altitudeLogged = false
         fixWatch.stop()
         gpsRestarts = 0

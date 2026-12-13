@@ -631,6 +631,18 @@ Item {
             check("paused: map north-up again (user's wish, 1.4.15)",
                   isNaN(app.course) && isNaN(canvas().rotationDeg) && canvas().courseUp === false,
                   "course=" + app.course)
+            // Paused = no current fix (1.5.2): like a reception loss, dot,
+            // altitude and distance grey; the position itself stays (map centre)
+            check("paused: position dot, altitude and distance grey like on a reception loss (1.5.2)",
+                  app.fixReliable === false && app.hasFix === true
+                  && app.positionColor === app.posColorNoRecv && canvas().userColor === app.posColorNoRecv
+                  && app.altitudeCurrent === false && Math.abs(app.lastAltitude - 600) < 0.01
+                  && findLabel(navPage(), "600 m") !== null
+                  && findLabel(navPage(), "600 m").color === app.posColorNoRecv
+                  && byName(navPage(), "distanceLabel") !== null
+                  && byName(navPage(), "distanceLabel").text !== ""
+                  && byName(navPage(), "distanceLabel").color === app.posColorNoRecv,
+                  "altitude colour=" + (findLabel(navPage(), "600 m") ? findLabel(navPage(), "600 m").color : "?"))
             check("paused: elapsed time frozen", !isFinite(app.stats.playSinceMs) && app.stats.elapsedMs > 15000,
                   "elapsedMs=" + app.stats.elapsedMs)
             root.pausedElapsed = app.stats.elapsedMs
@@ -697,6 +709,11 @@ Item {
         case 25:
             check("restart: idle until on track", app.offTrack.state === 0)
             check("restart: north-up until the first course of this play phase", isNaN(app.course))
+            // Play after a pause: the old position stays grey ("not current")
+            // until the first new fix arrives, instead of turning green again
+            check("restart: old position grey until the first new fix (1.5.2)",
+                  app.fixTimedOut === true && app.fixReliable === false && app.hasFix === true
+                  && app.positionColor === app.posColorNoRecv && app.altitudeCurrent === false)
             TestProbe.emitFix(50.0100, 8.0000, 0)                // off track immediately
             break
         case 26:
@@ -1034,10 +1051,12 @@ Item {
             if (/^\d\d:\d\d$/.test(labels[i].text))
                 hasClock = true
             if (labels[i].text === "600 m")
-                hasAlt = (labels[i].color === app.posColorOnTrack)
+                hasAlt = (labels[i].color === app.posColorNoRecv)
         }
         check("stats page: current time", hasClock)
-        check("stats page: altitude shown in green", hasAlt)
+        // Paused while the stats page is opened in the test: the altitude is
+        // shown in grey (no current fix since 1.5.2), not green
+        check("stats page: altitude shown in grey while paused", hasAlt)
         var aicS = collect(sp, function(o) { return o.objectName === "altitudeIcon" })
         var altS = findLabel(sp, "600 m")
         check("stats page: mountain in front of the altitude",

@@ -30,12 +30,12 @@ patch and its bbappend are therefore part of the build input — restore
 them together with the app recipe.
 
 **Satellite source dependency (since app 1.5.1):** `qtpositioning-geoclue`
-(package revision r1) is patched to always use the broadcast match for
+(package revision r2) is patched to always use the broadcast match for
 `SatelliteChanged`. The stock plugin (r0) switched to a provider-specific
 subscription once the geoclue master had a valid provider, and that
 subscription stopped delivering after about a second on every stop/start
 of the source (pause/resume of the app) — SAT grey, alarm paused after 15 s.
-The patched plugin IPK is part of the dist (`qtpositioning-geoclue_1.0-r1`).
+The patched plugin IPK is part of the dist (`qtpositioning-geoclue_1.0-r2`).
 
 ## Restoring the release build input
 
@@ -65,7 +65,7 @@ bitbake asteroid-gpxhike geoclue-provider-hybris-hal asteroid-launcher qtpositio
 # -> build/tmp/deploy/ipk/armv7vehf-neon/asteroid-gpxhike_1.4.12-r1_armv7vehf-neon.ipk
 #    build/tmp/deploy/ipk/armv7vehf-neon/geoclue-provider-hybris-hal_+git0+6d13f89535-r9_armv7vehf-neon.ipk
 #    build/tmp/deploy/ipk/armv7vehf-neon/asteroid-launcher_2.1+179+git0+30c4f3b066-r2_armv7vehf-neon.ipk
-#    build/tmp/deploy/ipk/armv7vehf-neon/qtpositioning-geoclue_1.0-r1_armv7vehf-neon.ipk
+#    build/tmp/deploy/ipk/armv7vehf-neon/qtpositioning-geoclue_1.0-r2_armv7vehf-neon.ipk
 ```
 
 ## Snapshotting after changes
@@ -83,6 +83,6 @@ cp $W/appends/qtpositioning-geoclue/* yocto/appends/qtpositioning-geoclue/
 
 Version pins in the recipe: `PV` (app version), `PR` (package revision).
 The provider's revision is `PR` in its bbappend (r9 since 12.12.2026), the
-launcher's `PR = "r2"` and the Qt geoclue plugin's `PR = "r1"` in their
+launcher's `PR = "r2"` and the Qt geoclue plugin's `PR = "r2"` in their
 bbappends (`appends/asteroid-launcher_git.bbappend`,
 `appends/qtpositioning-geoclue.bbappend`).

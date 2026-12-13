@@ -4,6 +4,33 @@ All versions are built with the AsteroidOS Qt 6 toolchain for the Polar M600
 ("pike"). `r<n>` is the package revision of the same version. Logic tests =
 `tests/gpxtest.qml`, UI smoke test = `tests/host/run.sh` (see README).
 
+## 1.5.2 (13.12.2026) — paused means no current fix; qtpositioning-geoclue r2
+
+* **Outdoor test of 1.5.1 with the patched plugin (11:42–11:55): everything
+  works** — several pause/play and list/chevron rounds, satellite data
+  throughout (313 lines), 0× "satellite info is stale". The keep-alive
+  held across the display-off phases too.
+* **Pause = no current fix.** Outdoors, Pause only let the SAT label
+  disappear (it is hidden while paused anyway); position dot, altitude and
+  distance stayed green because the last fix kept counting as "reliable".
+  `fixReliable` now needs `navigating`: paused shows the same grey as a
+  reception loss (dot, altitude with its last value, distance), the
+  position stays as the map centre. **Play after a pause keeps the old
+  position grey until the first new fix** of the play phase
+  (`fixTimedOut = hasFix` at start) instead of turning green again with a
+  fix from an hour ago; the "fix back after N s" log only with a known
+  last fix time.
+* **qtpositioning-geoclue r2:** `stopUpdates()` drops the broadcast match
+  at once. With r1 it was left to the deferred cleanup (request timer, which
+  every incoming update restarts), so the source kept delivering for up to
+  30 s after a stop while the provider was still relaying the shutting-down
+  chip — harmless, but needless wake-ups. Verified with the harness: after
+  stop immediately silent, after start 2 Hz again.
+* Tests: 219 logic, 152 smoke (+2: paused → dot/altitude/distance grey,
+  stats page altitude grey while paused; Play → old position grey until the
+  first fix). Installed on watch 1 (app 1.5.2-r1, plugin 1.0-r2); the main
+  dist holds both (verify.sh OK).
+
 ## 1.5.1a (13.12.2026) — satellite source fixed at the root: qtpositioning-geoclue r1
 
 * **Outdoor test of 1.5.1:** map → list (stop symbol) → chevron → map

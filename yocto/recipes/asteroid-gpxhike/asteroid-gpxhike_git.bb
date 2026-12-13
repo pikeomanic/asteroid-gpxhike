@@ -5,8 +5,18 @@ distance to the nearest point on the track."
 LICENSE = "GPL-3.0-only"
 LIC_FILES_CHKSUM = "file://LICENSE;md5=84dcc94da3adb52b53ae4fa38fe49e5d"
 
-PV = "1.5.1"
+PV = "1.5.2"
 PE = "1"
+# 1.5.2: paused = no current fix. On Pause (outdoors, reception) only the
+#         SAT label disappeared (it is hidden while paused anyway); the
+#         position dot, the altitude and the distance stayed green because
+#         the last fix kept counting as "reliable". fixReliable now needs
+#         navigating: paused shows the same grey as a reception loss (dot,
+#         altitude with its last value, distance), the position stays as the
+#         map centre. Play after a pause keeps the old position grey until
+#         the first new fix of the play phase (fixTimedOut = hasFix at
+#         start), instead of turning green again with a fix from an hour ago.
+#         Tests: 219 logic, 152 smoke.
 # 1.5.1: three small wishes after the first wrist test of 1.5.0 ("works
 #         great"): (a) the dimmed track list with a running hike gets a
 #         forward chevron (ios-arrow-forward, top right, like the navigation
