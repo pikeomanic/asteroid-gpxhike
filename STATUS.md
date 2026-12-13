@@ -1,6 +1,15 @@
 # Projektstatus asteroid-gpxhike
 
-> Stand: 12.12.2026, 17:00 — 🔒 Release 1.4.10 eingefroren (Tag `v1.4.10`). **Danach 1.4.11 (nicht auf der Uhr, IPK im
+> Stand: 13.12.2026, 08:25 — **1.4.13 auf Uhr 1 installiert (Headless-Ladetest sauber, keine QML-Fehler;
+> Nutzer-Praxistest am Handgelenk offen). Zwei Experimente auf Nutzerwunsch: 1.4.12 = Keep-alive nur
+> noch über den Launcher-Patch, der gpxhike-keeper ist entfernt (Binary, Unit, Resume-Flag, Socket,
+> MCE-DBus in der App, Qt6::DBus-Link); Launcher-Patch + bbappend liegen jetzt als Yocto-Snapshot im
+> Repo (`yocto/appends/asteroid-launcher/`). 1.4.13 = Karte in Gehrichtung (course-up): der Kurs kommt
+> aus den GPS-Positionen (neues `heading.js`), weil der geoclue-Master kein Velocity weiterreicht
+> (`position.directionValid` wird nie wahr — im Quelltext belegt); `TrackCanvas.metrics()` dreht die
+> Abbildung, ein „N“ kreist um den eigenen Punkt. Kein Umschalter (Experiment); 1.4.12 liegt für den
+> A/B-Vergleich neben 1.4.13 in `~/asteroidos/gpxhike-dist/experimental/` (Linux + Windows). Tests:
+> Logik 188/188, Smoke 124/124.** Zuvor 12.12.2026, 17:00 — 🔒 Release 1.4.10 eingefroren (Tag `v1.4.10`). **Danach 1.4.11 (nicht auf der Uhr, IPK im
 > Dist): Lokalisierung — bis 1.4.10 zeigte jede Uhr ohne deutschen Katalog (en_GB eingeschlossen, also Uhr 1) rohe IDs
 > wie „id-stat-walked" statt Text; jetzt englischer Rückfallkatalog + Locale-Katalog in richtiger Reihenfolge, 9
 > Sprachen (de en fr es it nl pt pl sv); Host-Test gegen die echten .qm bestätigt.** Details zum Release:
@@ -43,6 +52,157 @@
 > durchgetestet: Start bei Play, Socket-Verbindung, Self-Exit bei User-Beenden, Relaunch nach lipstick-Kill im
 > Display-aus, Self-Exit ohne App). Vorher 1.4.1-r1 (Feedback-Runde: Track komplett sichtbar, Pfeil zur
 > Statistik, Statistik-Start/Stetigkeit). Logiktests 97/97, UI-Smoke-Test 71/71.**
+
+## 🧭 13.12.2026 — 1.4.13: Karte in Gehrichtung (course-up aus GPS-Positionen) — Experiment
+
+### Nutzerwunsch
+- „Die Darstellung des Tracks im Play-Modus ist zur Zeit nach Norden ausgerichtet. Versuche einmal, diesen
+  über die GPS Daten in Gehrichtung auszurichten.“ (zunächst als Experiment)
+
+### Befund: Der Kurs des Empfängers erreicht die App nicht
+- Kette im Quelltext geprüft: HAL `gps.pike.so` setzt `GPS_LOCATION_HAS_BEARING` aus RMC (draußen alle
+  Callbacks `flags = 31`, 12.12.); Provider `hallocationbackend.cpp` → `loc.setDirection(location->bearing)`;
+  `HybrisProvider::emitLocationChanged()` emittiert `VelocityChanged` **vor** `PositionChanged`; das
+  Qt-Plugin (`qgeopositioninfosource_geocluemaster.cpp`) hängt `Direction`/`GroundSpeed` an die nächste
+  Position — **aber nur, wenn das Signal ankommt, und der geoclue-Master-Client (0.12.99, `src/client.c`)
+  implementiert kein Velocity**: `master-provider.c` sagt es selbst („TODO: implement velocity“), in
+  `src/` taucht „velocity“ nur in master-provider.* auf. Beleg im Journal vom 12.12. (Qt-Plugin-Debug):
+  `QGeoPositionInfo(…, HorizontalAccuracy=5.6, VerticalAccuracy=5.6)` — kein `Direction`, kein `GroundSpeed`.
+  → `position.directionValid` ist in der App **nie** wahr. Die Positions-Logzeile zeigt jetzt
+  `no receiver course` (bzw. `receiver course = N deg`, falls ein künftiger geoclue-Patch das liefert).
+
+### Umsetzung (PV 1.4.13, PR r1; Commit 82d0b65)
+- **`src/qml/heading.js`** (neu, rein, getestet): Kurs über Grund aus aufeinanderfolgenden Positionen.
+  Zustand `{ course, pending, anchorLat, anchorLon, anchorMs }`. `onFix(state, {lat, lon, ms, accuracy,
+  reliable})`: nur Fixes mit Evidenz; erster Fix setzt den Anker; ein Kursschritt braucht **≥ 10 m Weg
+  vom Anker** (`MIN_DIST_M`, mit der Genauigkeit wachsend: 2,5 × accuracy, max **30 m**) — die Position
+  zappelt um Meter, eine Peilung über wenige Meter ist Rauschen; unter **0,5 m/s** über diese Strecke
+  steht man (Drift) → kein Kurs, neuer Anker; erste Peilung = Kurs; Peilung innerhalb **60°** → zur Hälfte
+  eingerechnet (`SMOOTH 0.5`); größere Abweichung → `pending`, erst wenn die **nächste** Strecke innerhalb
+  **45°** ebenso zeigt, wird übernommen (sonst Ausreißer, Kurs unverändert) — ein einzelner schlechter Fix
+  dreht die Karte nie; Fix ohne Evidenz → nur Anker zurücksetzen (keine Strecke über eine Schein-Fix-Phase);
+  `reanchor()` bei Play (Pause/Resume: Kurs bleibt, Messstrecke neu); `display(shown, course)` lässt den
+  angezeigten Kurs nur in Schritten ≥ **2°** springen (kein Repaint für Grad-Rauschen; die Differenz wird
+  gegen den angezeigten Wert akkumuliert).
+- **`TrackCanvas.qml`**: neue Property `rotationDeg` (Kurs in Grad, NaN = nordausgerichtet; `onRotationDegChanged`
+  → `schedulePaint`). `metrics()` rechnet jetzt mit (east, north) in Pixeln und dreht:
+  `x = cx + e·cos r − n·sin r`, `y = cy − (e·sin r + n·cos r)` (Kurs 90 = Osten oben, Norden links);
+  die lat/lon-Box des Sichtfensters ist die **umschreibende Box des gedrehten Rechtecks** (vier Ecken
+  invers gedreht) — bei r = 0 exakt die alte achsenparallele Box, damit stimmt das Culling weiter.
+  `px(lon)/py(lat)` wurden durch `x(lat, lon)/y(lat, lon)` ersetzt (alle Aufrufstellen umgestellt;
+  der Smoke-Test fand einen vergessenen Ein-Argument-Aufruf in `arrowPlacement().direction()` — der Pfeil
+  hatte sonst keine Richtung mehr). Symbole (Flagge, Buchstaben) bleiben aufrecht. Neu: `northMarker()`
+  („N“ in dunkler Scheibe r 7 px, 10 px fett) kreist 19 px um den eigenen Punkt Richtung Norden, der Punkt
+  bekommt eine Richtungsspitze (Spitze 14 px über Mitte) — beides nur bei course-up, als Letztes gezeichnet
+  (darf den Pfeil-Schwanz verdecken, wenn Norden voraus liegt).
+- **`NavPage.qml`**: Property `course` → `TrackCanvas.rotationDeg`. **`main.qml`**: `heading`-Zustand +
+  `course` (NaN = nordausgerichtet); Einspeisung pro akzeptiertem Fix nach der Drossel, vor dem Log;
+  `selectTrack` → Zustand neu + `course = NaN`; `startNavigation` → `reanchor`; `leaveNavPage` → `course = NaN`;
+  Log `gpxhike: course N deg -> map course-up | none -> map north-up` (die Zeile beim Start ist der
+  Initialwert-Write 0 → NaN, harmlos). `src/CMakeLists.txt`: `qml/heading.js` im qml_module.
+- **Kein Umschalter** (bewusst, Experiment): Vor dem ersten Kurs und nach neuer Trackwahl nordausgerichtet;
+  sonst course-up. Vergleich: 1.4.12 (nordausgerichtet, ebenfalls ohne Keeper).
+- Verzögerungen (prinzipiell, ohne Kompass): ~7 s nach dem Start (10 m), ~15 s nach einer scharfen Kurve
+  (zwei Strecken à 10 m); Stehen dreht nicht. Parameter sind Konstanten oben in `heading.js`.
+
+### Tests
+- Logik **188/188** (+27 `heading.js`: Peilung/angDiff/minDist, 9 m ohne Kurs, 12 m → Kurs, Geradeaus,
+  Einzel-Ausreißer pending → verworfen, echte Kurve pending → bestätigt, Glättung 10° → 5°, Drinnen 0,1 m/s
+  ohne Drehung, 0,6 m/s zählt / 0,4 m/s nicht, über Norden 350 → 10, 180°-Kehre, 12-m-Genauigkeit → 30 m nötig,
+  Fix ohne Evidenz re-anchort, reanchor hält den Kurs, Anzeige-Quantum). **Fallstrick (Pitfall 34):** Funktionsdeklarationen
+  im selben Scope werden gehoistet — mein Test-Helper `near()` überschrieb den bestehenden `near()` der
+  Clip-Tests (9 FAIL) → `hdNear`. Walks müssen am **Anker** starten (der Anker hinkt bis zu einem Fix hinterher,
+  sonst mischen sich Richtungen) und die Schwelle nicht exakt treffen (10,0 m ± Float).
+- Smoke **124/124** (+14): echte Canvas-Kopie isoliert geladen (`import "qml"`): nordausgerichtet ohne Kurs
+  (Osten rechts, Norden oben, kein N), 90 → Osten oben/Norden links/Mitte fix, 180 → Norden unten, Sichtfenster-
+  Box: 130 m östlich (1,3 Radien) nordausgerichtet weggecullt, bei 45° in der umschreibenden Box und auf dem
+  Canvas, kurzes Segment dort wird gedreht gezeichnet / nordausgerichtet nicht, Richtungspfeil wandert auch in
+  der gedrehten Karte vor den Punkt (90 → nach links), N-Marker links/oben; App-Ebene: kein Kurs → nordausgerichtet,
+  nach 1-km-Sprung nach Süden `course = 180`, Canvas folgt, N unter dem Punkt, neue Trackwahl → nordausgerichtet.
+  `qmllint`: keine neuen Warnungen (TrackCanvas 40 → 38, NavPage 196 → 195).
+
+### Build / IPK
+- PV 1.4.13, PR r1; `bitbake -c clean` + Build ohne Warnungen (qmlcachegen: `heading`-Strings im `.so`).
+  IPK `asteroid-gpxhike_1.4.13-r1_armv7vehf-neon.ipk` (193 712 B, md5 **2efbe7e7…**, sha256 2d443202…) in
+  `~/asteroidos/gpxhike-dist/experimental/` (mit `SHA256SUMS`) und
+  `C:\Users\Heino\gpxhike-dist\experimental\`. Der Haupt-Dist bleibt bei 1.4.11 (Experimente getrennt).
+
+### Uhr 1: 1.4.13 installiert (08:17) + Headless-Ladetest ✅
+- Vorher: keine App, kein Keeper, App `1:1.4.10-r1`, Launcher r2, Display aus. `opkg install` (IPK per adb
+  aus dem Windows-Ordner): „Upgrading asteroid-gpxhike (1:1.4.10-r1) to (1:1.4.13)“, **„Removing obsolete file
+  /usr/libexec/gpxhike-keeper“ und „…/asteroid-gpxhike-keeper.service“**, „Configuring asteroid-gpxhike“, Exit 0.
+- Verifiziert: `.so` md5 **26964d79…** = `packages-split` des Builds; 9 `.qm`; Keeper-Binary/Unit weg;
+  `systemctl --user is-enabled asteroid-gpxhike-keeper` = **not-found**, is-active inactive; keine Prozesse.
+- Headless (`systemd-run --user --unit=gpxhike-check --collect /usr/bin/asteroid-gpxhike`, Display aus):
+  `gpxhike: translations: locale "en_GB" loaded - English fallback loaded` (→ 1.4.11 wirkt auf Uhr 1),
+  `layers = 0 (track list)`, `screen 240x240 round = false machine = pike`, `started, lastTrack =
+  /home/ceres/gpx/meine-wanderung.gpx`, **keine QML-Fehler** (nur die bekannten booster-/invoker-Meldungen
+  `sailjaild1`, `oom_score_adj` und die wl_buffer-Abbauwarnungen). Die Instanz lief > 60 s mit Display-aus
+  unangetastet (ohne Track — wie am 12.12. nach dem Launcher-Neustart), dann `systemctl --user stop`.
+  Zustand 08:20: keine App, keine Unit, Display aus; `asteroid-gpxhike.instance(.lock)` in `/run/user/1000`
+  = normal (Einzelninstanz, wird beim nächsten Start wiederverwendet).
+- **Neuer Pitfall 33:** `journalctl --user … | grep gpxhike` zeigt die Booster-App-Zeilen **nicht** (nur mce
+  & Co.). Ohne `--user` und mit `_PID=<pid>` sind sie da (`asteroid-gpxhike[480]: qml: gpxhike: …`), oder
+  `systemctl --user status gpxhike-check -l`. Die PID steht in `ps` (`/usr/lib/asteroid-gpxhike.so`), die
+  Unit nennt nur den invoker.
+
+### Am Handgelenk zu prüfen (Nutzer)
+1. **Keep-alive:** Track laden → Play → Display aus (> 5 s) → wecken: App weiter in der Navigation (kein
+   Neustart, kein Fensterrahmen, kein Sprung in die Trackliste). Journal dann
+   `gpxhike: back from display-off with the track loaded - app stayed resident`; während der Wanderung kein
+   zweites `gpxhike: started`; kein `gpxhike-keeper` mehr. Voraussetzung Launcher r2 (beide Uhren).
+2. **Course-up:** draußen loslaufen → nach ~10 m dreht die Karte in Gehrichtung, „N“ kreist um den eigenen
+   Punkt. Journal `gpxhike: course N deg -> map course-up`, Positionszeile `course = N deg` + `no receiver
+   course`. Achten auf: Zappeln beim Geradeausgehen, Verhalten in Kurven/Serpentinen (~20 m Hinterherhinken),
+   Stehen (keine Drehung), nach Pause/Resume, Lesbarkeit des N und des Richtungspfeils.
+3. Gefällt course-up nicht: **1.4.12** installieren (`opkg install --force-downgrade`, experimental-Ordner)
+   oder zurück auf 1.4.11 (Keeper) aus `gpxhike-dist`. Tipp auf das Icon während die App resident ist: die
+   neue Instanz bittet die alte zum Beenden → Start an der Trackliste (Statistik der Wanderung wird beim
+   erneuten Wählen desselben Tracks fortgesetzt) — bewusst so.
+
+## 🧭 13.12.2026 — 1.4.12: Keep-alive nur noch über den Launcher-Patch (Keeper entfernt) — Experiment
+
+### Nutzerentscheidung
+- „Es scheint, als sei der Patch für Lipstick die am besten funktionierende Methode, die App auch bei Display
+  off am Laufen zu halten. Wir benötigen dann die zweite Methode über den Keeper nicht mehr. Bau diesen
+  einmal experimentell aus.“ → Ausgebaut als **1.4.12** (Commit 5345b0f): App ohne Keeper, nur noch Patch.
+
+### Was entfernt wurde / was bleibt
+- Weg: `src/keeper.cpp`, `src/asteroid-gpxhike-keeper.service`, CMake-Target + Unit-Install, Resume-Flag
+  (`hasResumeFlag/setResumeFlag/resumeFlagPath`), Keeper-Socket/-Retry/`systemctl`-Start, MCE-DBus-Abo und
+  `shutdown()` in `GpxFileList`, `gpxhikeReplacing`-Property, `Qt6::DBus`-Link (die App linkt nur noch
+  `Qt6::Network` für die Einzelninstanz). Die App startet immer an der Trackliste (kein Resume-Sprung).
+- Bleibt: `syncOverrides()` (`setOverridesSystemGestures(track !== null)`, Re-Sync bei jedem Layer-Wechsel)
+  = der App-Teil des Patch-Vertrags; Einzelninstanz-Schutz (jetzt der Fall „Tipp auf das Icon, während die
+  App resident ist“); Statistik-Persistenz (wird bei erneuter Trackwahl desselben Tracks fortgesetzt).
+- Neu: `displayOffWithTrack` — bei Display-an nach einer Display-aus-Phase mit geladenem Track erscheint
+  `gpxhike: back from display-off with the track loaded - app stayed resident` (erscheint nur, wenn die
+  Instanz die Aus-Phase wirklich überlebt hat = Feldbeweis für den Patch).
+- Rezept: `FILES` ohne Keeper/Unit; postinst räumt Altlasten ≤ 1.4.11 auf (Unit disable/stop, daemon-reload,
+  Resume-Flag löschen — opkg entfernt Binary + Unit selbst als „obsolete“, auf Uhr 1 beim Upgrade auf 1.4.13
+  gesehen). **Launcher-Patch + bbappend jetzt im Repo** (`yocto/appends/asteroid-launcher/`, Tabelle/Restore/
+  Snapshot in `yocto/README.md`) — die App hängt damit vom gepatchten Launcher ab.
+- Patch-Pfad im Quelltext verifiziert: lipstick `topmostWindowRequestsGesturesDisabled` ←
+  `window.overridesSystemGestures` (wird per `zasteroid_gesture_surface_v1`-Request in
+  `LipstickCompositorWindow` gesetzt und bleibt für die Lebensdauer des Fensterobjekts);
+  `Application_p::setOverridesSystemGestures` sendet nur bei Wertwechsel (early return) und bindet die
+  Gesture-Surface einmalig an das erste `wl_surface` — ein erneutes Setzen desselben Werts sendet nichts,
+  ein App-seitiges Re-Assert bringt also nichts (unterlassen). Ohne Patch (Stock-Launcher) schließt lipstick
+  die App wie jede andere 5 s nach Display-aus (Statistik-Record wird bei erneuter Trackwahl wiederhergestellt,
+  GPS muss neu gestartet werden).
+- Smoke 110/110 (+2: Stub ohne Resume-API, Override-Flag hält über Display-aus, Instanz nach dem Wecken
+  dieselbe); Logik 161/161 unverändert. Build ohne Warnungen; IPK md5 **dced88a4…** (184 310 B) in
+  `gpxhike-dist/experimental/`. **Nicht auf einer Uhr installiert** (1.4.13 ist die Obermenge und drauf).
+
+### Nächste Schritte
+- [ ] **Praxistest 1.4.13 am Handgelenk (Nutzer):** Keep-alive (s. o.) und course-up (s. o.).
+- [ ] Course-Urteil: gefällt es → Umschalter (z. B. Doppel-Tipp auf die Karte) oder dauerhaft, Parameter
+      (`MIN_DIST_M`, `SMOOTH`, `TURN_DEG`) justieren; gefällt es nicht → 1.4.12 als Basis
+      (`git revert 82d0b65` bzw. IPK aus experimental/).
+- [ ] 1.4.13 auf Uhr 2 beim nächsten Anstecken (Launcher r2 ist dort drauf; Voraussetzung für Keep-alive).
+- [ ] Kurs direkt vom Empfänger erst, wenn der geoclue-Master Velocity implementiert (Patch in `client.c`/
+      master-provider) — nicht angefasst; die Logzeile `receiver course = …` zeigt, wenn es je ankommt.
+- [ ] Alt: Master-Use-after-free-Spam, Provider-Zeitstempel aus der Systemuhr, Geoid im Provider.
 
 ## ✅ 12.12.2026 — Uhr 2: GPS ohne Fix (EPO ok, Verdacht RF-Strecke) + Launcher-Patch r2 installiert
 
@@ -1431,11 +1591,12 @@ sofort sichtbar (kein closeClient im Journal).
 |---|---|
 | App-Quellcode | `/home/heino/asteroidos/apps/asteroid-gpxhike` (dieses Repo) |
 | Bitbake-Rezept | `~/asteroidos/asteroid-build/build/workspace/recipes/asteroid-gpxhike/asteroid-gpxhike_git.bb` (qt6-cmake + externalsrc, baut direkt aus dem Repo) |
-| Fertiges IPK | `~/asteroidos/asteroid-build/build/tmp/deploy/ipk/armv7vehf-neon/asteroid-gpxhike_1.0.0-r1_armv7vehf-neon.ipk` |
-| GPS-Runtime-IPKs | `~/asteroidos/gpxhike-dist/` — kuratierte Installationsmenge (10 IPKs + install.sh + verify.sh) |
+| Fertiges IPK | `~/asteroidos/asteroid-build/build/tmp/deploy/ipk/armv7vehf-neon/asteroid-gpxhike_<PV>-r1_armv7vehf-neon.ipk` (aktuell 1.4.13); Experimente 1.4.12/1.4.13 auch in `~/asteroidos/gpxhike-dist/experimental/` (+ Windows) |
+| GPS-Runtime-IPKs | `~/asteroidos/gpxhike-dist/` — kuratierte Installationsmenge (10 IPKs + install.sh + verify.sh; App dort noch 1.4.11) |
+| Launcher-Patch (Keep-alive) | Uhr: `asteroid-launcher` r2 (beide Uhren); Vorlage: Repo `yocto/appends/asteroid-launcher/` = `~/asteroidos/asteroid-build/build/workspace/appends/asteroid-launcher/` |
 | Build-Logs | `/tmp/gpxhike-build*.log` (flüchtig) |
-| Logik-Tests | `tests/gpxtest.qml` (55 Checks, headless via SDK-`qml`, siehe README) |
-| UI-Smoke-Test | `tests/host/run.sh` (echtes QML gegen Stub-Module, 69 Checks, ~45 s) |
+| Logik-Tests | `tests/gpxtest.qml` (188 Checks, headless via SDK-`qml`, siehe README) |
+| UI-Smoke-Test | `tests/host/run.sh` (echtes QML gegen Stub-Module, 124 Checks, ~50 s) |
 | AsteroidOS-Wissenskorpus | `~/asteroidos/asteroid-rag` (Clone von github.com/moWerk/asteroid-rag, s. unten) |
 | GPS-Rechte-Unit (reboot-stabil) | Uhr: `/etc/systemd/system/geoclue-hybris-gpsperms.service`; Vorlage: `~/asteroidos/asteroid-build/build/workspace/appends/geoclue-provider-hybris-hal/` (Provider-bbappend r7) |
 | EPO (AGPS) | Uhr: `/data/misc/gps/EPO.DAT` + `/usr/bin/mtk-gps-epo` (+ `.service/.timer`); Vorlagen im selben appends-Ordner; Upstream: AsteroidOS/meta-smartwatch PR #382 |
@@ -1465,6 +1626,10 @@ sofort sichtbar (kein closeClient im Journal).
       die App danach über das Resume-Flag neu, GPS-Lücke von ein paar Sekunden).
       Stand 1.4.2: der Keeper-Relaunch ist sauber (nur nach lipstick-Kill im Display-aus, +1 s verzögert);
       am Handgelenk prüfen, ob der legitime Relaunch noch den CSD-Rahmen zeigt.
+      **Stand 1.4.12 (13.12.): Keeper entfernt — Keep-alive läuft nur noch über den Launcher-Patch
+      (Nutzer: beste Methode; mit echtem Knopfdruck „bleibt zuverlässig oben“, das CSD-Problem trat nur
+      beim D-Bus-Weck auf). Beweiszeile im Journal: `back from display-off with the track loaded - app
+      stayed resident`. Am Handgelenk mit 1.4.13 zu bestätigen.**
 - [x] **1.4.2-r3 auf Uhr 1 installiert** (11.12.; Keeper kein Boot-Dienst mehr, beide Enable-Symlinks weg,
       Gerätetest-Pfade im Journal bestätigt — siehe Abschnitt 1.4.2 oben).
 - **Uhr 2:** ~~GPS-Rechte-Unit + EPO ebenfalls aufspielen~~ **erledigt 12.12.** (Provider r9-Postinst + frische
@@ -1490,7 +1655,8 @@ sofort sichtbar (kein closeClient im Journal).
       `adb push track.gpx /home/ceres/gpx/` (Windows-adb oder WSL-Interop).
 - [ ] Rückmeldung verarbeiten: erster GPS-Fix dauert ggf. Minuten (drinnen
       teils gar nicht — Fehlerfall zeigt „GPS-Quelle nicht verfügbar").
-- [ ] Danach ggf.: Kompassrotation der Karte, Genauigkeitsanzeige, Aufzeichnung
+- [x] Kompassrotation der Karte → **1.4.13 (13.12., Experiment): course-up aus den GPS-Positionen**
+      (`heading.js`), Urteil des Nutzers am Handgelenk offen. Genauigkeitsanzeige → 1.4.9. Offen: Aufzeichnung
       des gelaufenen Wegs („verbleibende Distanz bis Ziel" entlang des Tracks ist seit 1.4.0
       auf der Statistikseite).
 
@@ -1508,6 +1674,7 @@ Neu bauen bei Bedarf:
 `bitbake asteroid-gpxhike glib-2.0 libqofono qofonoext qtserialport qtpositioning qtpositioning-geoclue geoclue geoclue-provider-hybris-hal`
 
 ## Gelöste Fallstricke (bitte merken)
+> **Hinweis 13.12. (1.4.12):** Die Keeper-Fallstricke 12, 13 (Resume-Flag-Teil), 21 (Keeper-Relaunch-Teil), 23 und 26 gelten nur für ≤ 1.4.11 — seit 1.4.12 gibt es keinen Keeper, kein Resume-Flag und keine Keeper-Unit mehr; Keep-alive = Launcher-Patch allein.
 
 1. `main.cpp` braucht `#include <QQmlContext>` (sonst incomplete-type-Fehler).
 2. `generate-desktop.sh`-Pipeline: `.desktop.template` **muss mit Newline
@@ -1639,6 +1806,8 @@ Neu bauen bei Bedarf:
     allein reicht nicht) — und das Ablaufdatum muss über dem langsamen GPS-Takt liegen (10 s bei Display-aus).
     Edit-Skripte mit `"""`-Strings durch JSON + Heredoc: Anführungszeichen werden doppelt escapet → für
     zitatreiche Änderungen den Editor direkt nehmen.
+33. **App-Journal (Booster-Instanz):** `journalctl --user … | grep gpxhike` zeigt die Zeilen der App **nicht** (nur mce & Co.) — ohne `--user`, mit `_PID=<pid>` sind sie da (`asteroid-gpxhike[<pid>]: qml: gpxhike: …`), ebenso `systemctl --user status gpxhike-check -l`. Die PID steht in `ps` (`/usr/lib/asteroid-gpxhike.so`), die Unit nennt nur den invoker. BusyBox: `head -n N`.
+34. **JS-Funktionsdeklarationen im selben Scope werden gehoistet:** ein neuer Test-Helper `near()` in `gpxtest.qml` überschrieb den bestehenden `near()` der Clip-Tests (9 FAIL, ohne Zusammenhang mit der Änderung) → Helper eindeutig benennen (`hdNear`).
 
 ## GPS-Kette (Wichtig!)
 
