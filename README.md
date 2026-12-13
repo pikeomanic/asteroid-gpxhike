@@ -97,9 +97,9 @@ getestet für Polar M600 / „pike").
 * **Kartenausrichtung in Gehrichtung** (Experiment, seit 1.4.13): Ist ein
   Kurs über Grund bekannt — seit 1.4.14 primär der Kurs des Empfängers
   (RMC), sonst aus den GPS-Positionen —, dreht sich die Karte, sodass die
-  **Gehrichtung nach oben** zeigt (course-up); ein
-  kleines „N“ kreist um den eigenen Positionspunkt und zeigt Norden, der
-  Punkt bekommt eine Richtungsspitze. Vor dem ersten Kurs, nach einer
+  **Gehrichtung nach oben** zeigt (course-up); der eigene Positionspunkt
+  bekommt eine Richtungsspitze (das „N“-Symbol der Versionen 1.4.13–1.4.15
+  ist seit 1.4.16 auf Wunsch weg). Vor dem ersten Kurs, nach einer
   neuen Trackwahl und **in der Pause** (seit 1.4.15) bleibt bzw. wird die
   Karte nordausgerichtet. Details und Grenzen
   unten („Kurs über Grund“).
@@ -292,7 +292,7 @@ lösen kein erneutes `do_configure` aus — dann vorher
 3. Play (unten) → GPS wird aktiv, nach dem Fix zentriert die Karte auf die
    eigene Position und skaliert automatisch (mindestens 50 m Radius); sobald
    ein Kurs über Grund bekannt ist, dreht sich die Karte in Gehrichtung
-   („N“ am eigenen Punkt zeigt Norden, Experiment seit 1.4.13).
+   (Experiment seit 1.4.13).
 4. Pause (unten) → GPS aus. Play → weiter.
 5. Zoom-Button (unten links über dem Maßstab) → schaltet zwischen 500 m und 50 m
    um (bleibt so bis zur erneuten Betätigung; eine neue Trackauswahl zeigt
@@ -344,7 +344,7 @@ wieder) → Zoom-Status hält über Trackwechsel → Wiederherstellung einer
 unterbrochenen Wanderung. Dazu seit 1.4.12 der Resident-Check (Override-Flag
 über Display-aus gehalten, App nach dem Wecken dieselbe Instanz) und seit
 1.4.13 die course-up-Abbildung der echten Canvas-Kopie (Drehung, Sichtfenster-
-Box des gedrehten Rechtecks, Culling, Richtungspfeil, N-Marker) und seit 1.4.14
+Box des gedrehten Rechtecks, Culling, Richtungspfeil, courseUp-Flag) und seit 1.4.14
 der Empfängerkurs auf App-Ebene (pending/bestätigt/Stehen ignoriert, keine
 courseChanged-Signale ohne Änderung, Statistikseite öffnet trotz doppeltem
 Wisch nur einmal) und seit 1.4.15 (Pause → nordausgerichtet, Fortsetzen

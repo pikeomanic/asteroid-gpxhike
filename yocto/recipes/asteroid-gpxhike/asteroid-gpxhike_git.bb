@@ -5,8 +5,12 @@ distance to the nearest point on the track."
 LICENSE = "GPL-3.0-only"
 LIC_FILES_CHKSUM = "file://LICENSE;md5=84dcc94da3adb52b53ae4fa38fe49e5d"
 
-PV = "1.4.15"
+PV = "1.4.16"
 PE = "1"
+# 1.4.16: the "N" symbol (orbiting the position dot in course-up mode) is
+#         gone on request after the third outdoor test ("very good"); the
+#         heading beak on the dot stays, TrackCanvas.courseUp tells whether
+#         the map is turned. Leaves the experimental status: new basis.
 # 1.4.15: course-up tuning after the second outdoor test ("works, but could
 #         be a bit more sensitive") + pause shows the map north-up. The
 #         journal of 1.4.14 showed the receiver's SPEED figure as the brake:

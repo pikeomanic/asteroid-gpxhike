@@ -25,11 +25,12 @@ import "gpx.js" as GPXJS
 // direction of the track, and an edge arrow points towards that point
 // whenever it is off screen.
 //
-// Orientation: north-up, or -- while a course from the GPS positions is
-// known (rotationDeg, main.qml: course, heading.js) -- course-up: the
-// direction of travel points up and a small "N" orbits the own-position
-// dot towards north. Everything goes through metrics(), which does the
-// rotation; symbols (flag, letters) stay upright.
+// Orientation: north-up, or -- while a course from the GPS is known
+// (rotationDeg, main.qml: course, heading.js) -- course-up: the direction
+// of travel points up (the own-position dot gets a heading beak). Everything
+// goes through metrics(), which does the rotation; symbols (flag) stay
+// upright. (1.4.13–1.4.15 also drew an "N" orbiting the dot; removed on
+// request, 1.4.16.)
 //
 // Battery: everything here is repaint driven. Repaints only happen when the
 // input data changes and only while repaintEnabled is true (the display is
@@ -49,6 +50,7 @@ Canvas {
     // Course-up map: direction of travel in degrees clockwise from north
     // that points UP on the screen. NaN = north-up (no course yet).
     property real rotationDeg: NaN
+    readonly property bool courseUp: isFinite(rotationDeg)
 
     readonly property color trackColor: "#00c2ff"
     readonly property color waypointColor: "#ffffff"
@@ -184,20 +186,6 @@ Canvas {
             "minX": minX, "maxX": maxX, "minY": minY, "maxY": maxY,
             "minLat": minLat, "maxLat": maxLat, "minLon": minLon, "maxLon": maxLon
         }
-    }
-
-    // ---------- course-up symbols ----------
-    // The "N" marker orbits the own-position dot at this distance (pixels)
-    readonly property real northOrbitPx: 19
-    // Where the north marker goes: `northOrbitPx` from the screen centre
-    // towards north. null while the map is north-up.
-    function northMarker() {
-        if (!isFinite(rotationDeg))
-            return null
-        var r = rotationDeg * Math.PI / 180
-        // north = (east 0, north 1) -> screen (-sin(r), -cos(r))
-        return { "x": width / 2 - Math.sin(r) * northOrbitPx,
-                 "y": height / 2 - Math.cos(r) * northOrbitPx }
     }
 
     // Adds the visible parts of all track segments to the path in ctx
@@ -564,39 +552,22 @@ Canvas {
         }
 
         // Course-up only (rotationDeg finite): we are moving "up" -- a small
-        // beak on the dot -- and a letter "N" orbiting the dot towards
-        // north tells where north is (drawn last: it may cover the tail of
-        // the direction arrow when north lies ahead).
-        var north = northMarker()
-        if (north) {
-            if (hasFix) {
-                ctx.beginPath()
-                ctx.moveTo(cx, cy - 16)
-                ctx.lineTo(cx - 6.2, cy - 4.2)
-                ctx.lineTo(cx + 6.2, cy - 4.2)
-                ctx.closePath()
-                ctx.fillStyle = "#000000"
-                ctx.fill()
-                ctx.beginPath()
-                ctx.moveTo(cx, cy - 14.2)
-                ctx.lineTo(cx - 4.6, cy - 5.4)
-                ctx.lineTo(cx + 4.6, cy - 5.4)
-                ctx.closePath()
-                ctx.fillStyle = userColor
-                ctx.fill()
-            }
+        // beak on the dot. (No north marker: dropped in 1.4.16 on request.)
+        if (courseUp && hasFix) {
             ctx.beginPath()
-            ctx.arc(north.x, north.y, 7, 0, 2 * Math.PI)
-            ctx.fillStyle = "rgba(0,0,0,0.70)"
+            ctx.moveTo(cx, cy - 16)
+            ctx.lineTo(cx - 6.2, cy - 4.2)
+            ctx.lineTo(cx + 6.2, cy - 4.2)
+            ctx.closePath()
+            ctx.fillStyle = "#000000"
             ctx.fill()
-            ctx.strokeStyle = "#ffffff"
-            ctx.lineWidth = 1
-            ctx.stroke()
-            ctx.font = "bold 10px sans-serif"
-            ctx.textAlign = "center"
-            ctx.textBaseline = "middle"
-            ctx.fillStyle = "#ffffff"
-            ctx.fillText("N", north.x, north.y)
+            ctx.beginPath()
+            ctx.moveTo(cx, cy - 14.2)
+            ctx.lineTo(cx - 4.6, cy - 5.4)
+            ctx.lineTo(cx + 4.6, cy - 5.4)
+            ctx.closePath()
+            ctx.fillStyle = userColor
+            ctx.fill()
         }
     }
 }

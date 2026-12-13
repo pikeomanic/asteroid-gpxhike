@@ -74,9 +74,9 @@ Item {
     property bool zoomFar: false
 
     // Course over ground in degrees clockwise from north (main.qml: course,
-    // heading.js, from the GPS positions). While it is known the map is
-    // course-up (direction of travel points up, "N" orbits the position
-    // dot); NaN = north-up.
+    // heading.js, from the receiver / the GPS positions). While it is known
+    // the map is course-up (direction of travel points up, the position dot
+    // gets a beak); NaN = north-up.
     property real course: NaN
     readonly property color colorGreen: "#8aff5e"
     readonly property color colorGrey: "#9a9a9a"

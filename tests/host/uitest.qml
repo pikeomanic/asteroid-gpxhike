@@ -123,7 +123,7 @@ Item {
     }
 
     // Course-up mapping of the real canvas (1.4.13), checked without pixels
-    // through metrics()/traceTrack()/northMarker(): view radius 100 m around
+    // through metrics()/traceTrack()/courseUp: view radius 100 m around
     // (50, 8), i.e. 118 px per 100 m. geo(northM, eastM) is a position in
     // metres from the centre.
     readonly property real mPerDeg: Math.PI / 180 * 6371000
@@ -139,7 +139,7 @@ Item {
         rotMap.rotationDeg = NaN
         var m = rotMap.metrics()
         check("course-up: no course -> north-up (east right, north up), no N marker",
-              isNaN(rotMap.rotationDeg) && rotMap.northMarker() === null
+              isNaN(rotMap.rotationDeg) && rotMap.courseUp === false
               && Math.abs(m.x(50.0, 8.0) - 120) < 1e-9 && Math.abs(m.y(50.0, 8.0) - 120) < 1e-9
               && m.x(gE.lat, gE.lon) > 120 && Math.abs(m.y(gE.lat, gE.lon) - 120) < 1e-9
               && m.y(gN.lat, gN.lon) < 120 && Math.abs(m.x(gN.lat, gN.lon) - 120) < 1e-9)
@@ -202,15 +202,11 @@ Item {
         rotMap.hasFix = false
         rotMap.segments = []
         rotMap.rotationDeg = 90
-        var nm = rotMap.northMarker()
-        check("course-up: N marker towards north (90 -> left of the dot)",
-              nm !== null && Math.abs(nm.x - (120 - rotMap.northOrbitPx)) < 1e-9 && Math.abs(nm.y - 120) < 1e-9)
+        check("course-up: courseUp is set with a course", rotMap.courseUp === true)
         rotMap.rotationDeg = 0
-        nm = rotMap.northMarker()
-        check("course-up 0: N marker above the dot", nm !== null && Math.abs(nm.x - 120) < 1e-9
-              && Math.abs(nm.y - (120 - rotMap.northOrbitPx)) < 1e-9)
+        check("course-up: course 0 (walking north) is course-up too", rotMap.courseUp === true)
         rotMap.rotationDeg = NaN
-        check("back to north-up: no N marker", rotMap.northMarker() === null)
+        check("back to north-up: courseUp false", rotMap.courseUp === false)
     }
 
     Loader {
@@ -335,7 +331,7 @@ Item {
             // Course-up mapping of the canvas (1.4.13) on an isolated copy
             courseUpChecks()
             check("app: no course yet -> map north-up", isNaN(app.course) && isNaN(canvas().rotationDeg)
-                  && canvas().northMarker() === null)
+                  && canvas().courseUp === false)
             // Zoom toggle: first press zooms out to 500 m (animated, 700 ms)
             app.toggleZoom()
             runner.interval = 1000
@@ -602,9 +598,9 @@ Item {
             // Course over ground (heading.js): the fix before was 1 km north,
             // this one is back on the track -> first course: south (180),
             // and the app's canvas turns accordingly (course-up)
-            check("course-up app: 1 km south of the last fix -> course 180, map follows, N marker below the dot",
+            check("course-up app: 1 km south of the last fix -> course 180, map follows (course-up)",
                   Math.abs(app.course - 180) < 0.5 && canvas().rotationDeg === app.course
-                  && canvas().northMarker() !== null && canvas().northMarker().y > canvas().height / 2,
+                  && canvas().courseUp === true,
                   "course=" + app.course)
             check("wake after display-off: app still there, same instance, override flag still set",
                   app.displayOffWithTrack === false && app.overridesSystemGestures === true
@@ -620,8 +616,8 @@ Item {
         case 18:
             check("paused: sources off, alarm reset", app.navigating === false
                   && TestProbe.positionSource.active === false && app.offTrack.state === 0)
-            check("paused: map north-up again (user's wish, 1.4.15), no N marker",
-                  isNaN(app.course) && isNaN(canvas().rotationDeg) && canvas().northMarker() === null,
+            check("paused: map north-up again (user's wish, 1.4.15)",
+                  isNaN(app.course) && isNaN(canvas().rotationDeg) && canvas().courseUp === false,
                   "course=" + app.course)
             check("paused: elapsed time frozen", !isFinite(app.stats.playSinceMs) && app.stats.elapsedMs > 15000,
                   "elapsedMs=" + app.stats.elapsedMs)

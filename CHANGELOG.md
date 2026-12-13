@@ -4,6 +4,15 @@ All versions are built with the AsteroidOS Qt 6 toolchain for the Polar M600
 ("pike"). `r<n>` is the package revision of the same version. Logic tests =
 `tests/gpxtest.qml`, UI smoke test = `tests/host/run.sh` (see README).
 
+## 1.4.16 (13.12.2026) — the "N" symbol is gone: new basis
+
+* Third outdoor test of 1.4.15: **very good.** The "N" orbiting the
+  own-position dot bothered → removed (`TrackCanvas.northMarker`, the
+  heading beak on the dot stays). `TrackCanvas.courseUp` (readonly) tells
+  whether the map is turned.
+* This version leaves the experimental status: **basis for the next steps**
+  (resume function = 1.5.0). Tests: 202 logic, 133 smoke.
+
 ## 1.4.15 (13.12.2026) — course-up tuning ("works, a bit more sensitive please") + pause = north-up
 
 * Second outdoor test of 1.4.14: **it works.** The journal showed the brake
