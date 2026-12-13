@@ -1,6 +1,16 @@
 # Projektstatus asteroid-gpxhike
 
-> Stand: 13.12.2026, 08:25 — **1.4.13 auf Uhr 1 installiert (Headless-Ladetest sauber, keine QML-Fehler;
+> Stand: 13.12.2026, 09:00 — **1.4.14-r2 auf Uhr 1 installiert. Draußen-Test von 1.4.13 (Nutzer, 08:34–08:39):
+> Karte drehte auf ~10 m Terrassenlauf nie; Keep-alive über den Launcher-Patch hat am Handgelenk
+> funktioniert (`back from display-off … app stayed resident`). Journal-Analyse: (a) der Empfängerkurs
+> KOMMT in der App an (`receiver course = 100 deg`, 16 von 17 Positionszeilen) — meine 1.4.13-These
+> „geoclue-Master ohne Velocity → nie wahr" war falsch (das Qt-Plugin abonniert Position/Velocity direkt
+> beim Provider); er ist jetzt die primäre Kursquelle (≥ 0,5 m/s, Glättung 0,2 je Fix, Kurve nach
+> Bestätigung durch den nächsten Fix), Positionen nur noch Fallback (Schwelle 10 → 8 m; der Testlauf blieb
+> darunter). (b) `course none -> map north-up` kam mit jedem Fix (NaN → NaN gilt als Änderung, 329 Zeilen
+> in 4 min) → NaN-bewusste Zuweisung, Kurs-Zeile nur bei echter Änderung/≤ alle 5 s. (c) Ein Wisch öffnete
+> die Statistikseite dreimal (`layers = 2/3/4` in 150 ms) → Guard. Tests: Logik 200/200, Smoke 131/131.
+> Nutzer-Praxistest mit 1.4.14 offen (App dafür einmal schließen und neu starten).** Zuvor 08:25 — **1.4.13 auf Uhr 1 installiert (Headless-Ladetest sauber, keine QML-Fehler;
 > Nutzer-Praxistest am Handgelenk offen). Zwei Experimente auf Nutzerwunsch: 1.4.12 = Keep-alive nur
 > noch über den Launcher-Patch, der gpxhike-keeper ist entfernt (Binary, Unit, Resume-Flag, Socket,
 > MCE-DBus in der App, Qt6::DBus-Link); Launcher-Patch + bbappend liegen jetzt als Yocto-Snapshot im
@@ -53,7 +63,86 @@
 > Display-aus, Self-Exit ohne App). Vorher 1.4.1-r1 (Feedback-Runde: Track komplett sichtbar, Pfeil zur
 > Statistik, Statistik-Start/Stetigkeit). Logiktests 97/97, UI-Smoke-Test 71/71.**
 
+## 🧭 13.12.2026 — Draußen-Test 1.4.13: „Karte drehte nicht" → 1.4.14 (Empfängerkurs als Primärquelle)
+
+### Nutzerbericht
+- Play-Modus, GPS-Fix da; ~10 m über die Terrasse gegangen (neben dem Track), vor und zurück — keine
+  Drehung der Kartenansicht erwartet worden, keine passiert. Uhr hing zum Loggen.
+
+### Journal (PID 1916, 08:34:07–08:39:22, 542 Zeilen)
+- Ablauf: 08:34:08 Start („stats restored"), 08:34:11 Track gewählt, 08:34:14 Play, erster Fix ohne Evidenz
+  („no satellite info"), 08:34:14.9 „fix with evidence again", 2× „ignoring stale fix, age = -3608 s"
+  (bekannt: HAL-Zeitstempel am Session-Anfang), 08:34:25 on track/armed, 08:35:06 Alarm 18 m, Statistikseite
+  mehrfach, 08:37:07–08:37:21 Evidenz weg (1–3 Satelliten mit Signal), 08:37:58 `PositionSource error = 4`
+  (drinnen), 08:38:54 GPS 10 s (Display aus), **08:39:22 `back from display-off with the track loaded - app
+  stayed resident`** → Keep-alive über den Launcher-Patch am Handgelenk bestätigt (gleiche PID durchgehend).
+- **(a) Empfängerkurs kommt an:** `receiver course = … deg` auf 16 von 17 Positionszeilen (310, 67, 115,
+  100, 176, 329, 293, 314, 108, 117, 294, 297, 171, 65, 320, 320) — plausibel Ost/West im Wechsel, Ausreißer
+  an den Wendepunkten. `position.directionValid` ist also wahr. **Meine 1.4.13-Analyse war falsch:** der
+  geoclue-Master-Client hat zwar kein Velocity (stimmt), aber das Qt-Plugin (`positionProviderChanged(name,
+  service, path, …)`) abonniert `PositionChanged`/`VelocityChanged` **direkt beim Provider** (Service/Pfad
+  aus der Master-Rückmeldung), der Master ist für die Daten gar nicht im Weg. (Der alte Plugin-Log-Dump vom
+  12.12. ohne `Direction` war offenbar eine Position ohne frisches Velocity.)
+- **(b) Warum kein Kurs:** 1.4.13 nutzte nur die Positions-Fallback mit ≥ 10 m Weg vom Anker (Genauigkeit
+  2–3 m → Schwelle 10 m). Die 10-s-Logpositionen spannen ~13 m × 10 m auf, liegen aber höchstens ~10 m vom
+  Anker (erster verlässlicher Fix) entfernt — beim Zurücklaufen schrumpft der Abstand wieder; kein Kursschritt.
+- **(c) Log-Spam:** `course none -> map north-up` **329× in 4 min** (2 Hz) — `app.course = NaN` auf eine
+  Property, die schon NaN ist, feuert `courseChanged` (NaN !== NaN) und damit das Log.
+- **(d) Statistikseite dreimal gepusht:** `opening the statistics page` 08:35:39.009 / .087 / .183 →
+  `layers = 2 / 3 / 4`; der Nutzer musste dreimal zurückschwenken. Ursache: `BorderGestureArea` ist eine
+  MouseArea und emittiert `gestureFinished(gesture)` auf **jedes** `released` (mehrere Touch-Kontakte an
+  der Kante; `gesture` bleibt bis zum Reset „left").
+
+### Fix (PV 1.4.14, PR r2)
+- `heading.js`: **zwei Quellen.** 1) Empfängerkurs, solange `directionValid` und (`speedValid` false oder
+  `speed ≥ 0,5 m/s`): `accept()` mit `RECEIVER_SMOOTH 0,2` je Fix; Abweichung > 60° → `pending`, erst wenn
+  der nächste Fix innerhalb 45° ebenso zeigt → **direkt übernommen** (kein Blending: bei ~180° wäre der
+  kurze Weg mehrdeutig — beim Durchrechnen der Tests aufgefallen, Kehren sind beim Wandern häufig); der
+  Anker des Fallbacks wird zurückgesetzt, `pending` bleibt. 2) Fallback über die Wegstrecke (`MIN_DIST_M`
+  10 → **8 m**, 2,5 × Genauigkeit, max 30 m; `POS_SMOOTH 0,5`), nur ohne Empfängerkurs. `h.source`
+  („receiver"/„positions") und `h.receiver` fürs Journal; `differs()` NaN-bewusst.
+- `main.qml`: Zuweisung nur bei `Heading.differs()`; Kurs-Zeile nur bei echter Änderung — erste Übernahme
+  immer, danach höchstens alle 5 s (`courseLogIntervalMs`): `gpxhike: course N deg from receiver | receiver
+  M deg | speed X m/s -> map course-up`; Positionszeile: `receiver course = N deg at X m/s` und
+  `course = N deg (receiver|positions)`. `onStatsRequested` nur, wenn `layerStack.layers.length === 1`.
+- Stubs: `PositionSource.position` hat jetzt `direction/directionValid/speed/speedValid` (wie das echte
+  Qt), `emitFix(…, courseDeg, speedMps)`.
+
+### Tests
+- Logik **200/200** (+12: Empfängerkurs erste Übernahme/Glättung 90 → 92/Stehen ignoriert/pending →
+  bestätigt = übernommen (272)/Einzel-Ausreißer/ohne Tempofigur zählt als Bewegung/Fallback-Anker
+  zurückgesetzt/ohne Empfängerkurs → Positionskurs → Übernahme durch Empfängerkurs/`differs`; Schwellen
+  8 m, 0,9 m/s zählt, 0,45 m/s nicht).
+- Smoke **131/131** (+7: 12 m mit 5 m Genauigkeit bleiben unter 12,5 m → nordausgerichtet; Empfängerkurs
+  90° gegen Kurs 180 → pending ohne `courseChanged`; bestätigt → 92, Quelle receiver, Canvas folgt, genau
+  1 Signal; Stehen (0,1 m/s) ignoriert, 0 Signale; identischer Kurs → 0 Signale (kein Spam); `swipeLeft()`
+  2× → Seite einmal offen; zurück). `course`-Zeilen im Testjournal: 3 statt hunderte.
+
+### Build / IPK / Uhr 1
+- PV 1.4.14; r1 gebaut, dann nach Korrektur der Kommentare r2 (0 Warnungen). IPK
+  `asteroid-gpxhike_1.4.14-r2_armv7vehf-neon.ipk` (196 542 B, md5 **711588c4…**) in `gpxhike-dist/experimental/`
+  (Linux + Windows, r1 dort entfernt, `SHA256SUMS` neu). **Installiert 08:56** (`1:1.4.14-r2`, `.so` md5
+  **b362b740…** = Build). Die laufende 1.4.13-Instanz des Nutzers (PID 1916, in der Navigation) blieb
+  unangetastet — **kein Headless-Test** (die Einzelninstanz hätte die Nutzer-App zum Beenden gebracht).
+  1.4.14 greift nach dem nächsten App-Start (App schließen + Icon).
+- Experimental-README (Linux + Windows) um 1.4.14 ergänzt (mit Hinweis „App nach dem Install neu starten").
+
+### Am Handgelenk zu prüfen (Nutzer, 1.4.14)
+1. Draußen losgehen: die Karte sollte **beim ersten Fix mit Kurs** drehen (nicht erst nach Metern); Journal
+   `gpxhike: course N deg from receiver | receiver M deg | speed X m/s`. Achten auf: Zappeln beim
+   Geradeausgehen (Glättung 0,2 je Fix), Verhalten an Wendepunkten (Kurve nach dem nächsten Fix), Stehen
+   (keine Drehung), N-Marker/Pfeil.
+2. Kein `course …`-Spam mehr im Journal; Statistikseite öffnet trotz mehrfachem Wisch nur einmal.
+3. Urteil: course-up behalten (dann ggf. Umschalter/Doppel-Tipp, Parameter `RECEIVER_SMOOTH`,
+   `TURN_DEG`, `MIN_SPEED_MPS`) oder 1.4.12 (nordausgerichtet) als Basis.
+
 ## 🧭 13.12.2026 — 1.4.13: Karte in Gehrichtung (course-up aus GPS-Positionen) — Experiment
+
+### ⚠️ Korrektur durch 1.4.14
+- Der „Befund" unten („der Kurs des Empfängers erreicht die App nicht") war **falsch** — das Journal des
+  Draußen-Tests zeigte `receiver course = 100 deg`; das Qt-Plugin abonniert Position/Velocity direkt beim
+  Provider. Seit 1.4.14 ist der Empfängerkurs die Primärquelle, die Positionsrechnung nur der Fallback
+  (8 m). Die 10-m-Schwelle war außerdem der Grund, warum die Karte im Test nie drehte.
 
 ### Nutzerwunsch
 - „Die Darstellung des Tracks im Play-Modus ist zur Zeit nach Norden ausgerichtet. Versuche einmal, diesen
@@ -1591,12 +1680,12 @@ sofort sichtbar (kein closeClient im Journal).
 |---|---|
 | App-Quellcode | `/home/heino/asteroidos/apps/asteroid-gpxhike` (dieses Repo) |
 | Bitbake-Rezept | `~/asteroidos/asteroid-build/build/workspace/recipes/asteroid-gpxhike/asteroid-gpxhike_git.bb` (qt6-cmake + externalsrc, baut direkt aus dem Repo) |
-| Fertiges IPK | `~/asteroidos/asteroid-build/build/tmp/deploy/ipk/armv7vehf-neon/asteroid-gpxhike_<PV>-r1_armv7vehf-neon.ipk` (aktuell 1.4.13); Experimente 1.4.12/1.4.13 auch in `~/asteroidos/gpxhike-dist/experimental/` (+ Windows) |
+| Fertiges IPK | `~/asteroidos/asteroid-build/build/tmp/deploy/ipk/armv7vehf-neon/asteroid-gpxhike_<PV>-r<n>_armv7vehf-neon.ipk` (aktuell 1.4.14-r2); Experimente 1.4.12/1.4.13/1.4.14 auch in `~/asteroidos/gpxhike-dist/experimental/` (+ Windows) |
 | GPS-Runtime-IPKs | `~/asteroidos/gpxhike-dist/` — kuratierte Installationsmenge (10 IPKs + install.sh + verify.sh; App dort noch 1.4.11) |
 | Launcher-Patch (Keep-alive) | Uhr: `asteroid-launcher` r2 (beide Uhren); Vorlage: Repo `yocto/appends/asteroid-launcher/` = `~/asteroidos/asteroid-build/build/workspace/appends/asteroid-launcher/` |
 | Build-Logs | `/tmp/gpxhike-build*.log` (flüchtig) |
-| Logik-Tests | `tests/gpxtest.qml` (188 Checks, headless via SDK-`qml`, siehe README) |
-| UI-Smoke-Test | `tests/host/run.sh` (echtes QML gegen Stub-Module, 124 Checks, ~50 s) |
+| Logik-Tests | `tests/gpxtest.qml` (200 Checks, headless via SDK-`qml`, siehe README) |
+| UI-Smoke-Test | `tests/host/run.sh` (echtes QML gegen Stub-Module, 131 Checks, ~55 s) |
 | AsteroidOS-Wissenskorpus | `~/asteroidos/asteroid-rag` (Clone von github.com/moWerk/asteroid-rag, s. unten) |
 | GPS-Rechte-Unit (reboot-stabil) | Uhr: `/etc/systemd/system/geoclue-hybris-gpsperms.service`; Vorlage: `~/asteroidos/asteroid-build/build/workspace/appends/geoclue-provider-hybris-hal/` (Provider-bbappend r7) |
 | EPO (AGPS) | Uhr: `/data/misc/gps/EPO.DAT` + `/usr/bin/mtk-gps-epo` (+ `.service/.timer`); Vorlagen im selben appends-Ordner; Upstream: AsteroidOS/meta-smartwatch PR #382 |
@@ -1808,6 +1897,8 @@ Neu bauen bei Bedarf:
     zitatreiche Änderungen den Editor direkt nehmen.
 33. **App-Journal (Booster-Instanz):** `journalctl --user … | grep gpxhike` zeigt die Zeilen der App **nicht** (nur mce & Co.) — ohne `--user`, mit `_PID=<pid>` sind sie da (`asteroid-gpxhike[<pid>]: qml: gpxhike: …`), ebenso `systemctl --user status gpxhike-check -l`. Die PID steht in `ps` (`/usr/lib/asteroid-gpxhike.so`), die Unit nennt nur den invoker. BusyBox: `head -n N`.
 34. **JS-Funktionsdeklarationen im selben Scope werden gehoistet:** ein neuer Test-Helper `near()` in `gpxtest.qml` überschrieb den bestehenden `near()` der Clip-Tests (9 FAIL, ohne Zusammenhang mit der Änderung) → Helper eindeutig benennen (`hdNear`).
+35. **QML: NaN auf eine NaN-Property zuweisen feuert das Changed-Signal** (NaN !== NaN): 1.4.13 loggte mit jedem Fix (329 Zeilen in 4 min). Bei `property real x: NaN` mit Handler/Log vorher NaN-bewusst vergleichen (heading.js `differs`). Auch der Initialwert-Write 0 → NaN beim Laden feuert einmal.
+36. **BorderGestureArea emittiert gestureFinished pro released** (MouseArea; mehrere Touch-Kontakte an der Kante → 13.12. layers = 2/3/4 in 150 ms): ein push() über einen Rand-Wisch gegen eine Layer-Anzahl absichern, sonst stapeln sich Seiten.
 
 ## GPS-Kette (Wichtig!)
 

@@ -5,8 +5,26 @@ distance to the nearest point on the track."
 LICENSE = "GPL-3.0-only"
 LIC_FILES_CHKSUM = "file://LICENSE;md5=84dcc94da3adb52b53ae4fa38fe49e5d"
 
-PV = "1.4.13"
+PV = "1.4.14"
 PE = "1"
+# 1.4.14: course-up fix after the first outdoor test (13.12.): the map never
+#         turned on a 10 m terrace walk. Two findings in the journal:
+#         (a) the receiver's course DOES reach the app (`receiver course =
+#         100 deg` on nearly every position line): the Qt geoclue plugin
+#         subscribes to the provider's Position/Velocity interfaces directly,
+#         the master client (no Velocity) is bypassed -- 1.4.13's "never
+#         arrives" was wrong. It is now the primary source: used while
+#         moving (speed >= 0.5 m/s), smoothed 0.2 per fix, deviations > 60
+#         deg only after the next fix confirms them (then taken as is).
+#         The position fallback (way covered) stays for receivers without a
+#         course, threshold 10 -> 8 m (the walk stayed 0.1 m under it).
+#         (b) `course none -> map north-up` was logged on EVERY fix (NaN
+#         assigned to NaN counts as a change for QML, 2 lines/s): NaN-aware
+#         assignment (heading.js differs), course line only on a real change
+#         and at most every 5 s. Position log shows the receiver course with
+#         speed. Also: a border swipe can finish more than once (layers =
+#         2/3/4 in 150 ms) -- the statistics page is only pushed from the
+#         navigation page.
 # 1.4.13: EXPERIMENT course-up map. While navigating and a course over
 #         ground is known, the map is turned so that the direction of
 #         travel points up; a small "N" orbits the own-position dot towards
@@ -113,7 +131,7 @@ PE = "1"
 #        canvas zoom repaints coalesced to 10/s (r2).
 # 1.1.4: battery percent from kernel power_supply (MCE D-Bus method is denied
 #        for the user session; MceBatteryLevel only as a change trigger).
-PR = "r1"
+PR = "r2"
 
 # The recipe lives in the workspace layer and builds directly from the
 # local source directory (same style as devtool modify).

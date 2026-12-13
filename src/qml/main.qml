@@ -134,18 +134,22 @@ Application {
     property real lastAccuracy: NaN
     property bool accuracyCurrent: false
 
-    // Course over ground (experiment, 1.4.13): direction of travel in
-    // degrees clockwise from north, derived from successive GPS positions
-    // (heading.js -- the receiver's course does not reach the app, see
-    // there). While it is known, the map is course-up: the direction of
-    // travel points up (TrackCanvas.rotationDeg). NaN = north-up, until
-    // the first accepted displacement (MIN_DIST_M) of the navigation.
+    // Course over ground (experiment, since 1.4.13): direction of travel in
+    // degrees clockwise from north -- since 1.4.14 primarily the receiver's
+    // course (RMC via the provider's Velocity interface), the way covered as
+    // fallback (heading.js). While it is known, the map is course-up: the
+    // direction of travel points up (TrackCanvas.rotationDeg). NaN = north-up,
+    // until the first accepted sample of the navigation.
     // `course` is the value the map shows; heading.js holds the raw state.
     // Only trusted fixes feed it; a fix without evidence just re-anchors.
     property var heading: Heading.create()
     property real course: NaN
-    onCourseChanged: console.log("gpxhike: course", isFinite(course) ? Math.round(course) + " deg" : "none",
-                                 "-> map", isFinite(course) ? "course-up" : "north-up")
+    // Journal: a course line only when the shown course really changes, and
+    // while it keeps changing (receiver course jitter) at most every 5 s.
+    // (1.4.13 logged on every fix: assigning NaN to a NaN property counts
+    // as a change for QML -- Heading.differs is NaN aware.)
+    property real courseLogMs: 0
+    readonly property int courseLogIntervalMs: 5000
 
     // Colour of the own-position dot: grey without a reliable fix (no
     // reception / no accuracy reported), otherwise green on track (<= 10 m),
@@ -364,15 +368,32 @@ Application {
                 return
             app.lastFixMs = now
 
-            // Course over ground for the course-up map (heading.js): needs
-            // a displacement of several metres, so it changes rarely; the
-            // map only turns once the difference to the shown course is at
-            // least QUANTUM_DEG (no repaints for sub-degree noise). Before
-            // the log, so that the position line shows the course this fix
-            // led to.
-            app.course = Heading.display(app.course, Heading.onFix(app.heading, {
+            // Course over ground for the course-up map (heading.js): the
+            // receiver's course with every fix (smoothed), the way covered
+            // as fallback. The map only turns once the difference to the
+            // shown course is at least QUANTUM_DEG (no repaints for
+            // sub-degree noise). Before the log, so that the position line
+            // shows the course this fix led to.
+            var ps = positionSource.position
+            var shown = Heading.display(app.course, Heading.onFix(app.heading, {
                 "lat": c.latitude, "lon": c.longitude, "ms": now,
-                "accuracy": acc, "reliable": reliable }))
+                "accuracy": acc, "reliable": reliable,
+                "course": ps.directionValid ? ps.direction : NaN,
+                "speed": ps.speedValid ? ps.speed : NaN }))
+            if (Heading.differs(app.course, shown)) {
+                var first = !isFinite(app.course)
+                app.course = shown
+                if (!isFinite(shown))
+                    console.log("gpxhike: course none -> map north-up")
+                else if (first || now - app.courseLogMs >= app.courseLogIntervalMs) {
+                    app.courseLogMs = now
+                    console.log("gpxhike: course", Math.round(shown), "deg from", app.heading.source,
+                                "| receiver", isFinite(app.heading.receiver)
+                                    ? Math.round(app.heading.receiver) + " deg" : "none",
+                                "| speed", ps.speedValid ? ps.speed.toFixed(1) + " m/s" : "none",
+                                "-> map course-up")
+                }
+            }
 
             // Battery/logging: journald writes cost power on a watch, so log
             // the position only about every 10 s (every 20th fix at 2 Hz).
@@ -388,13 +409,13 @@ Application {
                             reliable ? "sats with signal = " + app.satsUsable + "/" + app.satsInView
                                       : "-> no evidence (" + why + ")",
                             altOk ? "alt = " + Math.round(c.altitude - app.geoidSepM) + " m MSL" : "no altitude",
-                            // Diagnostics for the course-up map: the
-                            // receiver's course never arrives here (geoclue
-                            // master has no Velocity interface), see heading.js
-                            positionSource.position.directionValid
-                                ? "receiver course = " + Math.round(positionSource.position.direction) + " deg"
+                            // The receiver's course reaches the app through
+                            // the provider's Velocity interface (see heading.js)
+                            ps.directionValid
+                                ? "receiver course = " + Math.round(ps.direction) + " deg"
+                                  + (ps.speedValid ? " at " + ps.speed.toFixed(1) + " m/s" : "")
                                 : "no receiver course",
-                            isFinite(app.course) ? "course = " + Math.round(app.course) + " deg" : "")
+                            isFinite(app.course) ? "course = " + Math.round(app.course) + " deg (" + app.heading.source + ")" : "")
             if (altOk && !app.altitudeLogged) {
                 app.altitudeLogged = true
                 console.log("gpxhike: first fix with altitude",
@@ -1004,6 +1025,12 @@ Application {
             onPauseRequested: app.pauseNavigation()
             onZoomToggleRequested: app.toggleZoom()
             onStatsRequested: {
+                // A border swipe can finish more than once (several touch
+                // contacts on the edge; 13.12.: layers = 2/3/4 within
+                // 150 ms, the page had to be swiped away three times).
+                // Only the navigation page opens the statistics page.
+                if (layerStack.layers.length !== 1)
+                    return
                 console.log("gpxhike: opening the statistics page")
                 layerStack.push(statsLayer)
             }

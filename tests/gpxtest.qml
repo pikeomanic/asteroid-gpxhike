@@ -457,7 +457,8 @@ Item {
         check("ev: thresholds as documented", FE.MAX_ACCURACY_M === 50 && FE.MIN_SIGNAL === 20 && FE.MIN_SATS === 4)
 
         // --- heading.js: course over ground for the course-up map --------
-        // (1.4.13 experiment; the receiver's course does not reach the app)
+        // (1.4.13 experiment; since 1.4.14 the receiver's course is the
+        // primary source, the positions are the fallback)
         function m2lat(m) { return m / 111195 }                       // metres -> degrees of latitude
         function m2lon(m) { return m / (111195 * Math.cos(50 * Math.PI / 180)) }
         function hdNear(a, b) { return isFinite(a) && Math.abs(HD.angDiff(a, b)) < 1e-3 }
@@ -491,17 +492,17 @@ Item {
         check("hd: angDiff wraps (-180..180)", HD.angDiff(10, 350) === 20 && HD.angDiff(350, 10) === -20
               && HD.angDiff(180, 0) === -180 && HD.angDiff(0, 180) === -180 && HD.angDiff(90, 90) === 0)
         check("hd: fresh state: no course, no anchor", isNaN(HD.create().course) && isNaN(HD.create().anchorLat))
-        check("hd: displacement needed: 10 m, with coarse fixes up to 30 m (2.5 x accuracy)",
-              HD.minDistM(NaN) === 10 && HD.minDistM(-1) === 10 && HD.minDistM(3) === 10
+        check("hd: displacement needed: 8 m, with coarse fixes up to 30 m (2.5 x accuracy)",
+              HD.minDistM(NaN) === 8 && HD.minDistM(-1) === 8 && HD.minDistM(3) === 8
               && HD.minDistM(6) === 15 && HD.minDistM(12) === 30 && HD.minDistM(50) === 30)
-        check("hd: thresholds as documented", HD.MIN_DIST_M === 10 && HD.MAX_DIST_M === 30
-              && HD.MIN_SPEED_MPS === 0.5 && HD.SMOOTH === 0.5 && HD.TURN_DEG === 60 && HD.CONFIRM_DEG === 45
-              && HD.QUANTUM_DEG === 2)
+        check("hd: thresholds as documented", HD.MIN_DIST_M === 8 && HD.MAX_DIST_M === 30
+              && HD.MIN_SPEED_MPS === 0.5 && HD.RECEIVER_SMOOTH === 0.2 && HD.POS_SMOOTH === 0.5
+              && HD.TURN_DEG === 60 && HD.CONFIRM_DEG === 45 && HD.QUANTUM_DEG === 2)
         var hw = HD.create()
-        walk(hw, 0, 3, 3)                        // 9 m north: below the 10 m
-        check("hd: 9 m of walking: no course yet (anchor set)", isNaN(hw.course) && isFinite(hw.anchorLat))
-        walk(hw, 0, 3, 4)                        // up to 15 m: 12 m from the anchor
-        check("hd: after 12 m north the course is north", hdNear(hw.course, 0), hw.course)
+        walk(hw, 0, 3, 3)                        // 6 m from the anchor: below the 8 m
+        check("hd: 6 m of walking: no course yet (anchor set)", isNaN(hw.course) && isFinite(hw.anchorLat))
+        walk(hw, 0, 3, 4)                        // up to 15 m: 9 m from the anchor
+        check("hd: after 9 m north the course is north (source positions)", hdNear(hw.course, 0) && hw.source === "positions", hw.course)
         walk(hw, 0, 3, 10)                       // 30 m more north
         check("hd: walking straight keeps the course", hdNear(hw.course, 0), hw.course)
         // one outlier: a single fix 15 m to the east, then straight on
@@ -526,14 +527,14 @@ Item {
         walk(hs, 90, 12, 1, 120000)
         check("hd: drifting while standing (0.1 m/s) does not turn the course",
               hdNear(hs.course, 0) && isNaN(hs.pending), hs.course)
-        // walking slowly is still walking: 12 m in 20 s (0.6 m/s) count...
+        // walking slowly is still walking: 9 m in 10 s (0.9 m/s) count...
         var hslow = HD.create()
         walk(hslow, 0, 3, 5, 5000)
-        check("hd: 0.6 m/s is enough for a course", hdNear(hslow.course, 0), hslow.course)
-        // ... but 12 m in 30 s (0.4 m/s) is standing (drift)
+        check("hd: 0.9 m/s is enough for a course", hdNear(hslow.course, 0), hslow.course)
+        // ... but 9 m in 20 s (0.45 m/s) is standing (drift)
         var hslow2 = HD.create()
-        walk(hslow2, 0, 3, 5, 7500)
-        check("hd: 0.4 m/s counts as standing: no course", isNaN(hslow2.course), hslow2.course)
+        walk(hslow2, 0, 3, 5, 10000)
+        check("hd: 0.45 m/s counts as standing: no course", isNaN(hslow2.course), hslow2.course)
         // across north: 350 -> 10 is a 20 deg change, not 340
         var h3 = HD.create()
         walk(h3, 350, 3, 5)
@@ -578,6 +579,47 @@ Item {
         walk(h7, 45, 3, 1)
         check("hd: after reanchor the first fix only sets the anchor",
               hdNear(h7.course, 45) && isFinite(h7.anchorLat))
+        // --- receiver course (primary source since 1.4.14): one sample per fix
+        function rc(h, deg, speed) {
+            tms += 500
+            return HD.onFix(h, { "lat": lat0, "lon": lon0, "ms": tms, "accuracy": 3, "reliable": true,
+                                 "course": deg, "speed": speed })
+        }
+        var hr = HD.create()
+        rc(hr, 90, 1.2)
+        check("hd: receiver course: first sample taken as is, source receiver, fallback anchor reset",
+              hdNear(hr.course, 90) && hr.source === "receiver" && isNaN(hr.anchorLat) && hdNear(hr.receiver, 90), hr.course)
+        rc(hr, 100, 1.2)
+        check("hd: receiver course: within 60 deg smoothed by 0.2 per sample (90 -> 92)", hdNear(hr.course, 92), hr.course)
+        rc(hr, 10, 0.1)
+        check("hd: receiver course while standing (0.1 m/s) is ignored", hdNear(hr.course, 92), hr.course)
+        rc(hr, 270, 1.2)
+        check("hd: receiver course: a large deviation is pending first (map stays)",
+              hdNear(hr.course, 92) && isFinite(hr.pending), hr.course)
+        rc(hr, 272, 1.2)
+        check("hd: receiver course: ... confirmed by the next sample -> taken as it is (272; no blending at ~180 deg)",
+              hdNear(hr.course, 272) && isNaN(hr.pending), hr.course)
+        rc(hr, 10, 1.2)
+        rc(hr, 182, 1.2)
+        check("hd: receiver course: a single outlier does not turn the course", hdNear(hr.course, 272), hr.course)
+        rc(hr, 182, NaN)
+        check("hd: receiver course without a speed figure counts as moving (pending, not ignored as standing)",
+              hdNear(hr.receiver, 182) && isFinite(hr.pending) && hdNear(hr.course, 272), hr.course)
+        // no receiver course -> fallback over the positions
+        var hr3 = HD.create()
+        rc(hr3, NaN, NaN)
+        check("hd: no receiver course -> fallback: first fix only sets the anchor", isNaN(hr3.course) && isFinite(hr3.anchorLat))
+        walk(hr3, 0, 3, 4)
+        check("hd: no receiver course -> course from the positions (source positions)",
+              hdNear(hr3.course, 0) && hr3.source === "positions", hr3.course)
+        rc(hr3, 120, 1.0)
+        check("hd: receiver course takes over from the position course (120 vs 0: pending)", hdNear(hr3.course, 0) && isFinite(hr3.pending), hr3.course)
+        rc(hr3, 118, 1.0)
+        check("hd: ... and is confirmed -> taken (118)", hdNear(hr3.course, 118) && hr3.source === "receiver", hr3.course)
+        // differs: NaN aware (1.4.13 logged a line per fix: NaN assigned to NaN)
+        check("hd: differs is NaN aware (NaN -> NaN is no change)",
+              HD.differs(NaN, NaN) === false && HD.differs(NaN, 5) === true && HD.differs(5, NaN) === true
+              && HD.differs(5, 5) === false && HD.differs(5, 6) === true)
         // the shown course changes only by at least the quantum
         check("hd: shown course changes by >= 2 deg only (or to/from none)",
               HD.display(10, 11) === 10 && HD.display(10, 11.9) === 10 && HD.display(10, 12) === 12

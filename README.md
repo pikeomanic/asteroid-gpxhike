@@ -94,9 +94,10 @@ getestet für Polar M600 / „pike").
 * Vor dem ersten GPS-Fix wird eine Vorschau des gesamten Tracks angezeigt
   („Warte auf GPS“). Liegt der nächstgelegene Trackpunkt außerhalb des
   Bildschirms, zeigt ein gelber Pfeil am Rand in seine Richtung.
-* **Kartenausrichtung in Gehrichtung** (Experiment, seit 1.4.13): Ist
-  über die GPS-Positionen ein Kurs über Grund bekannt, dreht sich die
-  Karte, sodass die **Gehrichtung nach oben** zeigt (course-up); ein
+* **Kartenausrichtung in Gehrichtung** (Experiment, seit 1.4.13): Ist ein
+  Kurs über Grund bekannt — seit 1.4.14 primär der Kurs des Empfängers
+  (RMC), sonst aus den GPS-Positionen —, dreht sich die Karte, sodass die
+  **Gehrichtung nach oben** zeigt (course-up); ein
   kleines „N“ kreist um den eigenen Positionspunkt und zeigt Norden, der
   Punkt bekommt eine Richtungsspitze. Vor dem ersten Kurs (und nach einer
   neuen Trackwahl) bleibt die Karte nordausgerichtet. Details und Grenzen
@@ -308,8 +309,8 @@ lösen kein erneutes `do_configure` aus — dann vorher
 Bounding-Boxes fürs Karten-Culling, die Zustandsmaschine des
 Abweichungs-Alarms, die Wanderungs-Statistik (`stats.js`, Track-Längen,
 Projektions-Fortschritt, `pointAhead`, `pointTriangleDist`, `clipSegment`,
-`fixevidence.js`) und den Kurs über Grund (`heading.js`) mit dem Host-Qt aus
-dem SDK (188 Checks, läuft headless):
+`fixevidence.js`) und den Kurs über Grund (`heading.js`: Empfängerkurs,
+Positions-Fallback) mit dem Host-Qt aus dem SDK (200 Checks, läuft headless):
 
 ```bash
 SDK=/usr/local/oecore-x86_64/sysroots/x86_64-oesdk-linux
@@ -342,10 +343,13 @@ wieder) → Zoom-Status hält über Trackwechsel → Wiederherstellung einer
 unterbrochenen Wanderung. Dazu seit 1.4.12 der Resident-Check (Override-Flag
 über Display-aus gehalten, App nach dem Wecken dieselbe Instanz) und seit
 1.4.13 die course-up-Abbildung der echten Canvas-Kopie (Drehung, Sichtfenster-
-Box des gedrehten Rechtecks, Culling, Richtungspfeil, N-Marker).
+Box des gedrehten Rechtecks, Culling, Richtungspfeil, N-Marker) und seit 1.4.14
+der Empfängerkurs auf App-Ebene (pending/bestätigt/Stehen ignoriert, keine
+courseChanged-Signale ohne Änderung, Statistikseite öffnet trotz doppeltem
+Wisch nur einmal).
 Zusätzlich wird die Geometrie aller Beschriftungen
 der Karten- und der Statistikseite gegen die 240-px-Kreisscheibe geprüft.
-124 Checks, ~50 s Laufzeit (die Stubs spiegeln das echte Qt: das QML-`coordinate`
+131 Checks, ~55 s Laufzeit (die Stubs spiegeln das echte Qt: das QML-`coordinate`
 hat kein `altitudeValid` — der Test prüft das eigens, seit 1.4.4):
 
 ```bash
@@ -428,34 +432,34 @@ tests/host/run.sh     # erwartet: "SMOKE ALL PASSED"
   laufen auf der Pike nicht; dort gelten die eckigen Werte (Maßstab/
   Abstand 5 %/4 % vom Rand, Statusblock gespiegelt dazu in der Ecke).
 * **Kurs über Grund / course-up** (Experiment, seit 1.4.13, `src/qml/heading.js`):
-  Der Kurs kommt aus den **GPS-Positionen**, nicht vom Empfänger: Der MTK-HAL
-  liefert zwar den RMC-Kurs (`GPS_LOCATION_HAS_BEARING`) und der Provider
-  reicht ihn als `VelocityChanged` durch, aber der **geoclue-Master-Client
-  implementiert kein Velocity-Interface** (`master-provider.c`: „TODO:
-  implement velocity“) — `position.directionValid` wird in der App nie wahr
-  (Qt-Plugin-Log 12.12.: nur HorizontalAccuracy/VerticalAccuracy). Deshalb
-  wird aus der zurückgelegten Wegstrecke gerechnet:
-  * Ein Kursschritt braucht mindestens **10 m** Weg vom Ankerpunkt (mit der
-    Genauigkeit wachsend bis 30 m: 2,5 × Genauigkeit) — die Position zappelt
-    um Meter, eine Peilung über wenige Meter ist Rauschen.
-  * Unter **0,5 m/s** über diese Strecke steht man (oder die Position
-    driftet): kein Kurs, neuer Anker.
-  * Eine neue Peilung innerhalb **60°** wird zur Hälfte eingerechnet
-    (Glättung). Eine größere Abweichung ist entweder eine Kurve oder ein
-    Ausreißer: sie zählt erst, wenn die **nächste** Strecke ebenfalls so
-    zeigt (±45°) — ein einzelner schlechter Fix dreht die Karte nie.
-  * Fixes ohne Evidenz setzen nur den Anker (keine Strecke über eine
-    Schein-Fix-Phase). Der angezeigte Kurs ändert sich nur in Schritten von
-    mindestens 2° (kein Neuzeichnen für Grad-Rauschen).
-  Konsequenzen: Nach dem Start (oder nach einer Pause mit Positionswechsel)
-  bleibt die Karte nordausgerichtet, bis die ersten 10 m gegangen sind
-  (~7 s); nach einer scharfen Kurve hinkt die Drehung etwa 20 m
-  (~15 s) hinterher; wer steht, dreht die Karte nicht. Das Journal meldet
-  `gpxhike: course N deg -> map course-up` und in der Positionszeile
-  `course = N deg` (und `no receiver course`, solange der Master kein
-  Velocity liefert). **Kein Umschalter** — Experiment; die Vorgängerversion
-  1.4.12 (nordausgerichtet, ebenfalls ohne Keeper) liegt für den Vergleich
-  in `gpxhike-dist/experimental/`.
+  **Primäre Quelle ist der Kurs des Empfängers** (RMC, `position.directionValid`/
+  `direction`, Tempo `speedValid`/`speed` — der Provider liefert ihn über sein
+  Velocity-Interface, das Qt-Plugin abonniert es direkt beim Provider). Er wird
+  nur benutzt, während man sich bewegt (**≥ 0,5 m/s**; im Stehen ist der
+  gemeldete Kurs bedeutungslos), mit jedem Fix zu **20 %** eingerechnet
+  (Glättung), und Abweichungen über **60°** zählen erst, wenn der **nächste**
+  Fix ebenfalls so zeigt (±45°) — ein einzelner Ausreißer dreht die Karte nie;
+  eine bestätigte Kurve wird direkt übernommen (bei ~180° wäre ein Blending
+  mehrdeutig). *Korrektur zu 1.4.13:* dort stand, der Empfängerkurs erreiche
+  die App nie (der geoclue-Master habe kein Velocity) — das Journal des
+  Draußen-Tests zeigte `receiver course = 100 deg` auf fast jeder Positionszeile;
+  der Master ist für die Daten gar nicht im Weg.
+  **Fallback ohne Empfängerkurs** (andere Provider): zurückgelegte Wegstrecke —
+  ein Kursschritt braucht mindestens **8 m** Weg vom Ankerpunkt (mit der
+  Genauigkeit wachsend bis 30 m: 2,5 × Genauigkeit), unter 0,5 m/s gilt man als
+  stehend. 1.4.13 hatte nur diesen Fallback mit 10 m — der erste Draußen-Test
+  (~10 m über die Terrasse, vor und zurück) blieb knapp darunter, die Karte
+  drehte nie.
+  Fixes ohne Evidenz setzen nur den Anker. Der angezeigte Kurs ändert sich nur
+  in Schritten von mindestens 2° (kein Neuzeichnen für Grad-Rauschen); die
+  Journalzeile kommt nur bei echter Änderung und höchstens alle 5 s (1.4.13
+  loggte mit jedem Fix, weil NaN → NaN für QML eine Änderung ist).
+  Verhalten: Beim Losgehen dreht die Karte innerhalb des ersten Fixes mit
+  Kurs; nach einer scharfen Kurve nach zwei Fixes (~1 s bei Display-an); wer
+  steht, dreht nicht. Das Journal meldet `gpxhike: course N deg from receiver |
+  receiver M deg | speed X m/s` und in der Positionszeile `receiver course =
+  N deg at X m/s`. **Kein Umschalter** — Experiment; 1.4.12 (nordausgerichtet,
+  ohne Keeper) liegt für den Vergleich in `gpxhike-dist/experimental/`.
   Bis 1.4.12 war die Karte **nordausgerichtet** (bewusst einfach; „das
   GPS-Heading beim Wandern ist zu unzuverlässig“) — dieses Experiment
   prüft das am Handgelenk.

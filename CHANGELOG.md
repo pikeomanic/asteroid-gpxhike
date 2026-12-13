@@ -4,6 +4,32 @@ All versions are built with the AsteroidOS Qt 6 toolchain for the Polar M600
 ("pike"). `r<n>` is the package revision of the same version. Logic tests =
 `tests/gpxtest.qml`, UI smoke test = `tests/host/run.sh` (see README).
 
+## 1.4.14 (13.12.2026) — course-up fix after the first outdoor test
+
+* **First outdoor test of 1.4.13 (10 m across a terrace, back and forth):
+  the map never turned.** Two findings in the journal:
+  * The receiver's course **does** reach the app (`receiver course = 100 deg`
+    on nearly every position line): the Qt geoclue plugin subscribes to the
+    provider's Position/Velocity interfaces directly (service/path from the
+    master's `positionProviderChanged`); the master client's missing Velocity
+    is irrelevant. 1.4.13's claim ("never arrives") was wrong. The receiver
+    course is now the **primary source**: used while moving (speed ≥ 0.5 m/s),
+    smoothed 0.2 per fix, deviations > 60° only after the next fix confirms
+    them (then taken as is -- blending would be ambiguous at ~180°).
+  * The position fallback stayed under its threshold: the 10 s position
+    samples of the walk lie at most ~10 m from the anchor (the user estimates
+    "about 10 m"), 10 m were needed. Threshold now 8 m (2.5 × accuracy, max
+    30 m) -- only relevant for receivers without a course.
+  * `course none -> map north-up` was logged on **every** fix (NaN assigned
+    to NaN counts as a change for QML, 2 lines/s): NaN-aware assignment
+    (`heading.js differs`), the course line only on a real change and at
+    most every 5 s; the position log shows `receiver course = N deg at X m/s`.
+* A border swipe can finish more than once (journal: `layers = 2/3/4` within
+  150 ms, the statistics page had to be swiped away three times): the page
+  is only pushed while the navigation page is on top.
+* Tests: 200 logic (+12 receiver path, NaN-aware differs), 131 smoke (+7).
+  Installed on watch 1 (13.12. 08:52).
+
 ## 1.4.13 (13.12.2026) — EXPERIMENT: course-up map (direction of travel up)
 
 * **The map turns with the direction of travel** while navigating, once a

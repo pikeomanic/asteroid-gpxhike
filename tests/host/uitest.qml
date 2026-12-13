@@ -20,6 +20,9 @@ Item {
     property var app: loader.item
     property int step: 0
     property real pausedElapsed: 0
+    // courseChanged emissions of the app (1.4.13 fired one per fix: NaN
+    // assigned to NaN counts as a change -- 2 journal lines per second)
+    property int courseChanges: 0
 
     property string gpxText:
         '<?xml version="1.0" encoding="UTF-8"?>' +
@@ -214,6 +217,11 @@ Item {
         id: loader
         anchors.fill: parent
         source: "qml/main.qml"
+    }
+
+    Connections {
+        target: loader.item
+        function onCourseChanged() { root.courseChanges++ }
     }
 
     // Isolated copy of the real TrackCanvas for the course-up mapping tests
@@ -478,6 +486,10 @@ Item {
             check("position dot yellow 10-15 m beside the track", app.distanceToTrack > 10
                   && app.distanceToTrack < 15 && app.positionColor === app.posColorNear
                   && canvas().userColor === app.posColorNear, "dist=" + app.distanceToTrack.toFixed(1))
+            // Course from the positions needs 2.5 x accuracy: 12 m with 5 m
+            // accuracy stay under the 12.5 m -> no course yet, map north-up
+            check("course-up app: 12 m with 5 m accuracy is below the 12.5 m needed -> still north-up",
+                  isNaN(app.course), "course=" + app.course)
             check("distance label: whole metres, colour of the dot",
                   findLabel(navPage(), "12 m") !== null && findLabel(navPage(), "12 m").color === app.posColorNear)
             check("stats: 12 m below the dead band, nothing counted",
@@ -787,6 +799,52 @@ Item {
                   && app.positionColor === app.posColorOnTrack
                   && accuracyLabel() !== null && accuracyLabel().text === "± 2 m"
                   && accuracyLabel().color === app.posColorOnTrack, "why=" + app.evidenceWhy)
+            // Receiver course (1.4.14): the stub delivers direction/speed like
+            // the real Position type (geoclue Velocity interface). The course
+            // so far is 180 from the positions (1 km jump south); 90 deg is a
+            // large deviation -> pending, the map stays.
+            root.courseChanges = 0
+            TestProbe.emitFix(50.0005, 8.0000, 0, 647.8, true, 2, 90, 1.2)
+            runner.interval = 900
+            break
+        case 38:
+            check("receiver course: a large deviation is pending first (map stays)",
+                  Math.abs(app.course - 180) < 0.5 && app.heading.source === "positions"
+                  && root.courseChanges === 0, "course=" + app.course)
+            TestProbe.emitFix(50.0005, 8.0000, 0, 647.8, true, 2, 92, 1.2)
+            runner.interval = 900
+            break
+        case 39:
+            check("receiver course: confirmed by the next fix -> taken (92), source receiver, map follows",
+                  Math.abs(app.course - 92) < 0.5 && app.heading.source === "receiver"
+                  && root.courseChanges === 1 && canvas().rotationDeg === app.course, "course=" + app.course)
+            root.courseChanges = 0
+            TestProbe.emitFix(50.0005, 8.0000, 0, 647.8, true, 2, 300, 0.1)
+            runner.interval = 900
+            break
+        case 40:
+            check("receiver course while standing (0.1 m/s) is ignored: no change, no signal",
+                  Math.abs(app.course - 92) < 0.01 && root.courseChanges === 0, "changes=" + root.courseChanges)
+            TestProbe.emitFix(50.0005, 8.0000, 0, 647.8, true, 2, 92, 1.2)
+            runner.interval = 900
+            break
+        case 41:
+            check("course unchanged by an identical receiver course: no courseChanged (no journal spam)",
+                  Math.abs(app.course - 92) < 0.01 && root.courseChanges === 0, "changes=" + root.courseChanges)
+            // Stats page guard: a border swipe that finishes twice opens the
+            // page once (13.12.: layers = 2/3/4 within 150 ms on the watch)
+            TestProbe.swipeLeft()
+            TestProbe.swipeLeft()
+            runner.interval = 900
+            break
+        case 42:
+            check("stats page opened once although the swipe finished twice", stack().layers.length === 2)
+            topLayer().pop()
+            runner.interval = 600
+            break
+        case 43:
+            check("back on the navigation page after the guard test",
+                  stack().layers.length === 1 && topLayer() === navPage())
             runner.stop()
             console.log(failures === 0 ? "SMOKE ALL PASSED" : "SMOKE " + failures + " FAILED")
             Qt.quit()

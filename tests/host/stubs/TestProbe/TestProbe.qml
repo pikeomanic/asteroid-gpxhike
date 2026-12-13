@@ -32,17 +32,21 @@ QtObject {
 
     // ageMs: how old the fix is (0 = fresh); simulates the plugin's replayed
     // cached position when > 0. acc: horizontal accuracy in meters (NaN =
-    // the receiver reports none, i.e. no evidence).
+    // the receiver reports none, i.e. no evidence). courseDeg/speedMps: the
+    // receiver's course over ground and speed (geoclue Velocity interface;
+    // omitted = not delivered, directionValid/speedValid false).
     // Mirrors Qt 6: the `coordinate` value type has NO altitudeValid
     // property (only latitude, longitude, altitude, isValid) -- reading it
     // yields undefined. `altitudeValid` exists on the Position object only.
     // (Until 12.12. this stub wrongly carried it on the coordinate, which
     // hid an app bug that kept the height from ever showing.)
-    function emitFix(lat, lon, ageMs, alt, altValid, acc) {
+    function emitFix(lat, lon, ageMs, alt, altValid, acc, courseDeg, speedMps) {
         var src = positionSource
         if (!src)
             return
         var a = alt === undefined ? NaN : alt
+        var course = courseDeg === undefined ? NaN : courseDeg
+        var speed = speedMps === undefined ? NaN : speedMps
         // A real receiver delivers the satellite picture with every fix
         // (evidence check, fixevidence.js): keep it alive.
         if (satInView > 0)
@@ -53,7 +57,11 @@ QtObject {
                             "altitude": a },
             "altitudeValid": altValid === undefined ? isFinite(a) : altValid,
             "timestamp": new Date(Date.now() - (ageMs || 0)),
-            "horizontalAccuracy": acc === undefined ? 5 : acc
+            "horizontalAccuracy": acc === undefined ? 5 : acc,
+            "direction": course,
+            "directionValid": isFinite(course),
+            "speed": speed,
+            "speedValid": isFinite(speed)
         }
     }
 

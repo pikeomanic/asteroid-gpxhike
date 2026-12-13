@@ -17,37 +17,46 @@
 
 .pragma library
 
-// Course over ground from successive GPS positions, for the course-up map
-// (TrackCanvas.rotationDeg). Pure state, no Qt -- unit tested in
-// tests/gpxtest.qml like offtrack.js, stats.js and fixevidence.js.
+// Course over ground for the course-up map (TrackCanvas.rotationDeg).
+// Pure state, no Qt -- unit tested in tests/gpxtest.qml like offtrack.js,
+// stats.js and fixevidence.js.
 //
-// Why from positions: the MTK HAL delivers the RMC course
-// (GPS_LOCATION_HAS_BEARING) and the hybris provider forwards it as
-// VelocityChanged, but the geoclue 0.12 master client does not implement
-// the Velocity interface ("TODO: implement velocity" in master-provider.c),
-// so position.directionValid never becomes true in the app (Qt plugin log
-// 12.12.: HorizontalAccuracy/VerticalAccuracy only, no Direction). The
-// course is therefore derived from the way covered between fixes.
+// Two sources, in this order (see onFix):
+//  1. The receiver's course (RMC course over ground). It reaches the app:
+//     the Qt geoclue plugin subscribes to the PROVIDER's Position and
+//     Velocity interfaces directly (service/path from the master's
+//     positionProviderChanged); the geoclue master client itself implements
+//     no Velocity, but it is bypassed for the data. Journal 13.12.:
+//     `receiver course = 100 deg` on nearly every position line. It comes
+//     with every fix, so it is smoothed per sample (RECEIVER_SMOOTH) and
+//     only used while moving (MIN_SPEED_MPS): standing still the engine's
+//     course is meaningless.
+//     (1.4.13 wrongly assumed the course never arrives and used positions
+//     only -- a walk of about 10 m across a terrace stayed under the
+//     threshold and the map never turned.)
+//  2. Fallback, while the receiver reports no course: the way covered
+//     between fixes. A course step needs a displacement from an anchor
+//     (MIN_DIST_M, scaled with the fix accuracy up to MAX_DIST_M): the
+//     position jitters by metres, a bearing over a few metres is noise.
 //
-// Rules (see onFix):
-//  * A course step needs a minimum displacement from the anchor point
-//    (MIN_DIST_M, scaled with the fix accuracy up to MAX_DIST_M): the
-//    position jitters by metres, a bearing over a few metres is noise.
-//  * Below MIN_SPEED_MPS over that displacement the user is standing (or
-//    the position drifts): no course change, new anchor.
-//  * A new bearing within TURN_DEG of the current course is smoothed in
-//    (SMOOTH share of the difference). A larger deviation is either a turn
-//    or an outlier: it is only accepted once the NEXT segment points the
-//    same way (within CONFIRM_DEG) -- one bad fix never rotates the map.
-//  * Fixes without evidence (fixevidence.js) only re-anchor, so that no
-//    segment spans a phase of fake fixes.
-// Course in degrees clockwise from north (0 = north, 90 = east); NaN until
-// the first accepted displacement. The map is north-up while it is NaN.
+// Common rules: below MIN_SPEED_MPS over a displacement the user is
+// standing (or the position drifts). A new course within TURN_DEG of the
+// current one is smoothed in; a larger deviation is either a turn or an
+// outlier and is only accepted once the NEXT sample points the same way
+// (within CONFIRM_DEG) -- one bad sample never rotates the map. A confirmed
+// turn is taken as it is (no blending: at ~180 degrees the short way round
+// is ambiguous, and the following samples smooth anyway). Fixes without
+// evidence (fixevidence.js) only re-anchor. Course in degrees clockwise
+// from north (0 = north, 90 = east), NaN until the first accepted sample.
+// The map is north-up while it is NaN.
 
-var MIN_DIST_M = 10
+var MIN_DIST_M = 8
 var MAX_DIST_M = 30
 var MIN_SPEED_MPS = 0.5
-var SMOOTH = 0.5
+// Share of a new course within TURN_DEG: receiver samples come with every
+// fix (2 Hz), position bearings only every MIN_DIST_M metres
+var RECEIVER_SMOOTH = 0.2
+var POS_SMOOTH = 0.5
 var TURN_DEG = 60
 var CONFIRM_DEG = 45
 // The displayed course only changes by at least this much (no repaints
@@ -56,16 +65,22 @@ var QUANTUM_DEG = 2
 
 function create()
 {
-    return { course: NaN, pending: NaN, anchorLat: NaN, anchorLon: NaN, anchorMs: 0 }
+    return { course: NaN, pending: NaN, anchorLat: NaN, anchorLon: NaN, anchorMs: 0,
+             source: "none", receiver: NaN }
 }
 
 // Forgets the anchor (the next fix starts a new segment), keeps the course
 function reanchor(h)
 {
+    resetAnchor(h)
+    h.pending = NaN
+}
+
+function resetAnchor(h)
+{
     h.anchorLat = NaN
     h.anchorLon = NaN
     h.anchorMs = 0
-    h.pending = NaN
 }
 
 // Difference a - b wrapped to -180..180
@@ -100,14 +115,28 @@ function setAnchor(h, fix)
     h.anchorMs = fix.ms
 }
 
-// fix: { lat, lon, ms, accuracy, reliable }, ms = receive time in ms.
-// Returns the course (NaN = none so far).
+// fix: { lat, lon, ms, accuracy, reliable, course, speed }, ms = receive
+// time in ms; course = the receiver's course in degrees (NaN if it reports
+// none), speed in m/s (NaN if none). Returns the course (NaN = none so far).
+// h.source names the source of the current course ("receiver" or
+// "positions"), h.receiver the last receiver sample (for the journal).
 function onFix(h, fix)
 {
     if (!fix.reliable) {
         reanchor(h)                // no segment across a phase without evidence
         return h.course
     }
+    // 1) The receiver's course, while moving. The anchor of the fallback
+    //    is dropped (it would measure from a stale point), pending stays:
+    //    a turn may be waiting for its confirmation.
+    if (isFinite(fix.course) && (!isFinite(fix.speed) || fix.speed >= MIN_SPEED_MPS)) {
+        h.receiver = fix.course
+        if (accept(h, fix.course, RECEIVER_SMOOTH))
+            h.source = "receiver"
+        resetAnchor(h)
+        return h.course
+    }
+    // 2) Fallback: the way covered since the anchor
     if (!isFinite(h.anchorLat)) {
         setAnchor(h, fix)          // first trusted fix: start of the first segment
         return h.course
@@ -127,21 +156,39 @@ function onFix(h, fix)
     }
 
     var b = (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360
+    if (accept(h, b, POS_SMOOTH))
+        h.source = "positions"
+    setAnchor(h, fix)
+    return h.course
+}
+
+// Folds a new course sample b into the state (rules in the header):
+// first sample taken as is; within TURN_DEG smoothed with `smooth`; a
+// larger deviation only after the next sample confirms it (within
+// CONFIRM_DEG), then taken as it is.
+// Returns true if the course changed.
+function accept(h, b, smooth)
+{
     if (!isFinite(h.course)) {
         h.course = b               // first course: taken as is
         h.pending = NaN
-    } else if (Math.abs(angDiff(b, h.course)) <= TURN_DEG) {
-        h.course = (h.course + SMOOTH * angDiff(b, h.course) + 360) % 360
-        h.pending = NaN
-    } else if (isFinite(h.pending)) {
-        if (Math.abs(angDiff(b, h.pending)) <= CONFIRM_DEG)
-            h.course = b           // confirmed: the hiker really turned
-        h.pending = NaN            // else: a single outlier, course unchanged
-    } else {
-        h.pending = b              // turn or outlier? the next segment decides
+        return true
     }
-    setAnchor(h, fix)
-    return h.course
+    var diff = angDiff(b, h.course)
+    if (Math.abs(diff) <= TURN_DEG) {
+        h.course = (h.course + smooth * diff + 360) % 360
+        h.pending = NaN
+        return true
+    }
+    if (isFinite(h.pending)) {
+        var confirmed = Math.abs(angDiff(b, h.pending)) <= CONFIRM_DEG
+        if (confirmed)             // the hiker really turned
+            h.course = b
+        h.pending = NaN            // else: a single outlier, course unchanged
+        return confirmed
+    }
+    h.pending = b                  // turn or outlier? the next sample decides
+    return false
 }
 
 // The course to display: `shown` (the value the map currently uses) unless
@@ -153,4 +200,14 @@ function display(shown, course)
     if (isNaN(shown) || Math.abs(angDiff(course, shown)) >= QUANTUM_DEG)
         return course
     return shown
+}
+
+// Whether the shown course has to change. NaN aware: NaN === NaN is false
+// in JS, so assigning NaN to a NaN property counts as a change for QML
+// (1.4.13 logged a "course" line on every fix because of that).
+function differs(shown, course)
+{
+    if (isNaN(shown) || isNaN(course))
+        return isNaN(shown) !== isNaN(course)
+    return shown !== course
 }

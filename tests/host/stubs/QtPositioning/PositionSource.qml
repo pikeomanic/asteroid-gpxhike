@@ -15,12 +15,19 @@ QtObject {
     property int sourceError: 0
     property var position: {
         // coordinate mirrors the real QML value type (no altitudeValid);
-        // altitudeValid lives on the Position object.
+        // altitudeValid lives on the Position object. So do the course and
+        // the speed of the receiver (geoclue Velocity interface), which the
+        // real Position type exposes as direction/directionValid and
+        // speed/speedValid (Qt 6: both NaN resp. false when not delivered).
         "coordinate": { "isValid": false, "latitude": NaN, "longitude": NaN,
                         "altitude": NaN },
         "altitudeValid": false,
         "timestamp": new Date(0),
-        "horizontalAccuracy": NaN
+        "horizontalAccuracy": NaN,
+        "direction": NaN,
+        "directionValid": false,
+        "speed": NaN,
+        "speedValid": false
     }
     Component.onCompleted: TestProbe.positionSource = src
 }
