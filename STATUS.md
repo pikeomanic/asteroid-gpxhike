@@ -1,6 +1,12 @@
 # Projektstatus asteroid-gpxhike
 
-> Stand: 13.12.2026, 09:00 — **1.4.14-r2 auf Uhr 1 installiert. Draußen-Test von 1.4.13 (Nutzer, 08:34–08:39):
+> Stand: 13.12.2026, 09:45 — **1.4.15-r1 auf Uhr 1 installiert. Zweiter Draußen-Test (1.4.14): „jetzt
+> funktioniert es" — gebremst hat das TEMPO des Empfängers (liest bei langsamem Gehen 0,0 m/s, der Kurs war
+> dabei jedes Mal richtig; die 0,5-m/s-Sperre ließ die Karte 2,5 min falsch stehen). 1.4.15: keine
+> Tempo-Sperre für den Empfängerkurs, Glättung 0,3 je Fix, Kurve ab 50° (±50°), 1°-Schritte, Kurs-Log alle
+> 3 s; **Pause → Karte nordausgerichtet**, Resume nordausgerichtet bis zum ersten Kurs. Tests Logik 202/202,
+> Smoke 133/133. Nutzer-Instanz (1.4.14) unangetastet → App neu starten. Praxistest 1.4.15 offen.**
+> Zuvor 09:00 — **1.4.14-r2 auf Uhr 1 installiert. Draußen-Test von 1.4.13 (Nutzer, 08:34–08:39):
 > Karte drehte auf ~10 m Terrassenlauf nie; Keep-alive über den Launcher-Patch hat am Handgelenk
 > funktioniert (`back from display-off … app stayed resident`). Journal-Analyse: (a) der Empfängerkurs
 > KOMMT in der App an (`receiver course = 100 deg`, 16 von 17 Positionszeilen) — meine 1.4.13-These
@@ -62,6 +68,53 @@
 > durchgetestet: Start bei Play, Socket-Verbindung, Self-Exit bei User-Beenden, Relaunch nach lipstick-Kill im
 > Display-aus, Self-Exit ohne App). Vorher 1.4.1-r1 (Feedback-Runde: Track komplett sichtbar, Pfeil zur
 > Statistik, Statistik-Start/Stetigkeit). Logiktests 97/97, UI-Smoke-Test 71/71.**
+
+## 🧭 13.12.2026 — Zweiter Draußen-Test (1.4.14): „funktioniert" → 1.4.15 feinjustiert + Pause nordausgerichtet
+
+### Nutzerfeedback
+- „Prima, jetzt funktioniert es! Es dürfte allerdings noch ein bisschen empfindlicher sein … Außerdem
+  möchte ich, dass der Track im Pausemodus wieder nordausgerichtet dargestellt wird."
+
+### Journal (PID 2002, 09:23:25–09:31, 1.4.14-r2)
+- Ablauf: 09:23:25 Start, 09:23:40 Play, 09:24:19 erster Fix ohne Evidenz (3 Satelliten), 09:24:21 wieder;
+  09:24:26 erster Kurs 205° (receiver, 0,5 m/s), 09:24:36 Kurve auf 327° (bestätigt), 09:24:57 137°,
+  09:25:24 299°, 09:26:32 300°, 09:27:50 289° „from positions", 09:27:55 307°, 09:28:16 120°, 09:28:22 125°;
+  zwei Display-aus-Phasen mit `app stayed resident` (09:29:50, 09:31:11). Kurs-Zeilen: 13 in der Session
+  (1.4.13: 329 in 4 min) — kein Spam mehr.
+- **Die Bremse war das Tempo des Empfängers:** Positionszeilen `receiver course = 136 deg at 0.0 m/s`
+  (09:25:52), `88 at 0.0` (09:26:11), `286 at 0.4` (09:26:27), `112 at 0.0`, `100 at 0.0`, `189 at 0.0`
+  (09:27:15–09:27:46) — der Nutzer ging in der Zeit nach Osten/Südost (Länge 8.04014 → 8.04029), die Karte
+  blieb auf ~300° (NW), weil die 0,5-m/s-Sperre jeden dieser Samples verwarf. Der rohe Empfängerkurs war
+  durchweg plausibel (deckungsgleich mit der Positionsbewegung); das Tempo des Empfängers ist grob
+  (0,0 / 0,4–0,9) und bei langsamem Gehen oft 0,0.
+- Glättung arbeitete gut: roher Empfängerkurs ±25° (327/345/297), geglätteter Kurs ±3° (328/322).
+
+### Umsetzung (PV 1.4.15, PR r1)
+- `heading.js`: **keine Tempo-Sperre** mehr für den Empfängerkurs (`isFinite(fix.course)` genügt);
+  `RECEIVER_SMOOTH` 0,2 → **0,3**; `TURN_DEG` 60 → **50**; `CONFIRM_DEG` 45 → **50**; `QUANTUM_DEG` 2 → **1**;
+  `MIN_SPEED_MPS` gilt nur noch für den Positions-Fallback. Steh-Rauschen fängt weiterhin die
+  Zwei-Proben-Bestätigung (zwei verschiedene Ausreißer nacheinander werden beide verworfen — eigener
+  Testfall für den Verwerfungs-Zweig).
+- `main.qml`: `pauseNavigation()` → `heading = Heading.create(); course = NaN` + Journal
+  `course none -> map north-up (paused)`; `startNavigation()` ebenso (Resume = Neustart, nordausgerichtet
+  bis zum ersten Kurs). Kurs-Log-Intervall 5 → 3 s.
+- Tests: Logik **202/202** (+2: Kurs auch bei 0,0 m/s; 45° innerhalb der Kurvenschwelle geglättet; zwei
+  Ausreißer nacheinander verworfen; Quantum 1°), Smoke **133/133** (+2: Pause → nordausgerichtet ohne
+  N-Marker; Neustart → nordausgerichtet; „0,1 m/s → pending" statt „ignoriert").
+- Build ohne Warnungen; IPK `asteroid-gpxhike_1.4.15-r1_armv7vehf-neon.ipk` (196 900 B, md5 **a368c085…**) in
+  `gpxhike-dist/experimental/` (Linux + Windows, `SHA256SUMS` neu, README-Tabelle). **Installiert 09:40**
+  (`1:1.4.15-r1`, `.so` md5 **bc8727c5…** = Build). Nutzer-Instanz 2002 (1.4.14) unangetastet → **App neu
+  starten** (schließen + Icon) für 1.4.15.
+
+### Am Handgelenk zu prüfen (1.4.15)
+1. Langsam gehen: die Karte folgt jetzt auch, wenn das Tempo 0,0 liest (Journal: `speed 0.0 m/s` neben
+   `course … from receiver`).
+2. Zappeln beim Geradeausgehen (Glättung 0,3; falls zu nervös → 0,25) und Verhalten an Wendepunkten
+   (Kurve nach dem nächsten Fix).
+3. **Stehen:** ohne Tempo-Sperre kann die Karte drehen, wenn der Empfänger im Stand zwei Proben lang
+   denselben „falschen" Kurs liefert — beobachten (`course N deg from receiver | … | speed 0.0 m/s`);
+   falls das stört: große Abweichungen bei Tempo 0,0 erst nach Positionsbewegung bestätigen.
+4. **Pause → nordausgerichtet**, Play → nordausgerichtet bis zum ersten Kurs.
 
 ## 🧭 13.12.2026 — Draußen-Test 1.4.13: „Karte drehte nicht" → 1.4.14 (Empfängerkurs als Primärquelle)
 
@@ -1680,12 +1733,12 @@ sofort sichtbar (kein closeClient im Journal).
 |---|---|
 | App-Quellcode | `/home/heino/asteroidos/apps/asteroid-gpxhike` (dieses Repo) |
 | Bitbake-Rezept | `~/asteroidos/asteroid-build/build/workspace/recipes/asteroid-gpxhike/asteroid-gpxhike_git.bb` (qt6-cmake + externalsrc, baut direkt aus dem Repo) |
-| Fertiges IPK | `~/asteroidos/asteroid-build/build/tmp/deploy/ipk/armv7vehf-neon/asteroid-gpxhike_<PV>-r<n>_armv7vehf-neon.ipk` (aktuell 1.4.14-r2); Experimente 1.4.12/1.4.13/1.4.14 auch in `~/asteroidos/gpxhike-dist/experimental/` (+ Windows) |
+| Fertiges IPK | `~/asteroidos/asteroid-build/build/tmp/deploy/ipk/armv7vehf-neon/asteroid-gpxhike_<PV>-r<n>_armv7vehf-neon.ipk` (aktuell 1.4.15-r1); Experimente 1.4.12–1.4.15 auch in `~/asteroidos/gpxhike-dist/experimental/` (+ Windows) |
 | GPS-Runtime-IPKs | `~/asteroidos/gpxhike-dist/` — kuratierte Installationsmenge (10 IPKs + install.sh + verify.sh; App dort noch 1.4.11) |
 | Launcher-Patch (Keep-alive) | Uhr: `asteroid-launcher` r2 (beide Uhren); Vorlage: Repo `yocto/appends/asteroid-launcher/` = `~/asteroidos/asteroid-build/build/workspace/appends/asteroid-launcher/` |
 | Build-Logs | `/tmp/gpxhike-build*.log` (flüchtig) |
-| Logik-Tests | `tests/gpxtest.qml` (200 Checks, headless via SDK-`qml`, siehe README) |
-| UI-Smoke-Test | `tests/host/run.sh` (echtes QML gegen Stub-Module, 131 Checks, ~55 s) |
+| Logik-Tests | `tests/gpxtest.qml` (202 Checks, headless via SDK-`qml`, siehe README) |
+| UI-Smoke-Test | `tests/host/run.sh` (echtes QML gegen Stub-Module, 133 Checks, ~55 s) |
 | AsteroidOS-Wissenskorpus | `~/asteroidos/asteroid-rag` (Clone von github.com/moWerk/asteroid-rag, s. unten) |
 | GPS-Rechte-Unit (reboot-stabil) | Uhr: `/etc/systemd/system/geoclue-hybris-gpsperms.service`; Vorlage: `~/asteroidos/asteroid-build/build/workspace/appends/geoclue-provider-hybris-hal/` (Provider-bbappend r7) |
 | EPO (AGPS) | Uhr: `/data/misc/gps/EPO.DAT` + `/usr/bin/mtk-gps-epo` (+ `.service/.timer`); Vorlagen im selben appends-Ordner; Upstream: AsteroidOS/meta-smartwatch PR #382 |

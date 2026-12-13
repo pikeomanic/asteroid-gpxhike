@@ -4,6 +4,21 @@ All versions are built with the AsteroidOS Qt 6 toolchain for the Polar M600
 ("pike"). `r<n>` is the package revision of the same version. Logic tests =
 `tests/gpxtest.qml`, UI smoke test = `tests/host/run.sh` (see README).
 
+## 1.4.15 (13.12.2026) — course-up tuning ("works, a bit more sensitive please") + pause = north-up
+
+* Second outdoor test of 1.4.14: **it works.** The journal showed the brake
+  for slow walking: the receiver's **speed** figure reads 0.0 m/s for minutes
+  while walking slowly (136, 88, 112 deg at 0.0 m/s) and the course was right
+  every time -- the 0.5 m/s gate discarded it and the map pointed the wrong
+  way for 2.5 minutes.
+* **No speed gate** for the receiver's course any more (standing garbage is
+  still caught by the two-sample turn confirmation); smoothing 0.2 → **0.3**
+  per fix, turn threshold 60 → **50°**, confirmation 45 → **50°**, display
+  step 2 → **1°**, course log every 3 s.
+* **Pause shows the map north-up** (course reset; journal `course none ->
+  map north-up (paused)`); resume starts north-up until the first course.
+* Tests: 202 logic, 133 smoke. Installed on watch 1 (13.12. 09:40).
+
 ## 1.4.14 (13.12.2026) — course-up fix after the first outdoor test
 
 * **First outdoor test of 1.4.13 (10 m across a terrace, back and forth):

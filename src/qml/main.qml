@@ -145,11 +145,11 @@ Application {
     property var heading: Heading.create()
     property real course: NaN
     // Journal: a course line only when the shown course really changes, and
-    // while it keeps changing (receiver course jitter) at most every 5 s.
+    // while it keeps changing (receiver course jitter) at most every 3 s.
     // (1.4.13 logged on every fix: assigning NaN to a NaN property counts
     // as a change for QML -- Heading.differs is NaN aware.)
     property real courseLogMs: 0
-    readonly property int courseLogIntervalMs: 5000
+    readonly property int courseLogIntervalMs: 3000
 
     // Colour of the own-position dot: grey without a reliable fix (no
     // reception / no accuracy reported), otherwise green on track (<= 10 m),
@@ -910,14 +910,22 @@ Application {
         gpsRestartTimer.stop()
         navigating = true
         Stats.setPlaying(stats, true, Date.now())
-        // The course stays, the measured segment starts anew: no course
-        // step across the pause (the position may have moved meanwhile)
-        Heading.reanchor(heading)
+        // North-up until the first course of this play phase: the pause
+        // shows the map north-up, the receiver's course sets it again with
+        // the first fix that carries one, the fallback starts measuring anew.
+        heading = Heading.create()
+        course = NaN
         updateGpsError()
     }
 
     function pauseNavigation() {
         navigating = false
+        // Paused: the map is north-up again (user's wish, 13.12.) -- no
+        // course without movement anyway, and so the direction of the track
+        // is readable "like on a map" while standing.
+        heading = Heading.create()
+        course = NaN
+        console.log("gpxhike: course none -> map north-up (paused)")
         resetOffTrack()
         gpsRestartTimer.stop()
         fixWatch.stop()

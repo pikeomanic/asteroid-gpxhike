@@ -620,6 +620,9 @@ Item {
         case 18:
             check("paused: sources off, alarm reset", app.navigating === false
                   && TestProbe.positionSource.active === false && app.offTrack.state === 0)
+            check("paused: map north-up again (user's wish, 1.4.15), no N marker",
+                  isNaN(app.course) && isNaN(canvas().rotationDeg) && canvas().northMarker() === null,
+                  "course=" + app.course)
             check("paused: elapsed time frozen", !isFinite(app.stats.playSinceMs) && app.stats.elapsedMs > 15000,
                   "elapsedMs=" + app.stats.elapsedMs)
             root.pausedElapsed = app.stats.elapsedMs
@@ -688,6 +691,7 @@ Item {
             break
         case 25:
             check("restart: idle until on track", app.offTrack.state === 0)
+            check("restart: north-up until the first course of this play phase", isNaN(app.course))
             TestProbe.emitFix(50.0100, 8.0000, 0)                // off track immediately
             break
         case 26:
@@ -823,14 +827,14 @@ Item {
             runner.interval = 900
             break
         case 40:
-            check("receiver course while standing (0.1 m/s) is ignored: no change, no signal",
-                  Math.abs(app.course - 92) < 0.01 && root.courseChanges === 0, "changes=" + root.courseChanges)
+            check("receiver course: a large deviation at 0.1 m/s is pending (no speed gate), map stays, no signal",
+                  Math.abs(app.course - 92) < 0.01 && root.courseChanges === 0 && isFinite(app.heading.pending), "changes=" + root.courseChanges)
             TestProbe.emitFix(50.0005, 8.0000, 0, 647.8, true, 2, 92, 1.2)
             runner.interval = 900
             break
         case 41:
-            check("course unchanged by an identical receiver course: no courseChanged (no journal spam)",
-                  Math.abs(app.course - 92) < 0.01 && root.courseChanges === 0, "changes=" + root.courseChanges)
+            check("next sample back on the course: pending dropped, identical course -> no courseChanged (no journal spam)",
+                  Math.abs(app.course - 92) < 0.01 && root.courseChanges === 0 && isNaN(app.heading.pending), "changes=" + root.courseChanges)
             // Stats page guard: a border swipe that finishes twice opens the
             // page once (13.12.: layers = 2/3/4 within 150 ms on the watch)
             TestProbe.swipeLeft()

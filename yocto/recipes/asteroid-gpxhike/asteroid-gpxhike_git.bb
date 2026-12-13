@@ -5,8 +5,20 @@ distance to the nearest point on the track."
 LICENSE = "GPL-3.0-only"
 LIC_FILES_CHKSUM = "file://LICENSE;md5=84dcc94da3adb52b53ae4fa38fe49e5d"
 
-PV = "1.4.14"
+PV = "1.4.15"
 PE = "1"
+# 1.4.15: course-up tuning after the second outdoor test ("works, but could
+#         be a bit more sensitive") + pause shows the map north-up. The
+#         journal of 1.4.14 showed the receiver's SPEED figure as the brake:
+#         it read 0.0 m/s for minutes while walking slowly and the course was
+#         right every time (136, 88, 112 deg at 0.0 m/s) -- the 0.5 m/s gate
+#         discarded it and the map pointed the wrong way for 2.5 minutes.
+#         Now: no speed gate for the receiver's course (standing garbage is
+#         still caught by the two-sample turn confirmation), smoothing 0.2 ->
+#         0.3 per fix, turn threshold 60 -> 50 deg, confirmation 45 -> 50,
+#         display step 2 -> 1 deg, course log every 3 s. Paused: course reset,
+#         map north-up (journal: "course none -> map north-up (paused)");
+#         resume = new start (north-up until the first course).
 # 1.4.14: course-up fix after the first outdoor test (13.12.): the map never
 #         turned on a 10 m terrace walk. Two findings in the journal:
 #         (a) the receiver's course DOES reach the app (`receiver course =
@@ -131,7 +143,7 @@ PE = "1"
 #        canvas zoom repaints coalesced to 10/s (r2).
 # 1.1.4: battery percent from kernel power_supply (MCE D-Bus method is denied
 #        for the user session; MceBatteryLevel only as a change trigger).
-PR = "r2"
+PR = "r1"
 
 # The recipe lives in the workspace layer and builds directly from the
 # local source directory (same style as devtool modify).

@@ -496,8 +496,8 @@ Item {
               HD.minDistM(NaN) === 8 && HD.minDistM(-1) === 8 && HD.minDistM(3) === 8
               && HD.minDistM(6) === 15 && HD.minDistM(12) === 30 && HD.minDistM(50) === 30)
         check("hd: thresholds as documented", HD.MIN_DIST_M === 8 && HD.MAX_DIST_M === 30
-              && HD.MIN_SPEED_MPS === 0.5 && HD.RECEIVER_SMOOTH === 0.2 && HD.POS_SMOOTH === 0.5
-              && HD.TURN_DEG === 60 && HD.CONFIRM_DEG === 45 && HD.QUANTUM_DEG === 2)
+              && HD.MIN_SPEED_MPS === 0.5 && HD.RECEIVER_SMOOTH === 0.3 && HD.POS_SMOOTH === 0.5
+              && HD.TURN_DEG === 50 && HD.CONFIRM_DEG === 50 && HD.QUANTUM_DEG === 1)
         var hw = HD.create()
         walk(hw, 0, 3, 3)                        // 6 m from the anchor: below the 8 m
         check("hd: 6 m of walking: no course yet (anchor set)", isNaN(hw.course) && isFinite(hw.anchorLat))
@@ -590,21 +590,29 @@ Item {
         check("hd: receiver course: first sample taken as is, source receiver, fallback anchor reset",
               hdNear(hr.course, 90) && hr.source === "receiver" && isNaN(hr.anchorLat) && hdNear(hr.receiver, 90), hr.course)
         rc(hr, 100, 1.2)
-        check("hd: receiver course: within 60 deg smoothed by 0.2 per sample (90 -> 92)", hdNear(hr.course, 92), hr.course)
-        rc(hr, 10, 0.1)
-        check("hd: receiver course while standing (0.1 m/s) is ignored", hdNear(hr.course, 92), hr.course)
-        rc(hr, 270, 1.2)
-        check("hd: receiver course: a large deviation is pending first (map stays)",
-              hdNear(hr.course, 92) && isFinite(hr.pending), hr.course)
-        rc(hr, 272, 1.2)
-        check("hd: receiver course: ... confirmed by the next sample -> taken as it is (272; no blending at ~180 deg)",
-              hdNear(hr.course, 272) && isNaN(hr.pending), hr.course)
-        rc(hr, 10, 1.2)
-        rc(hr, 182, 1.2)
-        check("hd: receiver course: a single outlier does not turn the course", hdNear(hr.course, 272), hr.course)
-        rc(hr, 182, NaN)
-        check("hd: receiver course without a speed figure counts as moving (pending, not ignored as standing)",
-              hdNear(hr.receiver, 182) && isFinite(hr.pending) && hdNear(hr.course, 272), hr.course)
+        check("hd: receiver course: within 50 deg smoothed by 0.3 per sample (90 -> 93)", hdNear(hr.course, 93), hr.course)
+        // The Pike's speed figure reads 0.0 m/s while walking slowly (13.12.):
+        // the course is used whatever the speed says
+        rc(hr, 93, 0.0)
+        check("hd: receiver course is used at 0.0 m/s too (no speed gate)", hdNear(hr.course, 93) && hdNear(hr.receiver, 93), hr.course)
+        rc(hr, 300, 0.0)
+        check("hd: receiver course: a large deviation is pending first (map stays), whatever the speed",
+              hdNear(hr.course, 93) && isFinite(hr.pending), hr.course)
+        rc(hr, 302, 0.0)
+        check("hd: receiver course: ... confirmed by the next sample -> taken as it is (302; no blending at ~180 deg)",
+              hdNear(hr.course, 302) && isNaN(hr.pending), hr.course)
+        rc(hr, 120, 0.0)
+        rc(hr, 302, 1.0)
+        check("hd: receiver course: a single outlier (even at 0.0 m/s) does not turn the course", hdNear(hr.course, 302), hr.course)
+        rc(hr, 302, NaN)
+        check("hd: receiver course without a speed figure is fine", hdNear(hr.course, 302) && hdNear(hr.receiver, 302), hr.course)
+        // 45 deg is within TURN_DEG now (50): smoothed, not pending
+        rc(hr, 347, 0.5)
+        check("hd: receiver course: 45 deg off is smoothed (not a turn): 302 -> 315.5", hdNear(hr.course, 315.5) && isNaN(hr.pending), hr.course)
+        rc(hr, 100, 0.5)
+        rc(hr, 200, 0.5)
+        check("hd: receiver course: two different outliers in a row are both dropped (rejection branch)",
+              hdNear(hr.course, 315.5) && isNaN(hr.pending), hr.course)
         // no receiver course -> fallback over the positions
         var hr3 = HD.create()
         rc(hr3, NaN, NaN)
@@ -620,10 +628,10 @@ Item {
         check("hd: differs is NaN aware (NaN -> NaN is no change)",
               HD.differs(NaN, NaN) === false && HD.differs(NaN, 5) === true && HD.differs(5, NaN) === true
               && HD.differs(5, 5) === false && HD.differs(5, 6) === true)
-        // the shown course changes only by at least the quantum
-        check("hd: shown course changes by >= 2 deg only (or to/from none)",
-              HD.display(10, 11) === 10 && HD.display(10, 11.9) === 10 && HD.display(10, 12) === 12
-              && HD.display(10, 8) === 8 && HD.display(359, 1) === 1 && isNaN(HD.display(10, NaN)) && HD.display(NaN, 5) === 5)
+        // the shown course changes only by at least the quantum (1 deg)
+        check("hd: shown course changes by >= 1 deg only (or to/from none)",
+              HD.display(10, 10.4) === 10 && HD.display(10, 10.9) === 10 && HD.display(10, 11) === 11
+              && HD.display(10, 9) === 9 && HD.display(359, 0.5) === 0.5 && isNaN(HD.display(10, NaN)) && HD.display(NaN, 5) === 5)
 
         console.log(failures === 0 ? "ALL TESTS PASSED" : failures + " TESTS FAILED")
         Qt.quit()
