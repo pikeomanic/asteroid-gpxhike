@@ -71,5 +71,61 @@
         <source>Hike finished</source>
         <translation>Wędrówka zakończona</translation>
     </message>
+    <message id="id-settings-title">
+        <source>Settings</source>
+        <translation>Ustawienia</translation>
+    </message>
+    <message id="id-settings-unit">
+        <source>Length units</source>
+        <translation>Jednostki długości</translation>
+    </message>
+    <message id="id-settings-hr">
+        <source>Heart rate / calorie tracking</source>
+        <translation>Tętno / kalorie</translation>
+    </message>
+    <message id="id-settings-hr-mode">
+        <source>Measurement</source>
+        <translation>Pomiar</translation>
+    </message>
+    <message id="id-settings-hr-continuous">
+        <source>Continuous measurement</source>
+        <translation>pomiar ciągły</translation>
+    </message>
+    <message id="id-settings-hr-minute">
+        <source>Once per minute</source>
+        <translation>raz na minutę</translation>
+    </message>
+    <message id="id-settings-sex">
+        <source>Sex</source>
+        <translation>Płeć</translation>
+    </message>
+    <message id="id-settings-male">
+        <source>male</source>
+        <translation>mężczyzna</translation>
+    </message>
+    <message id="id-settings-female">
+        <source>female</source>
+        <translation>kobieta</translation>
+    </message>
+    <message id="id-settings-age">
+        <source>Age</source>
+        <translation>Wiek</translation>
+    </message>
+    <message id="id-settings-years">
+        <source>years</source>
+        <translation>lat</translation>
+    </message>
+    <message id="id-settings-weight">
+        <source>Body weight + gear</source>
+        <translation>Masa ciała + sprzęt</translation>
+    </message>
+    <message id="id-settings-save">
+        <source>Save</source>
+        <translation>Zapisz</translation>
+    </message>
+    <message id="id-settings-save-question">
+        <source>Save the changes?</source>
+        <translation>Zapisać zmiany?</translation>
+    </message>
 </context>
 </TS>

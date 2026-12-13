@@ -129,6 +129,29 @@ getestet für Polar M600 / „pike").
     wird der Datensatz verworfen (Fehlerhinweis). Der Name in der Nachfrage,
     am Stop-Button und in der Zusammenfassung ist der **Dateiname** (ohne
     Endung, wie auf dem Startbildschirm), nicht der `<name>` aus der GPX.
+* **Einstellungen** (seit 1.6.0): das **Zahnrad oben rechts auf der
+  Statistikseite** öffnet eine Seite „Einstellungen“ (AsteroidOS-Listenstil,
+  scrollbar). Oben links ein Pfeil zurück zur Statistikseite. Von oben nach
+  unten:
+  * **Längeneinheit**: „m / km“ oder „yd / mi“ (Antippen wechselt).
+  * **Herzfrequenzmessung / Kalorienverbrauch**: Ein/Aus (Standard: aus).
+  * **Messung**: „kontinuierliche Messung“ oder „ein Mal pro Minute“
+    (Standard: ein Mal pro Minute; Antippen wechselt).
+  * **Geschlecht**: männlich/weiblich (Standard: männlich).
+  * **Alter**: 10–100 Jahre (Standard: 40), Schieberegler mit −/+.
+  * **Körpergewicht + Ausrüstung**: 20–200 kg (Standard: 75).
+  Die letzten vier sind **sichtbar, aber inaktiv und blass**, solange die
+  Herzfrequenzmessung aus ist; erst Einschalten aktiviert sie, Ausschalten
+  deaktiviert sie wieder.
+  Unten ein Button **„Speichern“**: disabled (blass), bis etwas geändert
+  wurde; nach dem Speichern wieder disabled. Verlässt man die Seite mit
+  ungespeicherten Änderungen (Pfeil oder Wisch), erscheint über der
+  Statistikseite die Nachfrage „Änderungen speichern?“ — **Ja** speichert,
+  **Nein** verwirft. Die Einstellungen bleiben über App- und Uhr-Neustart
+  erhalten (QSettings). Alle Texte sind lokalisiert (9 Sprachen).
+  *Hinweis:* Die Einstellungen werden gespeichert, aber wirken sich noch
+  nicht aus — die Längeneinheit in den Anzeigen und die Herzfrequenzmessung
+  sind die nächsten Schritte (Richtung Version 2).
 
 ## Abweichungs-Alarm (Off-track)
 
@@ -345,6 +368,10 @@ lösen kein erneutes `do_configure` aus — dann vorher
 6. Pfeil rechts neben der Uhrzeit oder Wisch vom rechten Rand nach links →
    Statistikseite (Uhrzeit, Höhe, gegangen, bis Ziel, Dauer, Restzeit);
    Wisch nach rechts oder der **Pfeil oben links** (seit 1.5.1) → zurück.
+   Das **Zahnrad oben rechts** (seit 1.6.0) öffnet die **Einstellungen**
+   (Längeneinheit, Herzfrequenz/Kalorien mit Messrate, Geschlecht, Alter,
+   Gewicht; „Speichern“ unten, bei ungespeicherten Änderungen beim Verlassen
+   die Nachfrage „Änderungen speichern?“) — siehe oben.
 7. Pfeil oben links oder Wischen vom linken Rand → zurück zur Trackliste
    (GPS wird gestoppt). War Play gedrückt, **läuft die Wanderung weiter**:
    Die Liste ist abgedunkelt, in der Mitte steht der **Stop-Button**, oben
@@ -366,8 +393,9 @@ Projektions-Fortschritt, `pointAhead`, `pointTriangleDist`, `clipSegment`,
 `fixevidence.js`), den Kurs über Grund (`heading.js`: Empfängerkurs,
 Positions-Fallback) und die Wanderung mit Datensatz (`hike.js`: Beginnen,
 Datensatz inkl. laufender Spielzeit, Einlesen/Prüfung mit JSON-typischem
-`null` statt `NaN`, Dauer der Zusammenfassung) mit dem Host-Qt aus dem SDK
-(219 Checks, läuft headless):
+`null` statt `NaN`, Dauer der Zusammenfassung) und die Einstellungen
+(`prefs.js`: Defaults, Validieren/Clampen, JSON-Roundtrip, Draft-Vergleich)
+mit dem Host-Qt aus dem SDK (233 Checks, läuft headless):
 
 ```bash
 SDK=/usr/local/oecore-x86_64/sysroots/x86_64-oesdk-linux
@@ -412,11 +440,15 @@ Ja → Zusammenfassung mit OK, Start mit Datensatz → Fortsetzen-Frage, Nein
 fehlende GPX-Datei → Datensatz verworfen; seit 1.5.1 Chevron auf der Liste
 (zurück zur Karte) und auf der Statistikseite (zurück zur Karte), Name der
 Wanderung = Dateiname; seit 1.5.2 Pause = Punkt/Höhe/Abstand grau und Play
-mit grauer Alt-Position bis zum ersten Fix.
+mit grauer Alt-Position bis zum ersten Fix; seit 1.6.0 die Einstellungsseite
+komplett (Zahnrad, Defaults, disabled-Reihen, Draft-Meldung bei jeder
+Änderung, Speichern, „Speichern?“ beim Verlassen, Nein verwirft, Wieder-
+öffnen mit gespeicherten Werten, Neustart-Simulation mit Clamp/Standard;
+Stubs für ListRow, OptionCycler, IntSelector, LabeledSwitch, Switch).
 Zusätzlich wird die Geometrie aller Beschriftungen
 der Karten-, Statistik-, Nachfrage- und Zusammenfassungsseite gegen die
 240-px-Kreisscheibe geprüft.
-152 Checks, ~70 s Laufzeit (die Stubs spiegeln das echte Qt: das QML-`coordinate`
+174 Checks, ~75 s Laufzeit (die Stubs spiegeln das echte Qt: das QML-`coordinate`
 hat kein `altitudeValid` — der Test prüft das eigens, seit 1.4.4):
 
 ```bash

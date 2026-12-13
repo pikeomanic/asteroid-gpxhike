@@ -71,5 +71,61 @@
         <source>Hike finished</source>
         <translation>Wandeling beëindigd</translation>
     </message>
+    <message id="id-settings-title">
+        <source>Settings</source>
+        <translation>Instellingen</translation>
+    </message>
+    <message id="id-settings-unit">
+        <source>Length units</source>
+        <translation>Lengte-eenheden</translation>
+    </message>
+    <message id="id-settings-hr">
+        <source>Heart rate / calorie tracking</source>
+        <translation>Hartslag / calorieën</translation>
+    </message>
+    <message id="id-settings-hr-mode">
+        <source>Measurement</source>
+        <translation>Meting</translation>
+    </message>
+    <message id="id-settings-hr-continuous">
+        <source>Continuous measurement</source>
+        <translation>continue meting</translation>
+    </message>
+    <message id="id-settings-hr-minute">
+        <source>Once per minute</source>
+        <translation>één keer per minuut</translation>
+    </message>
+    <message id="id-settings-sex">
+        <source>Sex</source>
+        <translation>Geslacht</translation>
+    </message>
+    <message id="id-settings-male">
+        <source>male</source>
+        <translation>man</translation>
+    </message>
+    <message id="id-settings-female">
+        <source>female</source>
+        <translation>vrouw</translation>
+    </message>
+    <message id="id-settings-age">
+        <source>Age</source>
+        <translation>Leeftijd</translation>
+    </message>
+    <message id="id-settings-years">
+        <source>years</source>
+        <translation>jaar</translation>
+    </message>
+    <message id="id-settings-weight">
+        <source>Body weight + gear</source>
+        <translation>Lichaamsgewicht + uitrusting</translation>
+    </message>
+    <message id="id-settings-save">
+        <source>Save</source>
+        <translation>Opslaan</translation>
+    </message>
+    <message id="id-settings-save-question">
+        <source>Save the changes?</source>
+        <translation>Wijzigingen opslaan?</translation>
+    </message>
 </context>
 </TS>

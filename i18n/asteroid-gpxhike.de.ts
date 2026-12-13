@@ -71,5 +71,61 @@
         <source>Hike finished</source>
         <translation>Wanderung beendet</translation>
     </message>
+    <message id="id-settings-title">
+        <source>Settings</source>
+        <translation>Einstellungen</translation>
+    </message>
+    <message id="id-settings-unit">
+        <source>Length units</source>
+        <translation>Längeneinheit</translation>
+    </message>
+    <message id="id-settings-hr">
+        <source>Heart rate / calorie tracking</source>
+        <translation>Herzfrequenzmessung / Kalorienverbrauch</translation>
+    </message>
+    <message id="id-settings-hr-mode">
+        <source>Measurement</source>
+        <translation>Messung</translation>
+    </message>
+    <message id="id-settings-hr-continuous">
+        <source>Continuous measurement</source>
+        <translation>kontinuierliche Messung</translation>
+    </message>
+    <message id="id-settings-hr-minute">
+        <source>Once per minute</source>
+        <translation>ein Mal pro Minute</translation>
+    </message>
+    <message id="id-settings-sex">
+        <source>Sex</source>
+        <translation>Geschlecht</translation>
+    </message>
+    <message id="id-settings-male">
+        <source>male</source>
+        <translation>männlich</translation>
+    </message>
+    <message id="id-settings-female">
+        <source>female</source>
+        <translation>weiblich</translation>
+    </message>
+    <message id="id-settings-age">
+        <source>Age</source>
+        <translation>Alter</translation>
+    </message>
+    <message id="id-settings-years">
+        <source>years</source>
+        <translation>Jahre</translation>
+    </message>
+    <message id="id-settings-weight">
+        <source>Body weight + gear</source>
+        <translation>Körpergewicht + Ausrüstung</translation>
+    </message>
+    <message id="id-settings-save">
+        <source>Save</source>
+        <translation>Speichern</translation>
+    </message>
+    <message id="id-settings-save-question">
+        <source>Save the changes?</source>
+        <translation>Änderungen speichern?</translation>
+    </message>
 </context>
 </TS>

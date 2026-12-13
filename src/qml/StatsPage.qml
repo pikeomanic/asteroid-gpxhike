@@ -47,6 +47,9 @@ Item {
     property bool altitudeCurrent: false
     property bool displayOn: true
 
+    // Cog top right -> settings page (main.qml pushes it)
+    signal settingsRequested()
+
     readonly property color colorGreen: "#8aff5e"
     readonly property color colorGrey: "#9a9a9a"
     readonly property real valueFont: Dims.l(7.5)
@@ -55,6 +58,20 @@ Item {
         id: wallClock
         // Minutes are enough for the HH:mm display and save wake-ups.
         updateFrequency: WallClock.Minute
+    }
+
+    // Cog (top right) opens the settings page (1.6.0): one layer further
+    // right, see SettingsPage.qml. The clock of the content column sits
+    // lower and centred, so nothing overlaps.
+    IconButton {
+        objectName: "settingsButton"
+        iconName: "ios-settings"
+        anchors {
+            top: parent.top
+            right: parent.right
+            margins: DeviceSpecs.hasRoundScreen ? Dims.l(8) : Dims.iconButtonMargin
+        }
+        onClicked: page.settingsRequested()
     }
 
     // Chevron back to the navigation page without the swipe (1.5.1), top

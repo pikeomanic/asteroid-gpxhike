@@ -4,6 +4,53 @@ All versions are built with the AsteroidOS Qt 6 toolchain for the Polar M600
 ("pike"). `r<n>` is the package revision of the same version. Logic tests =
 `tests/gpxtest.qml`, UI smoke test = `tests/host/run.sh` (see README).
 
+## 1.6.0 (13.12.2026) — settings menu
+
+* **Cog on the statistics page** (top right) opens a settings page one
+  layer further right, in the usual AsteroidOS list style (scrollable
+  rows: `OptionCycler`, `LabeledSwitch`, `IntSelector`, `ListRow`): back
+  arrow top left, title "Einstellungen", then
+  * **Length units** "m / km" / "yd / mi",
+  * **Heart rate / calorie tracking** on/off (default off),
+  * **Measurement**: "kontinuierliche Messung" / "ein Mal pro Minute"
+    (default once a minute),
+  * **Sex** male/female (default male), **Age** 10–100 (default 40),
+    **Body weight + gear** 20–200 kg (default 75).
+  The last four stay visible but disabled and dimmed until the tracking is
+  switched on; switching it off disables them again.
+* **Save** at the bottom: disabled (dimmed) until the draft differs from the
+  saved settings, disabled again after saving. Leaving the page with unsaved
+  changes (back arrow or the LayerStack's back swipe -- the stack pops a
+  page itself, so the question lives at app level) asks "Änderungen
+  speichern?" over the statistics page: Ja saves, Nein drops the draft.
+* **Persistence**: one JSON string in the QSettings (key `settings`), read
+  at start; garbage takes the defaults, numbers are clamped (new pure
+  `prefs.js`, unit tested).
+* Translations: 14 new IDs in all 9 catalogs (de en fr es it nl pt pl sv).
+* The settings do not take effect yet -- units in the labels and the heart
+  rate measurement are the next steps (towards version 2).
+* Tests: 233 logic (+14 prefs.js), 174 smoke (+22: open, defaults, disabled
+  rows, draft reporting, save, leave question, Nein, reopen, restart
+  simulation; new stubs ListRow/OptionCycler/IntSelector/LabeledSwitch/Switch).
+  Two real bugs were caught by the smoke test: the draft was only reported
+  on the clean→dirty transition (the first dirty snapshot would have been
+  saved), and the property initial values fired the change handlers during
+  construction (the defaults were reported as a draft and reloaded).
+* Needs `qtpositioning-geoclue` r2 and `asteroid-launcher` r2 as 1.5.2.
+
+## Release 1.5.2 — frozen as `v1.5.2` (13.12.2026)
+
+* Tag `v1.5.2` (commit `85f8e9a`), release folder
+* `~/asteroidos/releases/asteroid-gpxhike-1.5.2/` (+ copy under
+  `C:\Users\Heino\gpxhike-release-1.5.2\`): `dist/` (app 1.5.2-r1, provider
+  r9, Qt geoclue plugin r2 + chain, install scripts, watch package lists),
+  `launcher/` (asteroid-launcher r2, the keep-alive prerequisite),
+  `SHA256SUMS`, `BINARIES.md5` (four binaries on the watch incl. the
+  launcher), `source/asteroid-gpxhike-1.5.2.tar.gz`, `RESTORE.md`,
+  `restore.sh` (downgrade via `opkg --force-downgrade`).
+* Confirmed outdoors by the user ("funktioniert hervorragend"); tests
+  219 logic, 152 smoke.
+
 ## 1.5.2 (13.12.2026) — paused means no current fix; qtpositioning-geoclue r2
 
 * **Outdoor test of 1.5.1 with the patched plugin (11:42–11:55): everything

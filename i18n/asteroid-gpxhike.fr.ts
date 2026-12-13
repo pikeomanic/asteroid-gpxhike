@@ -71,5 +71,61 @@
         <source>Hike finished</source>
         <translation>Randonnée terminée</translation>
     </message>
+    <message id="id-settings-title">
+        <source>Settings</source>
+        <translation>Paramètres</translation>
+    </message>
+    <message id="id-settings-unit">
+        <source>Length units</source>
+        <translation>Unités de longueur</translation>
+    </message>
+    <message id="id-settings-hr">
+        <source>Heart rate / calorie tracking</source>
+        <translation>Fréquence cardiaque / calories</translation>
+    </message>
+    <message id="id-settings-hr-mode">
+        <source>Measurement</source>
+        <translation>Mesure</translation>
+    </message>
+    <message id="id-settings-hr-continuous">
+        <source>Continuous measurement</source>
+        <translation>mesure continue</translation>
+    </message>
+    <message id="id-settings-hr-minute">
+        <source>Once per minute</source>
+        <translation>une fois par minute</translation>
+    </message>
+    <message id="id-settings-sex">
+        <source>Sex</source>
+        <translation>Sexe</translation>
+    </message>
+    <message id="id-settings-male">
+        <source>male</source>
+        <translation>masculin</translation>
+    </message>
+    <message id="id-settings-female">
+        <source>female</source>
+        <translation>féminin</translation>
+    </message>
+    <message id="id-settings-age">
+        <source>Age</source>
+        <translation>Âge</translation>
+    </message>
+    <message id="id-settings-years">
+        <source>years</source>
+        <translation>ans</translation>
+    </message>
+    <message id="id-settings-weight">
+        <source>Body weight + gear</source>
+        <translation>Poids corporel + équipement</translation>
+    </message>
+    <message id="id-settings-save">
+        <source>Save</source>
+        <translation>Enregistrer</translation>
+    </message>
+    <message id="id-settings-save-question">
+        <source>Save the changes?</source>
+        <translation>Enregistrer les modifications ?</translation>
+    </message>
 </context>
 </TS>

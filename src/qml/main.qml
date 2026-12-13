@@ -28,6 +28,7 @@ import "stats.js" as Stats
 import "fixevidence.js" as FixEvidence
 import "heading.js" as Heading
 import "hike.js" as Hike
+import "prefs.js" as Prefs
 
 Application {
     id: app
@@ -245,6 +246,63 @@ Application {
         hike = Hike.create()
         gpxFiles.setSetting(hikeSettingKey, "")
         console.log("gpxhike: hike ended")
+    }
+
+    // ---------- settings (since 1.6.0) ----------
+    // The user's settings (prefs.js): length units, heart rate / calorie
+    // tracking with rate, sex, age, weight. Persisted as one JSON string in
+    // the QSettings, so they survive an app or watch restart. The settings
+    // page (SettingsPage.qml, cog on the statistics page) edits a DRAFT:
+    // `settingsDraft` holds its values, `settingsDirty` whether they differ
+    // from the saved ones. "Save" on the page -> saveSettings(); leaving the
+    // page with unsaved changes -> the page goes (the LayerStack pops it
+    // itself after the back swipe, nothing to intercept there) and the
+    // question "Save?" appears over the statistics page: Ja saves, Nein
+    // drops the draft. The features that use the settings (units in the
+    // distance labels, heart rate measurement) follow; this is the menu.
+    readonly property string settingsKey: "settings"
+    property var settings: Prefs.defaults()
+    property var settingsDraft: null        // edited values while asked for / open
+    property bool settingsDirty: false
+    property var settingsItem: null         // the settings page on the stack
+    // Non-empty: "Save?" question over the statistics page
+    property string settingsQuestion: ""
+
+    function loadSettings() {
+        var s = Prefs.parse(gpxFiles.settingValue(settingsKey, ""))
+        settings = s ? s : Prefs.defaults()
+        console.log("gpxhike: settings loaded: unit", settings.unit, "| hr", settings.hr,
+                    settings.hrMode, "| sex", settings.sex, "| age", settings.age,
+                    "| weight", settings.weight)
+    }
+
+    function openSettings() {
+        settingsDraft = Prefs.copy(settings)
+        settingsDirty = false
+        console.log("gpxhike: opening the settings page")
+        settingsItem = layerStack.push(settingsLayer)
+    }
+
+    // Every change of the page's draft
+    function settingsEdited(draft) {
+        settingsDraft = draft
+        settingsDirty = Prefs.differs(settings, draft)
+    }
+
+    function saveSettings() {
+        settings = Prefs.sanitize(settingsDraft)
+        gpxFiles.setSetting(settingsKey, Prefs.serialize(settings))
+        settingsDirty = false
+        settingsDraft = null
+        console.log("gpxhike: settings saved: unit", settings.unit, "| hr", settings.hr,
+                    settings.hrMode, "| sex", settings.sex, "| age", settings.age,
+                    "| weight", settings.weight)
+    }
+
+    function discardSettings() {
+        settingsDirty = false
+        settingsDraft = null
+        console.log("gpxhike: settings discarded")
     }
 
     // Total length of the loaded track (meters), NaN without one
@@ -1100,6 +1158,7 @@ Application {
         gpxFiles.setBatteryPolling(displayOn)
         findFlatMesh()
         console.log("gpxhike: started, lastTrack =", gpxFiles.lastTrackPath)
+        loadSettings()
         checkHikeAtStart()
     }
 
@@ -1118,7 +1177,21 @@ Application {
                         layers.length === 0 ? "(track list)"
                         : (layers.length === 1 ? (layers[0].durationText !== undefined ? "(summary page on top)"
                                                                   : "(navigation page on top)")
-                           : "(statistics page on top)"))
+                           : (layers[layers.length - 1].initialDraft !== undefined ? "(settings page on top)"
+                              : "(statistics page on top)")))
+            // The settings page went away (back arrow or back swipe -- the
+            // LayerStack pops it itself, nothing to intercept): unsaved
+            // changes ask "Save?" over the statistics page.
+            if (app.settingsItem !== null && layers.indexOf(app.settingsItem) < 0) {
+                app.settingsItem = null
+                if (app.settingsDirty) {
+                    //% "Save the changes?"
+                    app.settingsQuestion = qsTrId("id-settings-save-question")
+                    console.log("gpxhike: settings page left with unsaved changes - asking")
+                } else {
+                    app.settingsDraft = null
+                }
+            }
             if (currentLayer === null && app.track !== null)
                 app.leaveNavPage()
         }
@@ -1232,6 +1305,42 @@ Application {
                 return Stats.fmtDuration(Stats.etaMs(app.stats, app.trackLength, app.statsTick)) || "--"
             }
             displayOn: app.displayOn
+            // Cog top right -> settings page (one layer further right)
+            onSettingsRequested: app.openSettings()
+        }
+    }
+
+    // Settings page (1.6.0): plain layer on the stack. The page edits the
+    // draft (app.settingsDraft); "Save" is handled here (persisted), leaving
+    // with unsaved changes asks "Save?" once the page is gone (see the
+    // LayerStack's onCurrentLayerChanged).
+    Component {
+        id: settingsLayer
+        SettingsPage {
+            saved: app.settings
+            initialDraft: app.settingsDraft
+            onSaveRequested: app.saveSettings()
+            onEdited: (draft) => app.settingsEdited(draft)
+        }
+    }
+
+    // "Save?" after leaving the settings page with unsaved changes. App
+    // level (above the layer stack): the page itself is already gone.
+    QuestionOverlay {
+        id: settingsQuestionOverlay
+        objectName: "settingsQuestionOverlay"
+        anchors.fill: parent
+        visible: app.settingsQuestion !== ""
+        text: app.settingsQuestion
+        yesText: qsTrId("id-yes")
+        noText: qsTrId("id-no")
+        onYes: {
+            app.settingsQuestion = ""
+            app.saveSettings()
+        }
+        onNo: {
+            app.settingsQuestion = ""
+            app.discardSettings()
         }
     }
 

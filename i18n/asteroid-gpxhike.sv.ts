@@ -71,5 +71,61 @@
         <source>Hike finished</source>
         <translation>Vandringen avslutad</translation>
     </message>
+    <message id="id-settings-title">
+        <source>Settings</source>
+        <translation>Inställningar</translation>
+    </message>
+    <message id="id-settings-unit">
+        <source>Length units</source>
+        <translation>Längdenheter</translation>
+    </message>
+    <message id="id-settings-hr">
+        <source>Heart rate / calorie tracking</source>
+        <translation>Puls / kalorier</translation>
+    </message>
+    <message id="id-settings-hr-mode">
+        <source>Measurement</source>
+        <translation>Mätning</translation>
+    </message>
+    <message id="id-settings-hr-continuous">
+        <source>Continuous measurement</source>
+        <translation>kontinuerlig mätning</translation>
+    </message>
+    <message id="id-settings-hr-minute">
+        <source>Once per minute</source>
+        <translation>en gång per minut</translation>
+    </message>
+    <message id="id-settings-sex">
+        <source>Sex</source>
+        <translation>Kön</translation>
+    </message>
+    <message id="id-settings-male">
+        <source>male</source>
+        <translation>man</translation>
+    </message>
+    <message id="id-settings-female">
+        <source>female</source>
+        <translation>kvinna</translation>
+    </message>
+    <message id="id-settings-age">
+        <source>Age</source>
+        <translation>Ålder</translation>
+    </message>
+    <message id="id-settings-years">
+        <source>years</source>
+        <translation>år</translation>
+    </message>
+    <message id="id-settings-weight">
+        <source>Body weight + gear</source>
+        <translation>Kroppsvikt + utrustning</translation>
+    </message>
+    <message id="id-settings-save">
+        <source>Save</source>
+        <translation>Spara</translation>
+    </message>
+    <message id="id-settings-save-question">
+        <source>Save the changes?</source>
+        <translation>Spara ändringarna?</translation>
+    </message>
 </context>
 </TS>

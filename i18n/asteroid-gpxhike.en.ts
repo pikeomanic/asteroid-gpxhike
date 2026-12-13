@@ -71,5 +71,61 @@
         <source>Hike finished</source>
         <translation>Hike finished</translation>
     </message>
+    <message id="id-settings-title">
+        <source>Settings</source>
+        <translation>Settings</translation>
+    </message>
+    <message id="id-settings-unit">
+        <source>Length units</source>
+        <translation>Length units</translation>
+    </message>
+    <message id="id-settings-hr">
+        <source>Heart rate / calorie tracking</source>
+        <translation>Heart rate / calorie tracking</translation>
+    </message>
+    <message id="id-settings-hr-mode">
+        <source>Measurement</source>
+        <translation>Measurement</translation>
+    </message>
+    <message id="id-settings-hr-continuous">
+        <source>Continuous measurement</source>
+        <translation>Continuous measurement</translation>
+    </message>
+    <message id="id-settings-hr-minute">
+        <source>Once per minute</source>
+        <translation>Once per minute</translation>
+    </message>
+    <message id="id-settings-sex">
+        <source>Sex</source>
+        <translation>Sex</translation>
+    </message>
+    <message id="id-settings-male">
+        <source>male</source>
+        <translation>male</translation>
+    </message>
+    <message id="id-settings-female">
+        <source>female</source>
+        <translation>female</translation>
+    </message>
+    <message id="id-settings-age">
+        <source>Age</source>
+        <translation>Age</translation>
+    </message>
+    <message id="id-settings-years">
+        <source>years</source>
+        <translation>years</translation>
+    </message>
+    <message id="id-settings-weight">
+        <source>Body weight + gear</source>
+        <translation>Body weight + gear</translation>
+    </message>
+    <message id="id-settings-save">
+        <source>Save</source>
+        <translation>Save</translation>
+    </message>
+    <message id="id-settings-save-question">
+        <source>Save the changes?</source>
+        <translation>Save the changes?</translation>
+    </message>
 </context>
 </TS>

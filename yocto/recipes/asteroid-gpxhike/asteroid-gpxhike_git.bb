@@ -5,8 +5,22 @@ distance to the nearest point on the track."
 LICENSE = "GPL-3.0-only"
 LIC_FILES_CHKSUM = "file://LICENSE;md5=84dcc94da3adb52b53ae4fa38fe49e5d"
 
-PV = "1.5.2"
+PV = "1.6.0"
 PE = "1"
+# 1.6.0: settings menu (cog on the statistics page, one layer further
+#         right): length units m/km | yd/mi; heart rate / calorie tracking
+#         on/off (default off) with measurement rate (continuous | once a
+#         minute, default once a minute), sex (m/w, default male), age
+#         (default 40) and body weight + gear (default 75 kg) -- the last
+#         four visible but disabled and dimmed until the tracking is on.
+#         "Save" at the bottom is disabled until something differs; leaving
+#         the page with unsaved changes asks "Save?" (ja/nein). Persisted
+#         in the QSettings ("settings", JSON): survives app and watch
+#         restart. New: prefs.js (pure), SettingsPage.qml; 14 new IDs in 9
+#         catalogs. Uses the AsteroidOS controls OptionCycler,
+#         LabeledSwitch, IntSelector, ListRow. The features consuming the
+#         settings (units in the labels, heart rate) follow.
+#         Tests: 233 logic, 174 smoke.
 # 1.5.2: paused = no current fix. On Pause (outdoors, reception) only the
 #         SAT label disappeared (it is hidden while paused anyway); the
 #         position dot, the altitude and the distance stayed green because

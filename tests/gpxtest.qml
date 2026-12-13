@@ -5,6 +5,7 @@ import "../src/qml/stats.js" as ST
 import "../src/qml/fixevidence.js" as FE
 import "../src/qml/heading.js" as HD
 import "../src/qml/hike.js" as HK
+import "../src/qml/prefs.js" as PF
 
 // Logic test for gpx.js, offtrack.js and stats.js (GPX parsing, track geometry,
 // formatting, off-track alarm state machine, hike statistics).
@@ -375,6 +376,47 @@ Item {
         check("st: restore round trip keeps the values",
               rok.progress === 700 && rok.startAlong === 500 && rok.refProgress === 700 && rok.walkedM === 200
               && rok.elapsedMs === 90000 && isNaN(rok.playSinceMs))
+
+        // --- prefs.js: the user's settings (1.6.0) -------------------------
+        var pd = PF.defaults()
+        check("pf: defaults as requested: metric, hr off, once a minute, male, 40 years, 75 kg",
+              pd.unit === "metric" && pd.hr === false && pd.hrMode === "perMinute" && pd.sex === "male"
+              && pd.age === 40 && pd.weight === 75, JSON.stringify(pd))
+        var pc = PF.copy(pd)
+        pc.age = 55
+        check("pf: copy is independent", pd.age === 40 && pc.age === 55 && pc.unit === pd.unit)
+        var ps = PF.sanitize({ unit: "imperial", hr: true, hrMode: "continuous", sex: "female", age: 61.4, weight: 83.6 })
+        check("pf: sanitize keeps valid values, rounds numbers",
+              ps.unit === "imperial" && ps.hr === true && ps.hrMode === "continuous" && ps.sex === "female"
+              && ps.age === 61 && ps.weight === 84, JSON.stringify(ps))
+        var pg = PF.sanitize({ unit: "foo", hr: "yes", hrMode: 5, sex: "x", age: "alt", weight: NaN })
+        check("pf: garbage fields take the defaults", pg.unit === "metric" && pg.hr === false
+              && pg.hrMode === "perMinute" && pg.sex === "male" && pg.age === 40 && pg.weight === 75, JSON.stringify(pg))
+        var pcf = PF.sanitize({ age: 4, weight: 900 })
+        check("pf: numbers are clamped to their ranges", pcf.age === PF.AGE_MIN && pcf.weight === PF.WEIGHT_MAX,
+              pcf.age + "/" + pcf.weight)
+        check("pf: sanitize of nothing -> defaults", JSON.stringify(PF.sanitize(null)) === JSON.stringify(pd)
+              && JSON.stringify(PF.sanitize("x")) === JSON.stringify(pd) && JSON.stringify(PF.sanitize(7)) === JSON.stringify(pd))
+        var pjson = PF.serialize(ps)
+        var pback = PF.parse(pjson)
+        check("pf: serialize/parse round trip through the QSettings (JSON string)",
+              pjson.charAt(0) === "{" && pback !== null && JSON.stringify(pback) === JSON.stringify(ps), pjson)
+        check("pf: parse of an already parsed object", PF.parse(ps).sex === "female")
+        check("pf: empty, missing and garbage records -> null",
+              PF.parse("") === null && PF.parse(null) === null && PF.parse(undefined) === null
+              && PF.parse("not json") === null && PF.parse("[]") === null && PF.parse("42") === null)
+        check("pf: parse sanitizes", PF.parse('{\"unit\":\"imperial\",\"age\":500}').age === PF.AGE_MAX)
+        var pt = { unit: "metric", hr: false, hrMode: "perMinute", sex: "male", age: 40, weight: 75 }
+        PF.applyTo(pt, ps)
+        check("pf: applyTo writes every field into a target", JSON.stringify(pt) === JSON.stringify(ps))
+        check("pf: differs in every single field",
+              !PF.differs(pd, PF.copy(pd)) && PF.differs(pd, PF.sanitize({ unit: "imperial" }))
+              && PF.differs(pd, PF.sanitize({ hr: true })) && PF.differs(pd, PF.sanitize({ hrMode: "continuous" }))
+              && PF.differs(pd, PF.sanitize({ sex: "female" })) && PF.differs(pd, PF.sanitize({ age: 41 }))
+              && PF.differs(pd, PF.sanitize({ weight: 76 })))
+        check("pf: differs against nothing = different", PF.differs(null, pd) && PF.differs(pd, null))
+        check("pf: constants", PF.AGE_MIN === 10 && PF.AGE_MAX === 100 && PF.WEIGHT_MIN === 20 && PF.WEIGHT_MAX === 200
+              && PF.UNIT_METRIC === "metric" && PF.UNIT_IMPERIAL === "imperial")
 
         // --- pointAhead: walking along the track from a nearest point ------
         // (the map moves the direction arrow ahead with it). At the equator

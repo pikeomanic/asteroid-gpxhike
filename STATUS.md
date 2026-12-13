@@ -4,7 +4,20 @@
 > ADB-Verbindung). Draußen-Test → danach Uhr ran, **Journal von der Uhr ziehen** (`journalctl … | grep gpxhike`,
 > ohne `--user`, Pitfall 33) und auswerten; nichts per adb streamen. Das gilt für jeden Praxistest.
 >
-> Stand: 13.12.2026, 12:15 — **Draußen-Test mit dem gepatchten Plugin bestanden (11:42–11:55: mehrere
+> Stand: 13.12.2026, 13:45 — **1.5.2 eingefroren (Tag `v1.5.2`, Release-Ordner `~/asteroidos/releases/
+> asteroid-gpxhike-1.5.2/` + Windows-Kopie: Dist, Launcher-IPK, Quellarchiv, SHA256SUMS, BINARIES.md5 mit vier
+> Binärdateien, restore.sh). Darauf 1.6.0 (auf Uhr 1 installiert, Headless-Ladetest sauber): Einstellungsseite
+> hinter dem Zahnrad oben rechts auf der Statistikseite — Längeneinheit m/km | yd/mi; Herzfrequenzmessung /
+> Kalorienverbrauch ein/aus (Standard aus); Messrate kontinuierlich | einmal pro Minute (Standard einmal pro
+> Minute), Geschlecht, Alter (10–100, Standard 40), Körpergewicht + Ausrüstung (20–200 kg, Standard 75) — die
+> letzten vier sichtbar, aber inaktiv und blass, solange die Messung aus ist; „Speichern“ unten disabled bis
+> zur Änderung; Verlassen mit ungespeicherten Änderungen → „Änderungen speichern?“ (ja/nein) über der
+> Statistikseite; QSettings-Schlüssel `settings` (JSON). AsteroidOS-Controls OptionCycler/LabeledSwitch/
+> IntSelector/ListRow (auf der Uhr im Plugin vorhanden, qmldir geprüft). 14 neue Texte × 9 Kataloge. Tests:
+> Logik 233/233, Smoke 174/174 — der Smoke-Test fand zwei echte Bugs (Draft nur beim Sauber→Geändert-Übergang
+> gemeldet; Property-Initialwerte feuern die Änderungs-Handler schon beim Erzeugen). Die Einstellungen
+> **wirken noch nicht** (Längeneinheit in den Anzeigen, Herzfrequenz = nächste Schritte Richtung 2.0).**
+> Zuvor 12:15 — **Draußen-Test mit dem gepatchten Plugin bestanden (11:42–11:55: mehrere
 > Pause/Play- und Listen-Runden, 313 Satellitenzeilen, 0× „stale"). Zwei Kleinigkeiten behoben: (a) App
 > **1.5.2**: Pause = kein aktueller Fix → Punkt, Höhe, Abstand grau wie bei Empfangsverlust (bis 1.5.1
 > blieben sie grün); Play hält die Alt-Position grau bis zum ersten neuen Fix. (b) Plugin
@@ -109,6 +122,93 @@
 > durchgetestet: Start bei Play, Socket-Verbindung, Self-Exit bei User-Beenden, Relaunch nach lipstick-Kill im
 > Display-aus, Self-Exit ohne App). Vorher 1.4.1-r1 (Feedback-Runde: Track komplett sichtbar, Pfeil zur
 > Statistik, Statistik-Start/Stetigkeit). Logiktests 97/97, UI-Smoke-Test 71/71.**
+
+## 🔒 13.12.2026 — Release 1.5.2 eingefroren (`v1.5.2`) + 1.6.0: Einstellungsseite
+
+### Nutzer
+- „Prima, es funktioniert jetzt hervorragend! Ich bin sehr zufrieden. Bitte friere diese Version ein, so dass
+  wir jederzeit auf sie zurückkommen können." → Release 1.5.2. Dann: „die nächste Version bekommt ein weiteres
+  Feature, so dass wir Version 2 ausrufen können" — zuerst ein Konfigurationsmenü (Zahnrad auf der Statistikseite
+  → Seite rechts daneben, AsteroidOS-Stil; Längeneinheit, Herzfrequenz/Kalorien ein/aus, Messrate kontinuierlich /
+  einmal pro Minute (inaktiv/blass bis HF an), Geschlecht, Alter, Gewicht (ebenfalls abhängig von HF), „Speichern"
+  disabled bis Änderung, beim Verlassen mit Änderungen „Speichern? (ja/nein)", persistent, lokalisiert).
+
+### Release 1.5.2 ✅
+- Git: annotierter Tag **`v1.5.2`** auf Commit `85f8e9a` (Author `gpxhike <gpxhike@localhost>` wie bisher).
+  Das Repo enthält damit alle Build-Eingaben: `yocto/recipes/…` (PV 1.5.2), `yocto/appends/asteroid-launcher`
+  (r2 + Patch), `yocto/appends/geoclue-provider-hybris-hal` (r9 + Patches), `yocto/appends/qtpositioning-geoclue`
+  (r2 + Patch).
+- Ordner **`~/asteroidos/releases/asteroid-gpxhike-1.5.2/`** (+ Kopie `C:\Users\Heino\gpxhike-release-1.5.2\`,
+  Prüfsummen dort verifiziert): `dist/` (Haupt-Dist-Stand 13.12.: App 1.5.2-r1, Provider r9, Plugin r2, Kette,
+  install.sh/install-windows.cmd/verify.sh/watch-Listen), `launcher/` (asteroid-launcher r2 — Keep-alive-
+  Voraussetzung, bewusst nicht Teil von restore.sh: Compositor-Tausch, Anleitung in RESTORE.md), `source/
+  asteroid-gpxhike-1.5.2.tar.gz` (git archive des Tags), `BINARIES.md5` (App `.so` d35e858a…, Provider
+  c136ab57…, Plugin f32c1517…, Launcher 98a24ab7…), `SHA256SUMS` über alles, `restore.sh` (prüft SHA256,
+  kopiert, stoppt nur den GPS-Dienst — kein Keeper mehr —, installiert mit `--force-downgrade`, vergleicht
+  BINARIES.md5), `RESTORE.md` (Inhalt, Restore, Rebuild, Launcher-Hinweis).
+- **Zurückkehren:** `cd ~/asteroidos/releases/asteroid-gpxhike-1.5.2 && ./restore.sh` (App auf der Uhr vorher
+  schließen); Quellen: `git checkout v1.5.2` (+ `yocto/`-Dateien zurückkopieren, alle vier Zeilen in
+  yocto/README.md). Der Haupt-Dist führt jetzt 1.6.0; die 1.5.2-IPKs liegen nur noch im Release-Ordner.
+
+### 1.6.0 — Einstellungsseite
+- **Design-Entscheidungen** (wo die Vorgabe Freiraum ließ):
+  - *Eintritt:* `IconButton ios-settings` oben rechts auf der Statistikseite (`StatsPage.settingsRequested` →
+    `app.openSettings()` → `layerStack.push(settingsLayer)`), also eine Seite weiter rechts; zurück mit dem
+    Pfeil oben links **oder** dem üblichen Zurück-Wisch.
+  - *„Speichern?" beim Verlassen:* der LayerStack poppt nach dem Wisch **selbst** (Animation →
+    `pop(currentLayer)`), eine Seite kann das nicht abfangen → die Nachfrage lebt auf **App-Ebene**
+    (`QuestionOverlay` über dem LayerStack); `onCurrentLayerChanged` merkt das Verschwinden der Seite und
+    fragt bei `settingsDirty`. Gilt für Pfeil und Wisch gleich. „Ja" speichert, „Nein" verwirft den Draft.
+  - *Controls:* echte AsteroidOS-Listenelemente (`OptionCycler` für Einheit/Geschlecht, `LabeledSwitch` für
+    HF, `IntSelector` für Alter/Gewicht (Schieberegler mit −/+), `ListRow` für die Messrate — deren Werte
+    „kontinuierliche Messung"/„ein Mal pro Minute" passen nicht in den Wert-Slot eines OptionCyclers, daher
+    als zweite Zeile mit ‹ › und Antippen zum Wechseln). Auf der Uhr im Plugin `libasteroidcontrolsplugin.so`
+    vorhanden (qmldir geprüft: IntSelector, LabeledSwitch, ListRow, OptionCycler, Switch). Liste scrollbar
+    (Flickable), „Speichern" fest unten (`TextButton`, disabled + opacity 0,4). Inaktive Reihen: `enabled: false`
+    + `opacity: 0.4` (ListRow hat ein opacity-Behavior).
+  - *Modell:* Seite bearbeitet einen **Draft** (eigene Properties → Bindings benachrichtigen); `prefs.js`
+    (neu, rein): defaults (metric, hr aus, perMinute, male, 40, 75), `sanitize` (Clamp Alter 10–100, Gewicht
+    20–200, Enum-Fallbacks), `parse/serialize` (JSON im QSettings-Schlüssel `settings`), `differs`, `applyTo`.
+    `main.qml`: `settings` (gespeichert), `settingsDraft`, `settingsDirty`, `settingsItem`, `settingsQuestion`,
+    `loadSettings()` im `Component.onCompleted`, `openSettings/saveSettings/discardSettings`.
+- **Zwei echte Bugs, vom Smoke-Test gefunden** (Pitfall 39/40):
+  1. Draft wurde nur beim Übergang sauber→geändert gemeldet → `app.settingsDraft` blieb beim **ersten**
+     geänderten Stand stehen; „Speichern" hätte die späteren Änderungen verloren. Jetzt `touch()` bei jeder
+     Draft-Änderung (direkt `Prefs.differs(saved, current())` — das `dirty`-Binding ist beim Handler-Lauf
+     evtl. noch nicht neu bewertet).
+  2. Property-**Initialwerte feuern die Änderungs-Handler schon beim Erzeugen** der Seite: `touch()` meldete
+     die Defaults → `settingsDraft` wurde überschrieben → die Seite lud die Defaults statt des Drafts
+     (Wieder-Öffnen zeigte immer die Defaults). Fix: `ready`-Flag (erst nach `applyTo` in
+     `Component.onCompleted`).
+- **Übersetzungen:** 14 neue IDs × 9 Kataloge (id-settings-title/unit/hr/hr-mode/hr-continuous/hr-minute/sex/
+  male/female/age/years/weight/save/save-question); Einheiten „m / km", „yd / mi", „kg" bewusst nicht
+  übersetzt. 31 Texte je Katalog.
+- **Tests:** Logik **233/233** (+14 prefs.js: Defaults, copy, sanitize/garbage/Clamp, JSON-Roundtrip, parse
+  leer/garbage/Array → null, applyTo, differs je Feld, Konstanten). Smoke **174/174** (+22: Zahnrad → Seite
+  (3 Layer), Pfeil/Titel/„Speichern" disabled + blass, Defaults in allen Controls, HF aus → vier Reihen
+  `enabled === false` + blass, Einheit gewechselt → dirty/Save an/App-Settings unverändert, HF an → Reihen
+  aktiv, Messrate/Geschlecht/Alter/Gewicht geändert und an die App gemeldet, HF aus → wieder inaktiv,
+  Verlassen mit Änderungen → Seite weg + „Speichern?" über der Statistikseite, Nein → verworfen/nichts
+  persistiert, Wieder-Öffnen → Defaults, Ändern → Save → übernommen + persistiert + Save wieder disabled,
+  Verlassen ohne Änderung → keine Nachfrage, Wieder-Öffnen → gespeicherte Werte, Neustart-Simulation
+  (`loadSettings()` mit Record → Clamp, Garbage → Defaults, leer → Defaults)). Neue Stubs: ListRow (Label
+  mit rowMargin wie echt), OptionCycler (zykelt), IntSelector (`increment()/decrement()`), LabeledSwitch
+  (toggelt), Switch; qmldir erweitert. Test-Konvention: `clicked()` (ohne Argument) für ListRow-Stubs,
+  `clicked(null)` für IconButton-Stubs (MouseArea).
+- Build ohne Warnungen (`grep -c 'warning:'` = 0 — Achtung: `grep -i warning` matcht die `-Wformat…`-Flags
+  der Kommandozeilen). IPK `asteroid-gpxhike_1.6.0-r1_armv7vehf-neon.ipk` (253 740 B, md5 3d6bb473…) im
+  Haupt-Dist (1.5.2-App dort ersetzt; 1.5.2 weiter im Release-Ordner), verify.sh ok. **Installiert 13:38**
+  (`1:1.6.0-r1`, `.so` 8828cd67… = Build). Headless-Ladetest: keine QML-Fehler (alle vier Controls aufgelöst),
+  `settings loaded: unit metric | hr false perMinute | sex male | age 40 | weight 75`; Instanz gestoppt.
+- **Am Handgelenk zu prüfen:** Zahnrad oben rechts auf der Statistikseite trifft nichts (die Uhrzeit der
+  Spalte sitzt tiefer); Liste lässt sich scrollen (6 Reihen + 2 IntSelector), IntSelector-Bedienung mit −/+
+  und Schieberegler auf dem Touchscreen; disabled/blass-Reihen; „Speichern" wird bei Änderung sichtbar aktiv;
+  Verlassen per Wisch mit Änderungen → Nachfrage; nach App-Neustart Werte wieder da.
+- **Offen (Richtung 2.0):** Einstellungen wirken noch nicht — Längeneinheit in allen Distanzangaben (Karte-
+  Maßstab, Abstand, Statistik, Zusammenfassung; yd/mi mit sinnvoller Rundung), Herzfrequenzmessung +
+  Kalorienverbrauch (Datenquelle? Sensor/ANT+/BLE — Klärung mit Nutzer), Messrate.
+
+### STATUS-16-C
 
 ## ✅ 13.12.2026 — Draußen-Test mit Plugin-Patch bestanden; 1.5.2 (Pause = grau) + Plugin r2
 
@@ -2026,12 +2126,12 @@ sofort sichtbar (kein closeClient im Journal).
 |---|---|
 | App-Quellcode | `/home/heino/asteroidos/apps/asteroid-gpxhike` (dieses Repo) |
 | Bitbake-Rezept | `~/asteroidos/asteroid-build/build/workspace/recipes/asteroid-gpxhike/asteroid-gpxhike_git.bb` (qt6-cmake + externalsrc, baut direkt aus dem Repo) |
-| Fertiges IPK | `~/asteroidos/asteroid-build/build/tmp/deploy/ipk/armv7vehf-neon/asteroid-gpxhike_<PV>-r<n>_armv7vehf-neon.ipk` (aktuell 1.5.2-r1); offizielle IPKs im Haupt-Dist `~/asteroidos/gpxhike-dist/`, Versuchsstände 1.4.12–1.4.16 archiviert in `…/experimental/` (+ Windows) |
-| GPS-Runtime-IPKs | `~/asteroidos/gpxhike-dist/` — kuratierte Installationsmenge (10 IPKs + install.sh + verify.sh; App dort 1.5.2, `qtpositioning-geoclue` r2 gepatcht) |
+| Fertiges IPK | `~/asteroidos/asteroid-build/build/tmp/deploy/ipk/armv7vehf-neon/asteroid-gpxhike_<PV>-r<n>_armv7vehf-neon.ipk` (aktuell 1.6.0-r1); offizielle IPKs im Haupt-Dist `~/asteroidos/gpxhike-dist/`, Versuchsstände 1.4.12–1.4.16 archiviert in `…/experimental/` (+ Windows) |
+| GPS-Runtime-IPKs | `~/asteroidos/gpxhike-dist/` — kuratierte Installationsmenge (10 IPKs + install.sh + verify.sh; App dort 1.6.0, `qtpositioning-geoclue` r2 gepatcht) |
 | Launcher-Patch (Keep-alive) | Uhr: `asteroid-launcher` r2 (beide Uhren); Vorlage: Repo `yocto/appends/asteroid-launcher/` = `~/asteroidos/asteroid-build/build/workspace/appends/asteroid-launcher/` |
 | Build-Logs | `/tmp/gpxhike-build*.log` (flüchtig) |
-| Logik-Tests | `tests/gpxtest.qml` (219 Checks, headless via SDK-`qml`, siehe README) |
-| UI-Smoke-Test | `tests/host/run.sh` (echtes QML gegen Stub-Module, 152 Checks, ~70 s) |
+| Logik-Tests | `tests/gpxtest.qml` (233 Checks, headless via SDK-`qml`, siehe README) |
+| UI-Smoke-Test | `tests/host/run.sh` (echtes QML gegen Stub-Module, 174 Checks, ~75 s) |
 | AsteroidOS-Wissenskorpus | `~/asteroidos/asteroid-rag` (Clone von github.com/moWerk/asteroid-rag, s. unten) |
 | GPS-Rechte-Unit (reboot-stabil) | Uhr: `/etc/systemd/system/geoclue-hybris-gpsperms.service`; Vorlage: `~/asteroidos/asteroid-build/build/workspace/appends/geoclue-provider-hybris-hal/` (Provider-bbappend r7) |
 | EPO (AGPS) | Uhr: `/data/misc/gps/EPO.DAT` + `/usr/bin/mtk-gps-epo` (+ `.service/.timer`); Vorlagen im selben appends-Ordner; Upstream: AsteroidOS/meta-smartwatch PR #382 |
@@ -2251,6 +2351,27 @@ Neu bauen bei Bedarf:
 36. **BorderGestureArea emittiert gestureFinished pro released** (MouseArea; mehrere Touch-Kontakte an der Kante → 13.12. layers = 2/3/4 in 150 ms): ein push() über einen Rand-Wisch gegen eine Layer-Anzahl absichern, sonst stapeln sich Seiten.
 37. **Cross-Compile eines Testprogramms für die Uhr:** mit dem SDK (`. /usr/local/oecore-x86_64/environment-setup-armv7vehf-neon-oe-linux-gnueabi`, `$CXX`) gegen das **Target-Sysroot des SDK** (`/usr/local/oecore-x86_64/sysroots/armv7vehf-neon-oe-linux-gnueabi`): Include-Pfade je Qt-Modul `-I$SDKT/usr/include/QtCore -I…/QtPositioning -I…/QtDBus`, Libs `-lQt6Positioning -lQt6Core -lQt6DBus`. **Nicht** `--sysroot=<recipe-sysroot der App>`: dort gibt es die libstdc++-Header (15.3.0) und `crtbegin.o` an anderen Pfaden als der SDK-gcc (15.2) erwartet → `type_traits`/`crtbegin.o` nicht gefunden. Start auf der Uhr per `systemd-run --user --unit=… --collect /bin/sh -c "prog > /tmp/x.log 2>&1"` (Ausgabe danach lesen; adb-Timeout größer als die Laufzeit wählen — ein abgebrochenes `adb shell` stoppt die Unit nicht).
 38. **`sed -i "${N}a …"` mit leerem `$N`** (grep-Muster nicht getroffen, z. B. Tippo `aster-launcher` statt `asteroid-launcher`) fügt nach **jeder** Zeile ein → Datei zerstört (13.12. `yocto/README.md`, per `git checkout` gerettet). Vor solchen Einfügungen `[ -n "$N" ] || exit 1`, oder den Editor mit exaktem Text nehmen und beim „text not found" die Zeile mit `cat -A` vergleichen.
+
+### Pitfalls (1.6.0)
+39. **Draft-Meldung nur bei Zustandsübergang ist zu wenig:** `onDirtyChanged: if (dirty) edited(…)` meldet
+    nur den ersten geänderten Stand; jede weitere Änderung (dirty bleibt true) ging verloren → „Speichern"
+    hätte den ersten Snapshot geschrieben. Meldung je Feld (`onXxxChanged: touch()`), und darin den
+    Vergleich **direkt** rechnen (`Prefs.differs(saved, current())`) — das `dirty`-Binding ist beim Lauf des
+    Handlers evtl. noch nicht neu bewertet.
+40. **Property-Initialwerte feuern Änderungs-Handler schon beim Objektbau:** `onUnitChanged: touch()` lief,
+    während die Seite erstellt wurde (alle Properties auf Default), noch vor `Component.onCompleted`
+    → der Default-Werte-Satz wurde als Draft gemeldet und von der App zurückgeschrieben, die Seite lud
+    ihn statt des eigentlichen Drafts (Wieder-Öffnen zeigte Defaults). `ready`-Flag setzen erst nach dem
+    Initialisieren in `Component.onCompleted`.
+41. **`enabled: false` auf einem Eltern-Item** (Column) ändert die `enabled`-Property der Kinder **nicht**
+    (nur die Wirkung): Tests auf `child.enabled === false` schlagen fehl → `enabled` direkt an die Zeile
+    setzen (und Opacity am Block). ListRow-Stubs: Label mit `rowMargin` wie echt verankern, sonst scheitert
+    der Geometrie-Check (Label x=0 statt 36).
+42. **LayerStack poppt beim Zurück-Wisch selbst** (`swipeAnimation` → `pop(currentLayer)`): eine Seite kann
+    das nicht abfangen; „Sind Sie sicher?"-Nachfragen beim Verlassen gehören auf App-Ebene (Seite merkt sich
+    nur den Draft; die App reagiert auf das Verschwinden der Seite in `onCurrentLayerChanged`).
+43. Build-Log auf Warnungen prüfen: `grep -i warning log.do_compile` matcht die `-Wformat…`-Compiler-Flags
+    der Kommandozeilen → `grep -c 'warning:'`.
 
 ## GPS-Kette (Wichtig!)
 

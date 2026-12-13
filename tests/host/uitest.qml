@@ -662,23 +662,176 @@ Item {
             // without the swipe
             check("stats page: back chevron present", byName(topLayer(), "backButton") !== null
                   && byName(topLayer(), "backButton").iconName === "ios-arrow-back")
+            // Settings page (1.6.0): the cog opens it (checked below); the
+            // back chevron is exercised after the settings rounds.
+            check("stats page: cog present", byName(topLayer(), "settingsButton") !== null
+                  && byName(topLayer(), "settingsButton").iconName === "ios-settings")
+            byName(topLayer(), "settingsButton").clicked(null)
+            runner.interval = 600
+            break
+        // --- settings page (1.6.0): open, defaults, disabled rows, dirty, save, leave question
+        case 20:
+            check("cog opens the settings page one layer further right (3 layers, on top)",
+                  stack().layers.length === 3 && topLayer() !== navPage()
+                  && topLayer().dirty !== undefined && app.settingsItem === topLayer()
+                  && app.settingsDirty === false)
+            var sp0 = topLayer()
+            check("settings page: back chevron, title, save button disabled and dimmed",
+                  byName(sp0, "backButton") !== null && byName(sp0, "backButton").iconName === "ios-arrow-back"
+                  && byName(sp0, "titleLabel") !== null && byName(sp0, "titleLabel").text === "id-settings-title"
+                  && byName(sp0, "saveButton") !== null && byName(sp0, "saveButton").text === "id-settings-save"
+                  && byName(sp0, "saveButton").enabled === false && byName(sp0, "saveButton").opacity < 0.5)
+            check("settings page: defaults -- m / km, hr off, once a minute, male, 40 years, 75 kg",
+                  sp0.unit === "metric" && sp0.hr === false && sp0.hrMode === "perMinute" && sp0.sex === "male"
+                  && sp0.age === 40 && sp0.weight === 75
+                  && byName(sp0, "unitRow").currentValue === "m / km"
+                  && byName(sp0, "hrRow").checked === false
+                  && byName(sp0, "modeValue").text === "id-settings-hr-minute"
+                  && byName(sp0, "sexRow").currentValue === "id-settings-male"
+                  && byName(sp0, "ageRowValue").text === "40 id-settings-years"
+                  && byName(sp0, "weightRowValue").text === "75 kg",
+                  byName(sp0, "ageRowValue").text + " | " + byName(sp0, "weightRowValue").text)
+            check("settings page: hr off -> rate, sex, age and weight visible but disabled and dimmed",
+                  byName(sp0, "modeRow").enabled === false && byName(sp0, "modeRow").opacity < 0.5
+                  && byName(sp0, "sexRow").enabled === false && byName(sp0, "sexRow").opacity < 0.5
+                  && byName(sp0, "ageRow").enabled === false && byName(sp0, "ageBlock").opacity < 0.5
+                  && byName(sp0, "weightRow").enabled === false && byName(sp0, "weightBlock").opacity < 0.5
+                  && byName(sp0, "unitRow").enabled === true)
+            checkInside(sp0, "settings page: labels inside the round display", true)
+            byName(sp0, "unitRow").clicked()            // m / km -> yd / mi
+            break
+        case 21:
+            check("unit cycled to yd / mi: draft differs, save enabled, saved settings untouched",
+                  topLayer().unit === "imperial" && byName(topLayer(), "unitRow").currentValue === "yd / mi"
+                  && topLayer().dirty === true && app.settingsDirty === true
+                  && app.settingsDraft !== null && app.settingsDraft.unit === "imperial"
+                  && byName(topLayer(), "saveButton").enabled === true && byName(topLayer(), "saveButton").opacity === 1
+                  && app.settings.unit === "metric", "draft=" + JSON.stringify(app.settingsDraft))
+            byName(topLayer(), "hrRow").clicked()        // heart rate on
+            break
+        case 22:
+            check("hr switch on: rate, sex, age and weight enabled and fully visible, draft.hr true",
+                  topLayer().hr === true && byName(topLayer(), "hrRow").checked === true
+                  && byName(topLayer(), "modeRow").enabled === true && byName(topLayer(), "modeRow").opacity === 1
+                  && byName(topLayer(), "sexRow").enabled === true && byName(topLayer(), "ageRow").enabled === true
+                  && byName(topLayer(), "weightRow").enabled === true
+                  && app.settingsDraft.hr === true)
+            byName(topLayer(), "modeRow").clicked()      // once a minute -> continuous
+            byName(topLayer(), "sexRow").clicked()       // male -> female
+            byName(topLayer(), "ageRow").increment()
+            byName(topLayer(), "ageRow").increment()     // 40 -> 42
+            byName(topLayer(), "weightRow").decrement()  // 75 -> 74
+            break
+        case 23:
+            check("rate, sex, age and weight changed and reported to the app",
+                  topLayer().hrMode === "continuous" && byName(topLayer(), "modeValue").text === "id-settings-hr-continuous"
+                  && topLayer().sex === "female" && topLayer().age === 42 && topLayer().weight === 74
+                  && app.settingsDraft.hrMode === "continuous" && app.settingsDraft.sex === "female"
+                  && app.settingsDraft.age === 42 && app.settingsDraft.weight === 74,
+                  JSON.stringify(app.settingsDraft))
+            byName(topLayer(), "hrRow").clicked()        // heart rate off again
+            break
+        case 24:
+            check("hr off again: rate/sex/age/weight disabled and dimmed again",
+                  topLayer().hr === false && byName(topLayer(), "modeRow").enabled === false
+                  && byName(topLayer(), "modeRow").opacity < 0.5 && byName(topLayer(), "sexRow").enabled === false
+                  && byName(topLayer(), "ageRow").enabled === false && byName(topLayer(), "weightRow").enabled === false)
+            byName(topLayer(), "backButton").clicked(null)   // leave with unsaved changes
+            runner.interval = 600
+            break
+        case 25:
+            var ovl = byName(app, "settingsQuestionOverlay")
+            check("leaving with unsaved changes: page gone, 'Save?' question over the statistics page",
+                  stack().layers.length === 2 && topLayer() !== navPage() && app.settingsItem === null
+                  && ovl !== null && ovl.visible === true && ovl.text === "id-settings-save-question"
+                  && app.settingsQuestion !== "" && app.settingsDirty === true)
+            checkInside(app, "save question: labels inside the round display", true)
+            byName(ovl, "noButton").clicked()            // Nein: discard
+            break
+        case 26:
+            check("'Nein': question gone, settings unchanged, nothing persisted",
+                  byName(app, "settingsQuestionOverlay").visible === false && app.settingsQuestion === ""
+                  && app.settingsDirty === false && app.settingsDraft === null
+                  && app.settings.unit === "metric" && app.settings.hr === false && app.settings.age === 40
+                  && gpxFiles.settings["settings"] === undefined)
+            byName(topLayer(), "settingsButton").clicked(null)   // reopen
+            break
+        case 27:
+            check("reopened: the defaults again, nothing dirty",
+                  topLayer().unit === "metric" && topLayer().hr === false && topLayer().age === 40
+                  && topLayer().dirty === false && app.settingsDirty === false
+                  && byName(topLayer(), "saveButton").enabled === false)
+            byName(topLayer(), "unitRow").clicked()            // yd / mi
+            byName(topLayer(), "hrRow").clicked()              // on
+            byName(topLayer(), "ageRow").increment()           // 41
+            break
+        case 28:
+            check("changed: save enabled", topLayer().dirty === true && byName(topLayer(), "saveButton").enabled === true)
+            byName(topLayer(), "saveButton").clicked()         // Save
+            break
+        case 29:
+            check("'Save': settings taken over, persisted, save disabled again, not dirty",
+                  app.settings.unit === "imperial" && app.settings.hr === true && app.settings.age === 41
+                  && app.settings.hrMode === "perMinute" && app.settings.sex === "male" && app.settings.weight === 75
+                  && typeof gpxFiles.settings["settings"] === "string"
+                  && gpxFiles.settings["settings"].indexOf('"age":41') > 0
+                  && topLayer().dirty === false && byName(topLayer(), "saveButton").enabled === false
+                  && app.settingsDirty === false && app.settingsDraft === null,
+                  gpxFiles.settings["settings"])
+            byName(topLayer(), "backButton").clicked(null)     // leave without further changes
+            break
+        case 30:
+            check("leaving without changes: no question, still on the statistics page",
+                  stack().layers.length === 2 && byName(app, "settingsQuestionOverlay").visible === false
+                  && app.settingsQuestion === "" && app.settings.age === 41)
+            byName(topLayer(), "settingsButton").clicked(null)   // reopen: the saved values
+            break
+        case 31:
+            check("reopened after saving: the saved values (yd / mi, hr on -> rows enabled, 41 years)",
+                  topLayer().unit === "imperial" && byName(topLayer(), "unitRow").currentValue === "yd / mi"
+                  && topLayer().hr === true && byName(topLayer(), "modeRow").enabled === true
+                  && byName(topLayer(), "ageRowValue").text === "41 id-settings-years"
+                  && topLayer().weight === 75 && topLayer().dirty === false,
+                  "unit=" + topLayer().unit + " cv=" + byName(topLayer(), "unitRow").currentValue + " hr=" + topLayer().hr
+                  + " modeEn=" + byName(topLayer(), "modeRow").enabled + " age=" + byName(topLayer(), "ageRowValue").text
+                  + " weight=" + topLayer().weight + " dirty=" + topLayer().dirty + " draft=" + JSON.stringify(app.settingsDraft))
+            // App/watch restart: loadSettings() reads the persisted string
+            gpxFiles.setSetting("settings", '{"unit":"imperial","age":500,"weight":10,"hr":true,"sex":"female"}')
+            app.loadSettings()
+            check("restart with a stored record: values restored, numbers clamped",
+                  app.settings.unit === "imperial" && app.settings.age === 100 && app.settings.weight === 20
+                  && app.settings.hr === true && app.settings.sex === "female")
+            gpxFiles.setSetting("settings", "garbage{")
+            app.loadSettings()
+            check("restart with a garbage record: defaults", app.settings.unit === "metric" && app.settings.age === 40)
+            gpxFiles.setSetting("settings", "")
+            app.loadSettings()
+            check("restart without a record: defaults, nothing dirty",
+                  app.settings.unit === "metric" && app.settings.age === 40 && app.settingsDirty === false)
             byName(topLayer(), "backButton").clicked(null)
             break
-        case 20:
+        case 32:
+            check("settings closed after the reload: no question, on the statistics page",
+                  stack().layers.length === 2 && byName(app, "settingsQuestionOverlay").visible === false
+                  && app.settingsQuestion === "" && app.settingsDraft === null)
+            byName(topLayer(), "backButton").clicked(null)   // statistics page -> navigation page
+            break
+        // SETTINGS-CASES-4
+        case 33:
             check("back on the navigation page", stack().layers.length === 1 && topLayer() === navPage()
                   && navPage().covered === false && canvas().repaintEnabled === true
                   && app.rightIndicVisible === true)
             TestProbe.swipeLeft()           // the gesture works as well
             break
-        case 21:
+        case 34:
             check("swipe left opens the stats page too", stack().layers.length === 2
                   && topLayer() !== navPage())
             topLayer().pop()
             break
-        case 22:
+        case 35:
             navPage().pop()                 // back to the track list: the hike goes on (1.5.0)
             break
-        case 23:
+        case 36:
             check("left the nav page with the hike running: track gone, mesh animates, record kept, stop button shown",
                   app.track === null && app.flatMesh.animated === true && app.rightIndicVisible === false
                   && app.hike.ongoing === true && app.hike.name === "Test Track"
@@ -691,7 +844,7 @@ Item {
             selectPage().selectRequested({ "name": "Test Track", "path": "/tmp/test.gpx" })
             runner.interval = 1000            // the zoom Behaviour animates back to the overview
             break
-        case 24:
+        case 37:
             runner.interval = 300
             check("(re)loaded track: whole track visible, zoom back to automatic",
                   app.zoomManual === false && app.zoomFar === false
@@ -706,7 +859,7 @@ Item {
             check("course-up app: the re-opened track starts north-up", isNaN(app.course) && isNaN(canvas().rotationDeg))
             app.startNavigation()             // Play again: the hike goes on (no new begin)
             break
-        case 25:
+        case 38:
             check("restart: idle until on track", app.offTrack.state === 0)
             check("restart: north-up until the first course of this play phase", isNaN(app.course))
             // Play after a pause: the old position stays grey ("not current")
@@ -716,7 +869,7 @@ Item {
                   && app.positionColor === app.posColorNoRecv && app.altitudeCurrent === false)
             TestProbe.emitFix(50.0100, 8.0000, 0)                // off track immediately
             break
-        case 26:
+        case 39:
             check("off track at start -> no alarm (never on track in this play phase)",
                   TestProbe.buzzCount === 2 && app.offTrack.state === 0 && app.stats.started === true)
             // fixes need >= 800 ms spacing: the on-track fix comes via lateFix
@@ -724,13 +877,13 @@ Item {
             lateFix.restart()
             runner.interval = 12000                 // 1.5 s after the late fix
             break
-        case 27:
+        case 40:
             check("armed again for the evidence checks", app.offTrack.state === 1,
                   "state=" + app.offTrack.state)
             TestProbe.emitFix(50.0100, 8.0000, 0, undefined, undefined, NaN)   // 1 km off, NO accuracy
             runner.interval = 1100
             break
-        case 28:
+        case 41:
             check("fix without accuracy: no alarm, dot grey, no distance",
                   TestProbe.buzzCount === 2 && app.offTrackAlert === false && app.offTrack.state === 1
                   && app.positionColor === app.posColorNoRecv && !isFinite(app.distanceToTrack),
@@ -738,12 +891,12 @@ Item {
             TestProbe.emitFix(50.0099, 8.0000, 0, undefined, undefined, 80)   // coarse (80 m)
             runner.interval = 1100
             break
-        case 29:
+        case 42:
             check("fix with 80 m accuracy: no alarm", TestProbe.buzzCount === 2 && app.offTrack.state === 1)
             TestProbe.emitFix(50.0005, 8.000279, 0, undefined, undefined, 40)   // 20 m EAST of the track, 40 m accuracy
             runner.interval = 1100
             break
-        case 30:
+        case 43:
             check("20 m off with 40 m accuracy: no alarm (error circle), distance shown",
                   TestProbe.buzzCount === 2 && app.offTrack.state === 1
                   && isFinite(app.distanceToTrack) && app.distanceToTrack > 15 && app.distanceToTrack < 25,
@@ -751,11 +904,11 @@ Item {
             // the alarm is evaluated at most every 10 s: wait, then go clearly off
             runner.interval = 10500
             break
-        case 31:
+        case 44:
             TestProbe.emitFix(50.0005, 8.001255, 0, undefined, undefined, 8)    // ~90 m EAST, 8 m accuracy
             runner.interval = 1100
             break
-        case 32:
+        case 45:
             check("90 m off with 8 m accuracy after > 10 s: alarm", TestProbe.buzzCount === 4
                   && app.offTrackAlert === true && app.offTrack.state === 2, "buzz=" + TestProbe.buzzCount)
             // Indoor fake fix (12.12.): the engine keeps "fixing" with 2 m
@@ -767,7 +920,7 @@ Item {
             TestProbe.emitFix(50.0005, 8.0000, 0, 647.8, true, 2)   // on the track, "2 m"
             runner.interval = 1100
             break
-        case 33:
+        case 46:
             check("indoor fake fix (2 of 12 satellites with signal): grey, no distance, no alarm, height not current",
                   TestProbe.buzzCount === 4 && app.fixReliable === false
                   && app.positionColor === app.posColorNoRecv && canvas().userColor === app.posColorNoRecv
@@ -790,7 +943,7 @@ Item {
             TestProbe.emitFix(50.0005, 8.0000, 0, 647.8, true, 2)
             runner.interval = 1100
             break
-        case 34:
+        case 47:
             check("frozen picture just appeared: evidence (on track again)",
                   app.fixReliable === true && app.evidenceWhy === "" && isFinite(app.distanceToTrack)
                   && app.positionColor === app.posColorOnTrack,
@@ -801,13 +954,13 @@ Item {
             TestProbe.emitFix(50.0005, 8.0000, 0, 647.8, true, 2)   // identical picture replayed
             runner.interval = 1100
             break
-        case 35:
+        case 48:
             check("identical picture for 1.1 s (under the limit): still evidence",
                   app.fixReliable === true && app.evidenceWhy === "", "why=" + app.evidenceWhy)
             TestProbe.emitFix(50.0005, 8.0000, 0, 647.8, true, 2)   // identical picture replayed
             runner.interval = 1100
             break
-        case 36:
+        case 49:
             check("satellite picture frozen (unchanged > 1.5 s here): no evidence",
                   app.fixReliable === false && app.evidenceWhy === "satellite picture frozen"
                   && !isFinite(app.distanceToTrack) && app.positionColor === app.posColorNoRecv,
@@ -819,7 +972,7 @@ Item {
             TestProbe.emitFix(50.0005, 8.0000, 0, 647.8, true, 2)   // picture moves again
             runner.interval = 1100
             break
-        case 37:
+        case 50:
             check("alive picture again: evidence is back",
                   app.fixReliable === true && app.evidenceWhy === "" && isFinite(app.distanceToTrack)
                   && app.positionColor === app.posColorOnTrack
@@ -833,14 +986,14 @@ Item {
             TestProbe.emitFix(50.0005, 8.0000, 0, 647.8, true, 2, 90, 1.2)
             runner.interval = 900
             break
-        case 38:
+        case 51:
             check("receiver course: a large deviation is pending first (map stays)",
                   Math.abs(app.course - 180) < 0.5 && app.heading.source === "positions"
                   && root.courseChanges === 0, "course=" + app.course)
             TestProbe.emitFix(50.0005, 8.0000, 0, 647.8, true, 2, 92, 1.2)
             runner.interval = 900
             break
-        case 39:
+        case 52:
             check("receiver course: confirmed by the next fix -> taken (92), source receiver, map follows",
                   Math.abs(app.course - 92) < 0.5 && app.heading.source === "receiver"
                   && root.courseChanges === 1 && canvas().rotationDeg === app.course, "course=" + app.course)
@@ -848,13 +1001,13 @@ Item {
             TestProbe.emitFix(50.0005, 8.0000, 0, 647.8, true, 2, 300, 0.1)
             runner.interval = 900
             break
-        case 40:
+        case 53:
             check("receiver course: a large deviation at 0.1 m/s is pending (no speed gate), map stays, no signal",
                   Math.abs(app.course - 92) < 0.01 && root.courseChanges === 0 && isFinite(app.heading.pending), "changes=" + root.courseChanges)
             TestProbe.emitFix(50.0005, 8.0000, 0, 647.8, true, 2, 92, 1.2)
             runner.interval = 900
             break
-        case 41:
+        case 54:
             check("next sample back on the course: pending dropped, identical course -> no courseChanged (no journal spam)",
                   Math.abs(app.course - 92) < 0.01 && root.courseChanges === 0 && isNaN(app.heading.pending), "changes=" + root.courseChanges)
             // Stats page guard: a border swipe that finishes twice opens the
@@ -863,23 +1016,23 @@ Item {
             TestProbe.swipeLeft()
             runner.interval = 900
             break
-        case 42:
+        case 55:
             check("stats page opened once although the swipe finished twice", stack().layers.length === 2)
             topLayer().pop()
             runner.interval = 600
             break
-        case 43:
+        case 56:
             check("back on the navigation page after the guard test",
                   stack().layers.length === 1 && topLayer() === navPage())
             break
 
         // --- the hike (1.5.0): stop button, ending with summary, continuing ---
-        case 44:
+        case 57:
             root.walkedBefore = app.stats.walkedM
             navPage().pop()                 // back to the list: the hike goes on
             runner.interval = 600
             break
-        case 45:
+        case 58:
             check("list with a running hike: stop button visible with the track name, chevron top right, list below it",
                   selectPage() !== null && selectPage().hikeOngoing === true && selectPage().hikeName === "Test Track"
                   && byName(selectPage(), "stopButton").visible === true && app.track === null
@@ -888,7 +1041,7 @@ Item {
             byName(selectPage(), "openButton").clicked(null)   // the chevron: straight back to the map (IconButton stub = MouseArea)
             runner.interval = 600
             break
-        case 46:
+        case 59:
             check("chevron on the list -> track view of the hike (paused), statistics intact",
                   navPage() !== null && app.navigating === false && app.hike.ongoing === true
                   && app.question === "" && app.stats.started === true
@@ -897,14 +1050,14 @@ Item {
             navPage().pop()
             runner.interval = 600
             break
-        case 47:
+        case 60:
             check("back on the list: stop button and chevron again",
                   navPage() === null && selectPage().hikeOngoing === true
                   && byName(selectPage(), "stopButton").visible === true
                   && byName(selectPage(), "openButton").visible === true)
             selectPage().stopRequested()    // the stop button
             break
-        case 48:
+        case 61:
             check("stop button asks before ending (modal Ja/Nein), nothing ended yet",
                   app.question !== "" && selectPage().question === app.question
                   && byName(selectPage(), "questionOverlay").visible === true
@@ -917,7 +1070,7 @@ Item {
             byName(selectPage(), "noButton").clicked()       // "Nein"
             runner.interval = 600
             break
-        case 49:
+        case 62:
             check("'Nein' -> back to the track view (paused), hike and statistics intact",
                   navPage() !== null && app.navigating === false && app.hike.ongoing === true
                   && app.question === "" && app.stats.started === true
@@ -926,14 +1079,14 @@ Item {
             navPage().pop()
             runner.interval = 600
             break
-        case 50:
+        case 63:
             selectPage().stopRequested()
             break
-        case 51:
+        case 64:
             check("question up again after 'Nein' and coming back", app.question !== "")
             byName(selectPage(), "yesButton").clicked()      // "Ja"
             break
-        case 52:
+        case 65:
             check("'Ja' -> summary page, hike ended, record cleared, no stop button",
                   stack().layers.length === 1 && app.navItem === null && topLayer().durationText !== undefined
                   && app.hike.ongoing === false && gpxFiles.settings["hike"] === ""
@@ -948,7 +1101,7 @@ Item {
             byName(sp, "okButton").clicked()
             runner.interval = 600
             break
-        case 53:
+        case 66:
             check("'OK' -> back to the track list, no hike, no stop button",
                   stack().layers.length === 0 && navPage() === null && selectPage() !== null
                   && selectPage().hikeOngoing === false && app.track === null)
@@ -961,7 +1114,7 @@ Item {
                 "lastLat": 50.0005, "lastLon": 8.0, "lastAltMsl": 600 }))
             app.checkHikeAtStart()
             break
-        case 54:
+        case 67:
             // (qsTrId has no catalog in the host test, so the %1 of the
             // question stays unreplaced here; the record is checked instead)
             check("app start with an unfinished hike: question up with the record, list blocked",
@@ -970,7 +1123,7 @@ Item {
                   && navPage() === null, "question=" + app.question)
             selectPage().no()                 // not continued
             break
-        case 55:
+        case 68:
             check("'Nein' at start: hike dropped, record cleared, track list free",
                   app.question === "" && app.hike.ongoing === false && gpxFiles.settings["hike"] === ""
                   && navPage() === null && selectPage().hikeOngoing === false
@@ -983,11 +1136,11 @@ Item {
                 "lastLat": 50.0005, "lastLon": 8.0, "lastAltMsl": 600 }))
             app.checkHikeAtStart()
             break
-        case 56:
+        case 69:
             selectPage().yes()                // continue the hike
             runner.interval = 600
             break
-        case 57:
+        case 70:
             check("'Ja' at start: track view with all data (statistics, last position, altitude), paused, grey",
                   navPage() !== null && app.navigating === false && app.hike.ongoing === true
                   // named like the start screen: the file name ("test" from
@@ -1003,7 +1156,7 @@ Item {
             navPage().pop()
             runner.interval = 600
             break
-        case 58:
+        case 71:
             // Another track while a hike runs: the hike has to be ended first
             selectPage().selectRequested({ "name": "Other", "path": "/tmp/other.gpx" })
             check("another track while a hike runs -> end question, nothing loaded",
@@ -1019,10 +1172,10 @@ Item {
                   app.question !== "" && app.pendingRecord !== null && app.pendingRecord.trackName === "Gone"
                   && (app.pendingRecord.lastLat !== app.pendingRecord.lastLat))
             break
-        case 59:
+        case 72:
             selectPage().yes()
             break
-        case 60:
+        case 73:
             check("'Ja' with the track file gone: error toast, hike dropped, list free",
                   app.loadError !== "" && app.question === "" && app.hike.ongoing === false
                   && gpxFiles.settings["hike"] === "" && navPage() === null)
