@@ -4,6 +4,24 @@ All versions are built with the AsteroidOS Qt 6 toolchain for the Polar M600
 ("pike"). `r<n>` is the package revision of the same version. Logic tests =
 `tests/gpxtest.qml`, UI smoke test = `tests/host/run.sh` (see README).
 
+## 1.4.12 (13.12.2026) — EXPERIMENT: keep-alive = launcher patch only
+
+* **The `gpxhike-keeper` helper is gone** (binary, systemd user unit, resume
+  flag, local socket connection, MCE display tracking in the app). The app
+  stays resident across display-off solely through the lipstick compositor
+  patch of `asteroid-launcher` r2 (windows with `overridesSystemGestures`
+  are not closed 5 s after display-off; patch snapshotted in
+  `yocto/appends/asteroid-launcher/`). Field proof in the journal:
+  `gpxhike: back from display-off with the track loaded - app stayed resident`.
+* Single instance guard and the flag sync (`syncOverrides`) stay. Without
+  the patched launcher the app is closed like any other app at display-off;
+  the hike statistics are restored on re-selecting the track, GPS has to be
+  started again. The app now always starts at the track list (no resume
+  into navigation).
+* Package: no `/usr/libexec/gpxhike-keeper`, no unit file; postinst stops a
+  keeper of the previous installation and drops stale resume flags. App
+  no longer links Qt6::DBus. 161 logic, 110 smoke.
+
 ## 1.4.11 (12.12.2026) — after the frozen release 1.4.10
 
 * **Localization fixed and extended.** ID-based strings showed the raw ID

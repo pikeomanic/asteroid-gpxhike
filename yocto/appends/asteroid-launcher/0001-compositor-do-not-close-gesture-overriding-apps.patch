@@ -1,0 +1,31 @@
+From: asteroid-gpxhike maintenance <gpxhike@localhost>
+Subject: [PATCH] compositor: do not close apps that override system gestures
+
+lipstick closes the topmost application five seconds after the display
+turns off (delayTimer -> closeClientForWindowId). For navigation and
+fitness apps this is fatal: the display can also go off explicitly (e.g.
+palm on the screen) even while the app holds a blanking pause, and the
+app loses its state (GPS tracking, current track) on every such event.
+
+Apps that set overridesSystemGestures signal that they must not be
+disturbed. Skip the kill for those windows: they stay resident while the
+screen is off and reappear instantly on the next wake.
+
+Upstream-Status: Inappropriate [AsteroidOS-specific behaviour change]
+
+--- a/src/qml/compositor/compositor.qml	2026-12-06 19:23:20.909959062 +0100
++++ b/src/qml/compositor/compositor.qml	2026-12-06 19:23:20.921563137 +0100
+@@ -173,7 +173,12 @@
+         interval: 5000
+         repeat: false
+         onTriggered: {
+-            if (comp.topmostWindow && comp.topmostWindow.window)
++            // Do not close applications that explicitly asked not to be
++            // disturbed (overridesSystemGestures): navigation and fitness
++            // apps stay resident while the display is off and are back
++            // instantly on the next wake.
++            if (comp.topmostWindow && comp.topmostWindow.window
++                    && !comp.topmostWindowRequestsGesturesDisabled)
+                 Lipstick.compositor.closeClientForWindowId(comp.topmostWindow.window.windowId)
+             Lipstick.compositor.setAmbientUpdatesEnabled(true)
+         }

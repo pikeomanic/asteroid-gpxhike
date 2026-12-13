@@ -23,11 +23,11 @@
 
 #include <unistd.h>
 
-// Paths shared by the app (single instance guard) and the keeper.
+// Paths of the single instance guard of the app.
 // "invoker --single-instance" is a no-op on AsteroidOS: the launcher starts
-// a second app process even if one is already running (keeper relaunch and
-// a tap on the icon, 12.12.2026), and lipstick then closes the old one in
-// the middle of its GPS work. Hence our own guard.
+// a second app process even if one is already running (a tap on the icon
+// while the app is kept resident across display-off), and lipstick then
+// closes the old one in the middle of its GPS work. Hence our own guard.
 inline QString gpxhikeRuntimeDir()
 {
     QString dir = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);

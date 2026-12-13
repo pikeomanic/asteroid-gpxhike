@@ -174,10 +174,11 @@ Application {
 
     // ---------- hike statistics (stats page) ----------
     // Pure state in stats.js; see there for the definitions. The record is
-    // persisted (throttled) so that it survives the keeper relaunching the
-    // app after lipstick closed it; it is dropped when the user leaves the
-    // navigation page, and only restored for the same track within
-    // restoreMaxAgeMs.
+    // persisted (throttled) so that it survives the app being closed while
+    // navigating (stock launcher without the keep-resident patch, crash):
+    // it is restored when the same track is selected again within
+    // restoreMaxAgeMs, and dropped when the user leaves the navigation
+    // page.
     property var stats: Stats.create()
     property var trackLengths: null       // GPXJS.trackLengths() of the loaded track
     readonly property int restoreMaxAgeMs: 12 * 3600 * 1000
@@ -554,15 +555,25 @@ Application {
         }
     }
 
-    // ---------- keep resident across display-off ----------
-    // lipstick closes the topmost app 5s after the display goes off, but
-    // (with our compositor patch) skips windows that override system
-    // gestures. Set that flag whenever the navigation page is open so the
-    // app survives display-off and is back instantly on the next wake.
-    // Should lipstick close it anyway, the gpxhike-keeper helper (started
-    // on demand by setResumeFlag(true), see gpxfilelist.cpp) brings it
-    // back on the next wake. LayerStack toggles the flag itself on
-    // push/pop, hence the re-sync.
+    // ---------- keep resident across display-off (the ONLY keep-alive) ----------
+    // lipstick closes the topmost app 5 s after the display goes off. With
+    // the compositor patch (asteroid-launcher r2: the delayTimer skips
+    // windows that override system gestures, see
+    // yocto/appends/asteroid-launcher) such an app simply stays where it
+    // is: navigation, GPS and the alarm continue with the display off, and
+    // the map is back instantly on the next wake -- no restart, no GPS gap.
+    // Set that flag whenever the navigation page is open (a track is
+    // loaded). LayerStack toggles the flag itself on push/pop (it wants the
+    // back gesture for itself), hence the re-sync on every layer change.
+    //
+    // Up to 1.4.11 a second mechanism existed on top: the gpxhike-keeper
+    // helper relaunched the app on the next wake after lipstick had closed
+    // it (resume flag, socket, systemd unit). It was removed in 1.4.12 --
+    // the patched launcher proved to be the better method (no restart, no
+    // CSD frame, no GPS gap) and the helper only added a second instance
+    // risk and stale-state pitfalls. Without the launcher patch the app is
+    // closed like every other app at display-off: the hike statistics are
+    // restored on re-selecting the track, but GPS has to be started again.
     function syncOverrides() {
         app.setOverridesSystemGestures(app.track !== null)
     }
@@ -570,13 +581,23 @@ Application {
 
     // While the display is off nobody looks at the battery label: stop the
     // kernel polling in GpxFileList (MCE's change signal still refreshes).
+    // The display-off/on pair while a track is loaded is also the field
+    // proof of the keep-resident patch: the app is only asked for the
+    // display state again if lipstick let it survive the off phase.
+    property bool displayOffWithTrack: false
     onDisplayOnChanged: {
         gpxFiles.setBatteryPolling(displayOn)
         if (displayOn) {
             gpsSlowTimer.stop()
             gpsSlow = false
+            if (displayOffWithTrack) {
+                displayOffWithTrack = false
+                console.log("gpxhike: back from display-off with the track loaded - app stayed resident")
+            }
         } else {
             gpsSlowTimer.start()
+            if (track !== null)
+                displayOffWithTrack = true
         }
         // Cheap moment to save the hike statistics (the app is about to idle)
         if (!displayOn)
@@ -605,7 +626,7 @@ Application {
     }
 
     // Hike statistics: persisted every five minutes while navigating (and
-    // on display-off/pause), so a kill by lipstick costs at most that.
+    // on display-off/pause), so lipstick closing the app costs at most that.
     // Started with the navigation, not with the first on-track fix: the
     // inner fields of the stats object do not notify, persistStats() itself
     // returns early until the statistics have started.
@@ -833,14 +854,11 @@ Application {
         gpsRestartTimer.stop()
         navigating = true
         Stats.setPlaying(stats, true, Date.now())
-        // Ask the keeper daemon to bring us back on the next wake-up
-        gpxFiles.setResumeFlag(true)
         updateGpsError()
     }
 
     function pauseNavigation() {
         navigating = false
-        gpxFiles.setResumeFlag(false)
         resetOffTrack()
         gpsRestartTimer.stop()
         fixWatch.stop()
@@ -852,7 +870,6 @@ Application {
     // Called when the navigation page is popped (back swipe or arrow)
     function leaveNavPage() {
         navigating = false
-        gpxFiles.setResumeFlag(false)
         resetOffTrack()
         track = null
         trackLengths = null
@@ -868,9 +885,11 @@ Application {
         gpxFiles.rescan()
     }
 
-    // After lipstick closed us (5s after display off) the keeper daemon
-    // relaunches us with the resume flag still set: jump straight back
-    // into navigation with the last track.
+    // The app always starts at the track list. (<= 1.4.11 could jump straight
+    // into navigation here when the keeper had left a resume flag behind;
+    // with the launcher keeping the app resident there is no restart during
+    // a hike any more, and a flag could only make the next manual start
+    // skip the track list.)
     Component.onCompleted: {
         console.log("gpxhike: battery", gpxFiles.batteryPercent, "%")
         console.log("gpxhike: screen", Screen.width + "x" + Screen.height, "round =", DeviceSpecs.hasRoundScreen,
@@ -878,18 +897,7 @@ Application {
                     "border =", DeviceSpecs.borderGestureWidth)
         gpxFiles.setBatteryPolling(displayOn)
         findFlatMesh()
-        console.log("gpxhike: started, resumeFlag =", gpxFiles.hasResumeFlag(),
-                    "lastTrack =", gpxFiles.lastTrackPath)
-        if (gpxFiles.hasResumeFlag()) {
-            gpxFiles.setResumeFlag(false)
-            var p = gpxFiles.lastTrackPath
-            if (p !== "") {
-                var name = p.substring(p.lastIndexOf("/") + 1).replace(/\.(gpx|GPX)$/, "")
-                app.selectTrack({ "name": name, "path": p })
-                console.log("gpxhike: resumed track, trackLoaded =", track !== null)
-                app.startNavigation()
-            }
-        }
+        console.log("gpxhike: started, lastTrack =", gpxFiles.lastTrackPath)
     }
 
     // ---------- pages ----------
@@ -899,9 +907,8 @@ Application {
         firstPage: selectLayer
 
         // Only treat this as "user left the navigation page" when a track
-        // was actually loaded. The signal also fires on startup with
-        // currentLayer === null; reacting there would wipe the keeper's
-        // resume flag before Component.onCompleted can consume it.
+        // was actually loaded (the signal also fires on startup with
+        // currentLayer === null, before any track exists).
         onCurrentLayerChanged: {
             // navItem is assigned right after push(), i.e. after this signal
             console.log("gpxhike: layers =", layers.length,

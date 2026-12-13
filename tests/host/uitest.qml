@@ -39,14 +39,13 @@ Item {
         property string lastTrackPath: ""
         property int batteryPercent: 77
         property bool polling: true
-        property bool resumeFlag: false
+        // No resume flag / keeper API any more (<= 1.4.11 had one): the
+        // launcher patch alone keeps the app resident across display-off.
         // QSettings stand-in
         property var settings: ({})
         function setBatteryPolling(on) { polling = on }
         function refreshBattery() {}
         function rescan() {}
-        function setResumeFlag(on) { resumeFlag = on }
-        function hasResumeFlag() { return false }
         function readTextFile(path) { return root.gpxText }
         function settingValue(key, def) { return settings[key] !== undefined ? settings[key] : def }
         function setSetting(key, value) { var s = settings; s[key] = value; settings = ({}) ; settings = s }
@@ -261,7 +260,9 @@ Item {
             TestProbe.positionSource.sourceError = 2
             break
         case 6:
-            check("navigating, resume flag set", app.navigating === true && gpxFiles.resumeFlag === true)
+            check("navigating (no keep-alive helper: the launcher patch alone)",
+                  app.navigating === true && typeof gpxFiles.setResumeFlag === "undefined"
+                  && typeof gpxFiles.hasResumeFlag === "undefined")
             check("fatal source error -> source switched off for recreation",
                   app.gpsEnabled === false && TestProbe.positionSource.active === false
                   && app.gpsRestarts === 1, "enabled=" + app.gpsEnabled + " restarts=" + app.gpsRestarts)
@@ -464,6 +465,11 @@ Item {
             check("display off -> nav page/canvas gated", navPage().displayOn === false
                   && canvas().repaintEnabled === false)
             check("display off -> battery polling off", gpxFiles.polling === false)
+            // The only keep-alive: lipstick's compositor patch skips windows
+            // that override system gestures, so the flag must survive the
+            // display-off phase untouched.
+            check("display off while a track is loaded: override flag stays set (launcher keeps the app)",
+                  app.overridesSystemGestures === true && app.displayOffWithTrack === true)
             check("no extra buzz while alerted", TestProbe.buzzCount === 2)
             check("stats record persisted on display-off", typeof gpxFiles.settings["hikeStats"] === "string"
                   && gpxFiles.settings["hikeStats"].indexOf("walkedM") > 0)
@@ -477,6 +483,9 @@ Item {
             break
         case 17:
             check("back on track: alert cleared, armed", app.offTrackAlert === false && app.offTrack.state === 1)
+            check("wake after display-off: app still there, same instance, override flag still set",
+                  app.displayOffWithTrack === false && app.overridesSystemGestures === true
+                  && app.track !== null && app.navigating === true)
             check("position dot green again", app.positionColor === app.posColorOnTrack)
             check("fix back: timeout cleared, SAT green again",
                   app.fixTimedOut === false && app.fixReliable === true
@@ -486,9 +495,8 @@ Item {
             app.pauseNavigation()
             break
         case 18:
-            check("paused: sources off, alarm reset, flag cleared", app.navigating === false
-                  && TestProbe.positionSource.active === false && app.offTrack.state === 0
-                  && gpxFiles.resumeFlag === false)
+            check("paused: sources off, alarm reset", app.navigating === false
+                  && TestProbe.positionSource.active === false && app.offTrack.state === 0)
             check("paused: elapsed time frozen", !isFinite(app.stats.playSinceMs) && app.stats.elapsedMs > 15000,
                   "elapsedMs=" + app.stats.elapsedMs)
             root.pausedElapsed = app.stats.elapsedMs

@@ -57,9 +57,10 @@ int main(int argc, char *argv[])
             << (haveEnglish ? "loaded" : "MISSING");
 
     // Only one instance at a time: "invoker --single-instance" is a no-op on
-    // AsteroidOS, so a second process can start while one is running (keeper
-    // relaunch plus a tap on the icon). It asks the running one to quit and
-    // waits until that has happened -- before any window exists.
+    // AsteroidOS, so a second process can start while one is running (a tap
+    // on the icon while the app is kept resident across display-off). It
+    // asks the running one to quit and waits until that has happened --
+    // before any window exists.
     SingleInstance instance;
     instance.acquire();
 
@@ -69,14 +70,10 @@ int main(int argc, char *argv[])
     GpxFileList gpxFiles;
     view->rootContext()->setContextProperty("gpxFiles", &gpxFiles);
 
-    // lipstick closes apps gracefully (swipe, or 5 s after display off):
-    // drop the keeper resume flag when the user closed the app.
-    QObject::connect(app.data(), &QCoreApplication::aboutToQuit, &gpxFiles, &GpxFileList::shutdown);
-
-    // A newer instance asked us to make room: leave the same graceful way.
+    // A newer instance asked us to make room: leave gracefully (the QML
+    // side stops its positioning sources on the way out).
     QObject::connect(&instance, &SingleInstance::quitRequested, app.data(), [app = app.data()] {
         qInfo() << "gpxhike: a new instance asked me to quit - making room";
-        app->setProperty("gpxhikeReplacing", true);
         app->quit();
     });
 

@@ -18,9 +18,6 @@
 #pragma once
 
 #include <QObject>
-#include <QObject>
-#include <QLocalSocket>
-#include <QProcess>
 #include <QSettings>
 #include <QString>
 #include <QStringList>
@@ -36,9 +33,9 @@
  * locations are scanned as well so the app also works on images that
  * still use the old "defaultuser".
  *
- * Also owns the keep-alive towards the gpxhike-keeper helper: the resume
- * flag plus the "app is alive" socket connection (see setResumeFlag and
- * keeper.cpp).
+ * Also reads the battery charge from the kernel (once a minute while the
+ * display is on) and keeps a few small persisted values (QSettings) for
+ * the QML side.
  *
  * The object is exposed to QML as the "gpxFiles" context property.
  */
@@ -73,27 +70,9 @@ public:
     /*! Reads a file as UTF-8 text. Returns a null string on error. */
     Q_INVOKABLE QString readTextFile(const QString &path) const;
 
-    /*! True while the user wants to be brought back into the app on wake. */
-    Q_INVOKABLE bool hasResumeFlag() const;
-
-    /*! Absolute path of the resume flag (for diagnostics). */
-    Q_INVOKABLE QString resumeFlagPath() const;
-
-    /*! Creates/removes the resume flag read by the gpxhike-keeper helper
-     *  and starts/stops the keep-alive: while the flag is set, the app
-     *  holds a connection to the keeper's local socket open (that
-     *  connection tells the keeper the app is alive, see keeper.cpp). */
-    Q_INVOKABLE void setResumeFlag(bool active);
-
-    /*! Application shutdown (QCoreApplication::aboutToQuit). Called for
-     *  lipstick's close (swipe or 5 s after display off) as well: with the
-     *  display off the flag stays (the keeper brings the app back on the
-     *  next wake), with the display on the user closed the app and the
-     *  flag is dropped. */
-    void shutdown();
-
     /*! Small persisted values (QSettings) for the QML side, e.g. the hike
-     *  statistics that must survive the keeper relaunching the app. */
+     *  statistics that must survive the app being closed by lipstick
+     *  (stock launcher without the keep-resident patch) or a crash. */
     Q_INVOKABLE QVariant settingValue(const QString &key, const QVariant &def) const;
     Q_INVOKABLE void setSetting(const QString &key, const QVariant &value);
 
@@ -102,18 +81,8 @@ signals:
     void lastTrackPathChanged();
     void batteryPercentChanged();
 
-private slots:
-    void onDisplayStatus(const QString &state);
-
 private:
     void updateBattery();
-
-    // keep-alive (see setResumeFlag)
-    void startKeeper();
-    void connectKeeper();
-    void disconnectKeeper();
-    void queryDisplayState();
-    static QString keeperSocketPath();
 
     QStringList m_directories;
     QString m_hint;
@@ -121,12 +90,4 @@ private:
     QSettings m_settings;
     int m_batteryPercent = -1;
     QTimer m_batteryTimer;
-
-    bool m_keepAlive = false;
-    bool m_displayOff = false;
-    bool m_displayKnown = false;   // a display_status_ind was received
-    int m_keeperRetries = 0;
-    QTimer m_keeperRetryTimer;
-    QLocalSocket *m_keeperSocket = nullptr;
-    QProcess m_systemctl;
 };

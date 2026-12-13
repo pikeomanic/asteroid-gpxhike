@@ -25,7 +25,7 @@
 // flock on the lock file and listens on a local socket; a second instance
 // asks it to quit ("quit"), waits for it to leave (3 s, then SIGTERM, 2 s
 // more) and only then continues -- so a new instance never appears before
-// the old one is gone, and GPS/keeper state are handed over cleanly.
+// the old one is gone, and GPS state is handed over cleanly.
 class SingleInstance : public QObject
 {
     Q_OBJECT

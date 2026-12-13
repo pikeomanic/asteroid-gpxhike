@@ -340,31 +340,38 @@ tests/host/run.sh     # erwartet: "SMOKE ALL PASSED"
 
 ## Design-Hinweise / Grenzen
 
-* **Keep-alive (`gpxhike-keeper`):** lipstick schließt die oberste App 5 s nach
-  Display-aus. Mit dem Launcher-Patch (`!topmostWindowRequestsGesturesDisabled`)
-  bleibt die App über Display-aus resident (Flag `overridesSystemGestures`,
-  gesetzt solange ein Track geladen ist). Schließt lipstick sie trotzdem,
-  bringt sie der kleine Helfer `/usr/libexec/gpxhike-keeper` beim nächsten
-  Display-an zurück (Resume-Flag + letzter Track → direkt Navigation). Der
-  Helfer läuft **nicht** ab Boot, sondern wird von der App bei Play per
-  `systemctl --user start asteroid-gpxhike-keeper` gestartet; die App hält
-  eine Local-Socket-Verbindung (`$XDG_RUNTIME_DIR/asteroid-gpxhike.keeper`)
-  als „ich lebe“-Signal. Verbindungsabbruch bei Display-aus → Relaunch beim
-  nächsten Wake (1 s verzögert, gegen den CSD-Fensterrahmen); Abbruch bei
-  Display-an (User hat die App geschlossen) → Resume-Flag löschen und
-  beenden; keine Verbindung nach 10 s → beenden. Pause/Zurück zur Trackliste
-  beendet ihn ebenfalls. Bis 1.4.1 war er ein Boot-Dienst und hat die App
-  bei jedem Wake aus einem hängen gebliebenen Resume-Flag neu gestartet
-  („App kommt spontan mit Fensterrahmen hoch“).
+* **Keep-alive über Display-aus (seit 1.4.12: nur noch der Launcher-Patch):**
+  lipstick schließt die oberste App 5 s nach Display-aus
+  (`compositor.qml`, `delayTimer`). Mit dem Launcher-Patch
+  (`asteroid-launcher` r2: `!topmostWindowRequestsGesturesDisabled`, Patch
+  im Repo unter `yocto/appends/asteroid-launcher/`) bleiben Fenster, die
+  `overridesSystemGestures` gesetzt haben, stehen: Navigation, GPS und
+  Alarm laufen bei Display-aus weiter, die Karte ist beim nächsten Wecken
+  sofort wieder da — **ohne Neustart, ohne GPS-Lücke**. Die App setzt das
+  Flag, solange ein Track geladen ist (`syncOverrides`, mit Re-Sync bei
+  jedem Layer-Wechsel, weil der LayerStack es selbst umschaltet). Das
+  Journal meldet den Beweis: `gpxhike: back from display-off with the track
+  loaded - app stayed resident`.
+  **Voraussetzung:** gepatchter Launcher (auf beiden Uhren installiert, r1
+  der Stock-Launcher schließt die App wie jede andere bei Display-aus; die
+  Wanderungs-Statistik wird dann bei erneuter Trackwahl fortgesetzt, das GPS
+  muss neu gestartet werden).
+  **Bis 1.4.11 gab es zusätzlich den Helfer `/usr/libexec/gpxhike-keeper`**
+  (Resume-Flag, Local-Socket, systemd-User-Unit), der die App nach einem
+  lipstick-Kill beim nächsten Display-an neu startete. Er ist in 1.4.12
+  **entfallen** — Experiment auf Nutzerwunsch: der Launcher-Patch ist die
+  besser funktionierende Methode (kein Neustart, kein CSD-Fensterrahmen,
+  keine GPS-Lücke), der Helfer brachte nur das Risiko einer zweiten Instanz
+  und klebrige Zustände mit. Das Paket-Upgrade entfernt Binary und Unit und
+  stoppt einen noch laufenden Keeper (postinst).
 * **Nur eine Instanz** (seit 1.4.7): `invoker --single-instance` wirkt auf
-  AsteroidOS nicht immer — Keeper-Relaunch plus ein Tipp auf das Icon
-  konnten zwei App-Prozesse ergeben. Die laufende Instanz hält eine
-  Dateisperre (`$XDG_RUNTIME_DIR/asteroid-gpxhike.instance.lock`) und
-  lauscht auf einem lokalen Socket; eine zweite Instanz bittet sie zum
-  Beenden und wartet (3 s, dann SIGTERM), bevor ihr eigenes Fenster
-  entsteht. Die alte Instanz schließt dabei sauber (GPS-Stopp, kein
-  Resume-Flag); der Keeper startet keinen Relaunch, solange eine Instanz
-  läuft.
+  AsteroidOS nicht — ein Tipp auf das Icon, während die App über
+  Display-aus resident bleibt, konnte einen zweiten App-Prozess starten.
+  Die laufende Instanz hält eine Dateisperre
+  (`$XDG_RUNTIME_DIR/asteroid-gpxhike.instance.lock`) und lauscht auf einem
+  lokalen Socket; eine zweite Instanz bittet sie zum Beenden und wartet
+  (3 s, dann SIGTERM), bevor ihr eigenes Fenster entsteht. Die alte Instanz
+  schließt dabei sauber (GPS-Stopp); die neue startet an der Trackliste.
 * **GPS-Dienst braucht r9** (seit App 1.4.7): Der MTK-GPS-Stopp der Pike
   konnte die Hauptschleife des Provider-Prozesses blockieren — nach jedem
   Stopp mit vorherigem Fix blieb er als Zombie, und jeder spätere
@@ -392,9 +399,9 @@ tests/host/run.sh     # erwartet: "SMOKE ALL PASSED"
   „on track“ (Pausen zählen nicht). *Restzeit* = Reststrecke /
   Durchschnittstempo, erst ab 50 m gegangen und 60 s Dauer (sonst „--“).
   Die Statistik wird alle 5 Minuten, bei Display-aus und bei Pause in den
-  QSettings gesichert und nach einem App-Neustart durch den Keeper
-  fortgesetzt (gleicher Track, höchstens 12 h alt); wer die Kartenseite
-  verlässt, verwirft sie.
+  QSettings gesichert und nach einem App-Neustart fortgesetzt, wenn
+  derselbe Track erneut ausgewählt wird (Record höchstens 12 h alt); wer
+  die Kartenseite verlässt, verwirft sie.
 * **Zoom-Toggle** gilt für die laufende Navigation (nicht persistent); die
   erste Betätigung schaltet den automatischen Zoom ab, das Laden eines
   Tracks zeigt wieder den ganzen Track mit automatischem Zoom.

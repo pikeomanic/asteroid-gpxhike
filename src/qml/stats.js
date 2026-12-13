@@ -135,10 +135,11 @@ function etaMs(st, totalM, nowMs) {
 }
 
 // Plain object for JSON persistence (the record is restored by main.qml
-// when the app was killed during the hike and gets relaunched by the
-// keeper). Restored always as "paused": the in-progress interval is lost
-// (at most the persistence period), which keeps the elapsed time honest
-// even if the user reopens the app much later.
+// when the same track is selected again after the app was closed during
+// the hike, e.g. by a stock launcher without the keep-resident patch).
+// Restored always as "paused": the in-progress interval is lost (at most
+// the persistence period), which keeps the elapsed time honest even if the
+// user reopens the app much later.
 function serialize(st) {
     return { started: st.started, startAlong: st.startAlong, progress: st.progress,
              refProgress: st.refProgress, walkedM: st.walkedM, elapsedMs: st.elapsedMs }

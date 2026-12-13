@@ -5,8 +5,19 @@ distance to the nearest point on the track."
 LICENSE = "GPL-3.0-only"
 LIC_FILES_CHKSUM = "file://LICENSE;md5=84dcc94da3adb52b53ae4fa38fe49e5d"
 
-PV = "1.4.11"
+PV = "1.4.12"
 PE = "1"
+# 1.4.12: EXPERIMENT keep-alive = launcher patch only. The gpxhike-keeper
+#         helper (binary, systemd user unit, resume flag, socket
+#         connection, MCE display tracking in the app) is gone. The app
+#         stays resident across display-off solely through the compositor
+#         patch of asteroid-launcher r2 (0001-compositor-do-not-close-
+#         gesture-overriding-apps.patch, snapshot in yocto/appends/
+#         asteroid-launcher): windows with overridesSystemGestures set are
+#         not closed 5 s after display-off. Single instance guard and the
+#         flag sync stay. Without the patched launcher the app is closed
+#         like every other app at display-off (stats record is restored on
+#         re-selecting the track, GPS has to be started again).
 # 1.4.11: localization: English fallback catalog + locale catalog installed
 #         again after it (raw IDs like "id-stat-walked" were shown on watches
 #         without a catalog, en_GB included); catalogs de, en, fr, es, it,
@@ -100,7 +111,7 @@ EXTERNALSRC_BUILD = "${WORKDIR}/build"
 # here because this recipe does not sit next to asteroid-app.inc).
 DEPENDS += "qml-asteroid asteroid-generate-desktop-native qttools-native qtdeclarative-native qtpositioning mce-qt6 libngf-qt"
 
-FILES:${PN} += "/usr/share/translations/ ${libdir}/${PN}.so /usr/libexec/gpxhike-keeper /usr/lib/systemd/user"
+FILES:${PN} += "/usr/share/translations/ ${libdir}/${PN}.so"
 
 # Runtime: the Qt6 nightly image for pike does NOT ship the GPS stack,
 # so pull the whole geoclue chain in (geoclue itself drags in the
@@ -116,14 +127,16 @@ RDEPENDS:${PN} += " \
     geoclue \
 "
 
-# <= 1.4.1 enabled the keeper at boot (package symlink in /usr/lib/systemd/user,
-# on the watch additionally via "systemctl --user enable" in
-# ~/.config/systemd/user) and left resume flags behind. opkg removes the
-# package symlink with the old package; disable the unit, stop a keeper still
-# running from the previous installation and drop a stale flag so nothing
-# relaunches the app from the old state. systemctl --user only works as the
-# session user (root gets "Operation not permitted", no machined for -M), hence
-# su. Failures must never block the installation (|| true, see STATUS.md).
+# Cleanup of the keep-alive helper that <= 1.4.11 shipped (removed in
+# 1.4.12): opkg deletes the binary and the unit file with the old package
+# ("Removing obsolete file"), a keeper process started by the old app
+# version may still run, and a resume flag may be left behind. Disable and
+# stop the unit (no-op once the file is gone), reload, drop the flag.
+# <= 1.4.1 enabled the keeper at boot (package symlink, on the watch
+# additionally via "systemctl --user enable" in ~/.config/systemd/user).
+# systemctl --user only works as the session user (root gets "Operation not
+# permitted", no machined for -M), hence su. Failures must never block the
+# installation (|| true, see STATUS.md).
 pkg_postinst:${PN}() {
     for d in /run/user/*; do
         [ -d "$d" ] || continue
