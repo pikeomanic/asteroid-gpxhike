@@ -26,6 +26,7 @@ import "gpx.js" as GPXJS
 import "offtrack.js" as OffTrack
 import "stats.js" as Stats
 import "fixevidence.js" as FixEvidence
+import "heading.js" as Heading
 
 Application {
     id: app
@@ -132,6 +133,19 @@ Application {
     // repaint of the map).
     property real lastAccuracy: NaN
     property bool accuracyCurrent: false
+
+    // Course over ground (experiment, 1.4.13): direction of travel in
+    // degrees clockwise from north, derived from successive GPS positions
+    // (heading.js -- the receiver's course does not reach the app, see
+    // there). While it is known, the map is course-up: the direction of
+    // travel points up (TrackCanvas.rotationDeg). NaN = north-up, until
+    // the first accepted displacement (MIN_DIST_M) of the navigation.
+    // `course` is the value the map shows; heading.js holds the raw state.
+    // Only trusted fixes feed it; a fix without evidence just re-anchors.
+    property var heading: Heading.create()
+    property real course: NaN
+    onCourseChanged: console.log("gpxhike: course", isFinite(course) ? Math.round(course) + " deg" : "none",
+                                 "-> map", isFinite(course) ? "course-up" : "north-up")
 
     // Colour of the own-position dot: grey without a reliable fix (no
     // reception / no accuracy reported), otherwise green on track (<= 10 m),
@@ -350,6 +364,16 @@ Application {
                 return
             app.lastFixMs = now
 
+            // Course over ground for the course-up map (heading.js): needs
+            // a displacement of several metres, so it changes rarely; the
+            // map only turns once the difference to the shown course is at
+            // least QUANTUM_DEG (no repaints for sub-degree noise). Before
+            // the log, so that the position line shows the course this fix
+            // led to.
+            app.course = Heading.display(app.course, Heading.onFix(app.heading, {
+                "lat": c.latitude, "lon": c.longitude, "ms": now,
+                "accuracy": acc, "reliable": reliable }))
+
             // Battery/logging: journald writes cost power on a watch, so log
             // the position only about every 10 s (every 20th fix at 2 Hz).
             // Altitude: shown as soon as the first fix carries one (diagnostics
@@ -363,7 +387,14 @@ Application {
                             "accuracy =", isFinite(acc) ? Math.round(acc) + " m" : "none",
                             reliable ? "sats with signal = " + app.satsUsable + "/" + app.satsInView
                                       : "-> no evidence (" + why + ")",
-                            altOk ? "alt = " + Math.round(c.altitude - app.geoidSepM) + " m MSL" : "no altitude")
+                            altOk ? "alt = " + Math.round(c.altitude - app.geoidSepM) + " m MSL" : "no altitude",
+                            // Diagnostics for the course-up map: the
+                            // receiver's course never arrives here (geoclue
+                            // master has no Velocity interface), see heading.js
+                            positionSource.position.directionValid
+                                ? "receiver course = " + Math.round(positionSource.position.direction) + " deg"
+                                : "no receiver course",
+                            isFinite(app.course) ? "course = " + Math.round(app.course) + " deg" : "")
             if (altOk && !app.altitudeLogged) {
                 app.altitudeLogged = true
                 console.log("gpxhike: first fix with altitude",
@@ -820,6 +851,10 @@ Application {
         lastAccuracy = NaN
         accuracyCurrent = false
         resetOffTrack()
+        // New hike: the course-up map starts north-up until the first
+        // accepted displacement (heading.js)
+        heading = Heading.create()
+        course = NaN
         restoreStats(file.path)
         // A (re)loaded track is first shown completely; the zoom toggle
         // applies from then on for this navigation session only.
@@ -854,6 +889,9 @@ Application {
         gpsRestartTimer.stop()
         navigating = true
         Stats.setPlaying(stats, true, Date.now())
+        // The course stays, the measured segment starts anew: no course
+        // step across the pause (the position may have moved meanwhile)
+        Heading.reanchor(heading)
         updateGpsError()
     }
 
@@ -878,6 +916,7 @@ Application {
         hasFix = false
         nearestPoint = null
         distanceToTrack = NaN
+        course = NaN
         navPageOpen = false
         navItem = null
         // The hike is over: the statistics of this track start anew next time
@@ -943,6 +982,7 @@ Application {
             distanceToTrack: app.distanceToTrack
             nearestPoint: app.hasFix ? app.nearestPoint : null
             positionColor: app.positionColor
+            course: app.course
             gpsErrorText: app.gpsError
             satsInView: app.satsInView
             satsUsable: app.satsUsable

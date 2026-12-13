@@ -3,6 +3,7 @@ import "../src/qml/gpx.js" as GPXJS
 import "../src/qml/offtrack.js" as OT
 import "../src/qml/stats.js" as ST
 import "../src/qml/fixevidence.js" as FE
+import "../src/qml/heading.js" as HD
 
 // Logic test for gpx.js, offtrack.js and stats.js (GPX parsing, track geometry,
 // formatting, off-track alarm state machine, hike statistics).
@@ -454,6 +455,133 @@ Item {
               (FE.satUpdate(st, [], 300000), st.usable === 0 && st.count === 0
                && FE.rejectReason(3, st, 300000, 15000) === "only 0 satellites with signal"))
         check("ev: thresholds as documented", FE.MAX_ACCURACY_M === 50 && FE.MIN_SIGNAL === 20 && FE.MIN_SATS === 4)
+
+        // --- heading.js: course over ground for the course-up map --------
+        // (1.4.13 experiment; the receiver's course does not reach the app)
+        function m2lat(m) { return m / 111195 }                       // metres -> degrees of latitude
+        function m2lon(m) { return m / (111195 * Math.cos(50 * Math.PI / 180)) }
+        function hdNear(a, b) { return isFinite(a) && Math.abs(HD.angDiff(a, b)) < 1e-3 }
+        // Walks n fixes of stepM metres towards deg, starting at the
+        // state's ANCHOR (so that every walk is exactly one direction; the
+        // first walk starts at lat0/lon0, whose first fix sets the anchor),
+        // dtMs apart, 3 m accuracy, all trusted.
+        var tms = 0
+        function walk(h, deg, stepM, n, dtMs) {
+            var lat = isFinite(h.anchorLat) ? h.anchorLat : lat0
+            var lon = isFinite(h.anchorLon) ? h.anchorLon : lon0
+            for (var i = 1; i <= n; i++) {
+                var r = deg * Math.PI / 180
+                lat += m2lat(Math.cos(r) * stepM)
+                lon += m2lon(Math.sin(r) * stepM)
+                tms += (dtMs || 1000)
+                HD.onFix(h, { "lat": lat, "lon": lon, "ms": tms, "accuracy": 3, "reliable": true })
+            }
+        }
+        var lat0 = 50.0, lon0 = 8.0
+        check("hd: bearing north = 0, east = 90, south = 180, west = 270",
+              HD.bearingDeg(lat0, lon0, lat0 + 0.001, lon0) === 0
+              && Math.abs(HD.bearingDeg(lat0, lon0, lat0, lon0 + 0.001) - 90) < 1e-9
+              && Math.abs(HD.bearingDeg(lat0, lon0, lat0 - 0.001, lon0) - 180) < 1e-9
+              && Math.abs(HD.bearingDeg(lat0, lon0, lat0, lon0 - 0.001) - 270) < 1e-9)
+        check("hd: bearing north-east (20 m, 20 m) = 45",
+              Math.abs(HD.bearingDeg(lat0, lon0, lat0 + m2lat(20), lon0 + m2lon(20)) - 45) < 0.01,
+              HD.bearingDeg(lat0, lon0, lat0 + m2lat(20), lon0 + m2lon(20)).toFixed(4))
+        check("hd: bearing is 0..360 (359.x stays below 360)",
+              HD.bearingDeg(lat0, lon0, lat0 + 1, lon0 - 1e-9) > 359.999 && HD.bearingDeg(0, 0, 1, 0) === 0)
+        check("hd: angDiff wraps (-180..180)", HD.angDiff(10, 350) === 20 && HD.angDiff(350, 10) === -20
+              && HD.angDiff(180, 0) === -180 && HD.angDiff(0, 180) === -180 && HD.angDiff(90, 90) === 0)
+        check("hd: fresh state: no course, no anchor", isNaN(HD.create().course) && isNaN(HD.create().anchorLat))
+        check("hd: displacement needed: 10 m, with coarse fixes up to 30 m (2.5 x accuracy)",
+              HD.minDistM(NaN) === 10 && HD.minDistM(-1) === 10 && HD.minDistM(3) === 10
+              && HD.minDistM(6) === 15 && HD.minDistM(12) === 30 && HD.minDistM(50) === 30)
+        check("hd: thresholds as documented", HD.MIN_DIST_M === 10 && HD.MAX_DIST_M === 30
+              && HD.MIN_SPEED_MPS === 0.5 && HD.SMOOTH === 0.5 && HD.TURN_DEG === 60 && HD.CONFIRM_DEG === 45
+              && HD.QUANTUM_DEG === 2)
+        var hw = HD.create()
+        walk(hw, 0, 3, 3)                        // 9 m north: below the 10 m
+        check("hd: 9 m of walking: no course yet (anchor set)", isNaN(hw.course) && isFinite(hw.anchorLat))
+        walk(hw, 0, 3, 4)                        // up to 15 m: 12 m from the anchor
+        check("hd: after 12 m north the course is north", hdNear(hw.course, 0), hw.course)
+        walk(hw, 0, 3, 10)                       // 30 m more north
+        check("hd: walking straight keeps the course", hdNear(hw.course, 0), hw.course)
+        // one outlier: a single fix 15 m to the east, then straight on
+        walk(hw, 90, 15, 1)
+        check("hd: a single sideways outlier does not turn the course (pending)",
+              hdNear(hw.course, 0) && isFinite(hw.pending), hw.course)
+        walk(hw, 0, 3, 5)                        // 15 m north of the outlier
+        check("hd: ... and is dropped when the next segment runs straight on",
+              hdNear(hw.course, 0) && isNaN(hw.pending), hw.course)
+        // a real turn: 90 deg east, confirmed by the next segment
+        walk(hw, 90, 3, 4)                       // 12 m east
+        check("hd: a right turn is pending after its first segment",
+              hdNear(hw.course, 0) && isFinite(hw.pending), hw.course)
+        walk(hw, 90, 3, 4)                       // 12 m more east
+        check("hd: ... and taken once the next segment points the same way (90)", hdNear(hw.course, 90), hw.course)
+        // small deviations are smoothed in (SMOOTH share of the difference)
+        walk(hw, 100, 3, 4)                      // 12 m at 100 deg
+        check("hd: a 10 deg deviation moves the course by 5 deg (SMOOTH 0.5)", hdNear(hw.course, 95), hw.course)
+        // standing still: the position drifts 12 m in 120 s (0.1 m/s)
+        var hs = HD.create()
+        walk(hs, 0, 3, 5)
+        walk(hs, 90, 12, 1, 120000)
+        check("hd: drifting while standing (0.1 m/s) does not turn the course",
+              hdNear(hs.course, 0) && isNaN(hs.pending), hs.course)
+        // walking slowly is still walking: 12 m in 20 s (0.6 m/s) count...
+        var hslow = HD.create()
+        walk(hslow, 0, 3, 5, 5000)
+        check("hd: 0.6 m/s is enough for a course", hdNear(hslow.course, 0), hslow.course)
+        // ... but 12 m in 30 s (0.4 m/s) is standing (drift)
+        var hslow2 = HD.create()
+        walk(hslow2, 0, 3, 5, 7500)
+        check("hd: 0.4 m/s counts as standing: no course", isNaN(hslow2.course), hslow2.course)
+        // across north: 350 -> 10 is a 20 deg change, not 340
+        var h3 = HD.create()
+        walk(h3, 350, 3, 5)
+        walk(h3, 10, 3, 4)
+        check("hd: course across north wraps (350 + 0.5 x 20 = 360 = 0)", hdNear(h3.course, 0), h3.course)
+        // switchback: 180 deg, pending then confirmed
+        var h4 = HD.create()
+        walk(h4, 0, 3, 5)
+        walk(h4, 180, 3, 4)
+        check("hd: a 180 deg turn is pending after its first segment",
+              hdNear(h4.course, 0) && isFinite(h4.pending))
+        walk(h4, 180, 3, 4)
+        check("hd: ... and confirmed", hdNear(h4.course, 180), h4.course)
+        // coarse fixes: the displacement needed grows with the accuracy
+        var h5 = HD.create()
+        var cLat = lat0, cLon = lon0, i5
+        for (i5 = 0; i5 < 3; i5++) {             // 9 m east with 12 m accuracy
+            cLon += m2lon(3)
+            HD.onFix(h5, { "lat": cLat, "lon": cLon, "ms": tms += 1000, "accuracy": 12, "reliable": true })
+        }
+        check("hd: with 12 m accuracy 9 m of walking are not enough (30 m needed)", isNaN(h5.course))
+        for (i5 = 0; i5 < 10; i5++) {            // 39 m in total
+            cLon += m2lon(3)
+            HD.onFix(h5, { "lat": cLat, "lon": cLon, "ms": tms += 1000, "accuracy": 12, "reliable": true })
+        }
+        check("hd: ... and enough once the accuracy-scaled displacement is reached",
+              hdNear(h5.course, 90), h5.course)
+        // fixes without evidence only re-anchor: no segment across them
+        var h6 = HD.create()
+        walk(h6, 0, 3, 5)                        // course north
+        HD.onFix(h6, { "lat": h6.anchorLat, "lon": lon0 + m2lon(60), "ms": tms += 1000,
+                        "accuracy": 2, "reliable": false })          // fake fix 60 m east
+        walk(h6, 0, 3, 4)                        // 12 m north of it, trusted
+        check("hd: no segment spans a fix without evidence (anchor reset, no turn)",
+              hdNear(h6.course, 0) && isNaN(h6.pending), h6.course)
+        // pause/resume: reanchor keeps the course, the next fix re-anchors
+        var h7 = HD.create()
+        walk(h7, 45, 3, 5)
+        HD.reanchor(h7)
+        check("hd: reanchor keeps the course and forgets the anchor",
+              hdNear(h7.course, 45) && isNaN(h7.anchorLat) && isNaN(h7.pending))
+        walk(h7, 45, 3, 1)
+        check("hd: after reanchor the first fix only sets the anchor",
+              hdNear(h7.course, 45) && isFinite(h7.anchorLat))
+        // the shown course changes only by at least the quantum
+        check("hd: shown course changes by >= 2 deg only (or to/from none)",
+              HD.display(10, 11) === 10 && HD.display(10, 11.9) === 10 && HD.display(10, 12) === 12
+              && HD.display(10, 8) === 8 && HD.display(359, 1) === 1 && isNaN(HD.display(10, NaN)) && HD.display(NaN, 5) === 5)
 
         console.log(failures === 0 ? "ALL TESTS PASSED" : failures + " TESTS FAILED")
         Qt.quit()

@@ -1,5 +1,6 @@
 import QtQuick
 import TestProbe
+import "qml"
 import "qml/stats.js" as Stats
 
 // Host smoke test for the real QML UI (main.qml, NavPage.qml, StatsPage.qml,
@@ -118,10 +119,109 @@ Item {
         return null
     }
 
+    // Course-up mapping of the real canvas (1.4.13), checked without pixels
+    // through metrics()/traceTrack()/northMarker(): view radius 100 m around
+    // (50, 8), i.e. 118 px per 100 m. geo(northM, eastM) is a position in
+    // metres from the centre.
+    readonly property real mPerDeg: Math.PI / 180 * 6371000
+    function geo(northM, eastM) {
+        return { "lat": 50.0 + northM / mPerDeg,
+                 "lon": 8.0 + eastM / (mPerDeg * Math.cos(50 * Math.PI / 180)) }
+    }
+    function courseUpChecks() {
+        var gN = geo(50, 0), gE = geo(0, 50)
+        rotMap.centerPos = { "lat": 50.0, "lon": 8.0 }
+        rotMap.viewRadius = 100
+        rotMap.segments = []
+        rotMap.rotationDeg = NaN
+        var m = rotMap.metrics()
+        check("course-up: no course -> north-up (east right, north up), no N marker",
+              isNaN(rotMap.rotationDeg) && rotMap.northMarker() === null
+              && Math.abs(m.x(50.0, 8.0) - 120) < 1e-9 && Math.abs(m.y(50.0, 8.0) - 120) < 1e-9
+              && m.x(gE.lat, gE.lon) > 120 && Math.abs(m.y(gE.lat, gE.lon) - 120) < 1e-9
+              && m.y(gN.lat, gN.lon) < 120 && Math.abs(m.x(gN.lat, gN.lon) - 120) < 1e-9)
+        rotMap.rotationDeg = 90
+        m = rotMap.metrics()
+        check("course-up 90 (walking east): east up, north to the left, centre fixed",
+              Math.abs(m.x(gE.lat, gE.lon) - 120) < 1e-9 && m.y(gE.lat, gE.lon) < 120
+              && Math.abs(m.y(gN.lat, gN.lon) - 120) < 1e-9 && m.x(gN.lat, gN.lon) < 120
+              && Math.abs(m.x(50.0, 8.0) - 120) < 1e-9 && Math.abs(m.y(50.0, 8.0) - 120) < 1e-9)
+        rotMap.rotationDeg = 180
+        m = rotMap.metrics()
+        check("course-up 180 (walking south): north is down, east is left",
+              m.y(gN.lat, gN.lon) > 120 && Math.abs(m.x(gN.lat, gN.lon) - 120) < 1e-9
+              && m.x(gE.lat, gE.lon) < 120 && Math.abs(m.y(gE.lat, gE.lon) - 120) < 1e-9)
+        // The lat/lon box of the view is the circumscribing box of the turned
+        // rectangle: a point 1.3 radii east of the centre is outside the
+        // north-up square (culled) but on the square turned by 45 degrees.
+        var far = geo(0, 130)
+        rotMap.rotationDeg = NaN
+        m = rotMap.metrics()
+        check("north-up box: 130 m east (1.3 radii) is outside -> culled", far.lon > m.maxLon)
+        rotMap.rotationDeg = 45
+        m = rotMap.metrics()
+        var fx = m.x(far.lat, far.lon), fy = m.y(far.lat, far.lon)
+        check("course-up 45: the box of the turned view contains 130 m east, and the point lies on the canvas",
+              far.lon <= m.maxLon && far.lon >= m.minLon && far.lat <= m.maxLat && far.lat >= m.minLat
+              && fx > 0 && fx < 240 && fy > 0 && fy < 240, "x=" + fx.toFixed(1) + " y=" + fy.toFixed(1))
+        check("course-up 45: the box is the circumscribing box (larger than the north-up one)",
+              m.maxLon - m.minLon > 2 * (100 + 8 * 100 / 118) / (mPerDeg * Math.cos(50 * Math.PI / 180)))
+        rotMap.segments = [[geo(0, 125), geo(0, 130)]]
+        var recTurned = pathRecorder()
+        rotMap.traceTrack(recTurned, rotMap.metrics())
+        rotMap.rotationDeg = NaN
+        var recNorth = pathRecorder()
+        rotMap.traceTrack(recNorth, rotMap.metrics())
+        check("course-up 45: a segment on the turned edge is drawn; north-up it is culled",
+              recTurned.cmds.length >= 2 && recNorth.cmds.length === 0,
+              "turned=" + recTurned.cmds.length + " north-up=" + recNorth.cmds.length)
+        rotMap.segments = []
+        // Direction arrow while walking on the track: moved ahead of the dot
+        // along the track -- in the turned map as well (the track here runs
+        // north; with course 90 "ahead" is to the left)
+        rotMap.segments = [[{ "lat": 50.0, "lon": 8.0 }, geo(600, 0)]]     // from the centre 600 m north
+        rotMap.hasFix = true
+        rotMap.nearestPoint = { "lat": 50.0, "lon": 8.0, "nextLat": geo(1, 0).lat, "nextLon": 8.0,
+                                "seg": 0, "idx": 0, "t": undefined }
+        rotMap.rotationDeg = NaN
+        var apN = rotMap.arrowPlacement()
+        rotMap.rotationDeg = 90
+        var apE = rotMap.arrowPlacement()
+        check("course-up: the direction arrow walks ahead of the dot in the turned map too (ahead = left at course 90)",
+              apN && apN.hasDir && apN.shifted && apN.clear && apN.y < 120 - rotMap.dotRadiusPx && Math.abs(apN.x - 120) < 0.5
+              && Math.abs(Math.cos(apN.ang)) < 1e-6 && Math.abs(Math.sin(apN.ang) + 1) < 1e-6
+              && apE && apE.hasDir && apE.shifted && apE.clear && apE.x < 120 - rotMap.dotRadiusPx && Math.abs(apE.y - 120) < 0.5
+              && Math.abs(Math.cos(apE.ang) + 1) < 1e-6 && Math.abs(Math.sin(apE.ang)) < 1e-6
+              && Math.abs((120 - apE.x) - (120 - apN.y)) < 0.5,
+              apN && apE ? "north-up y=" + apN.y.toFixed(1) + " ang=" + apN.ang.toFixed(3)
+                             + " | 90 x=" + apE.x.toFixed(1) + " ang=" + apE.ang.toFixed(3) : "null")
+        rotMap.nearestPoint = null
+        rotMap.hasFix = false
+        rotMap.segments = []
+        rotMap.rotationDeg = 90
+        var nm = rotMap.northMarker()
+        check("course-up: N marker towards north (90 -> left of the dot)",
+              nm !== null && Math.abs(nm.x - (120 - rotMap.northOrbitPx)) < 1e-9 && Math.abs(nm.y - 120) < 1e-9)
+        rotMap.rotationDeg = 0
+        nm = rotMap.northMarker()
+        check("course-up 0: N marker above the dot", nm !== null && Math.abs(nm.x - 120) < 1e-9
+              && Math.abs(nm.y - (120 - rotMap.northOrbitPx)) < 1e-9)
+        rotMap.rotationDeg = NaN
+        check("back to north-up: no N marker", rotMap.northMarker() === null)
+    }
+
     Loader {
         id: loader
         anchors.fill: parent
         source: "qml/main.qml"
+    }
+
+    // Isolated copy of the real TrackCanvas for the course-up mapping tests
+    // (1.4.13): rotation, lat/lon box of the turned view, north marker
+    TrackCanvas {
+        id: rotMap
+        width: 240
+        height: 240
     }
 
     Timer {
@@ -224,6 +324,10 @@ Item {
                   collect(navPage(), function(o) { return o.iconName === "ios-arrow-forward" }).length === 1)
             check("status block: font l(6.5) = 15.6 px", findLabel(navPage(), "77 %") !== null
                   && Math.abs(findLabel(navPage(), "77 %").font.pixelSize - 15.6) < 0.6, "px=" + (findLabel(navPage(), "77 %") ? findLabel(navPage(), "77 %").font.pixelSize : -1))
+            // Course-up mapping of the canvas (1.4.13) on an isolated copy
+            courseUpChecks()
+            check("app: no course yet -> map north-up", isNaN(app.course) && isNaN(canvas().rotationDeg)
+                  && canvas().northMarker() === null)
             // Zoom toggle: first press zooms out to 500 m (animated, 700 ms)
             app.toggleZoom()
             runner.interval = 1000
@@ -483,6 +587,13 @@ Item {
             break
         case 17:
             check("back on track: alert cleared, armed", app.offTrackAlert === false && app.offTrack.state === 1)
+            // Course over ground (heading.js): the fix before was 1 km north,
+            // this one is back on the track -> first course: south (180),
+            // and the app's canvas turns accordingly (course-up)
+            check("course-up app: 1 km south of the last fix -> course 180, map follows, N marker below the dot",
+                  Math.abs(app.course - 180) < 0.5 && canvas().rotationDeg === app.course
+                  && canvas().northMarker() !== null && canvas().northMarker().y > canvas().height / 2,
+                  "course=" + app.course)
             check("wake after display-off: app still there, same instance, override flag still set",
                   app.displayOffWithTrack === false && app.overridesSystemGestures === true
                   && app.track !== null && app.navigating === true)
@@ -542,6 +653,7 @@ Item {
                   && Math.abs(app.viewRadius - app.overview.radius) < 0.5,
                   "r=" + app.viewRadius.toFixed(1) + " overview=" + app.overview.radius.toFixed(1))
             check("stats start anew for the new hike", app.stats.started === false)
+            check("course-up app: a new track starts north-up again", isNaN(app.course) && isNaN(canvas().rotationDeg))
             // A record of a hike that was interrupted (app killed) is restored...
             gpxFiles.setSetting("hikeStats", JSON.stringify({
                 "trackPath": "/tmp/test.gpx", "savedAtMs": Date.now(),

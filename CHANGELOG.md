@@ -4,6 +4,30 @@ All versions are built with the AsteroidOS Qt 6 toolchain for the Polar M600
 ("pike"). `r<n>` is the package revision of the same version. Logic tests =
 `tests/gpxtest.qml`, UI smoke test = `tests/host/run.sh` (see README).
 
+## 1.4.13 (13.12.2026) — EXPERIMENT: course-up map (direction of travel up)
+
+* **The map turns with the direction of travel** while navigating, once a
+  course over ground is known: `TrackCanvas.rotationDeg` (course, degrees
+  clockwise from north) rotates the picture in `metrics()` (lat/lon box of
+  the view = circumscribing box of the turned rectangle, so the culling
+  stays correct), a small "N" orbits the own-position dot towards north and
+  the dot gets a heading beak. North-up before the first course and after a
+  new track selection; no toggle (experiment).
+* **Course from the GPS positions** (new `src/qml/heading.js`, pure and unit
+  tested): the receiver's RMC course never reaches the app — the geoclue
+  0.12 master client implements no Velocity interface ("TODO: implement
+  velocity"), so `position.directionValid` is never true (the position log
+  now shows `no receiver course` / `receiver course = N deg`). Rules: at
+  least 10 m of displacement from an anchor (2.5 x accuracy, max 30 m),
+  not below 0.5 m/s (standing/drift), new bearings within 60 deg smoothed
+  (0.5), larger deviations only after the next segment confirms them
+  (one outlier never turns the map), fixes without evidence only re-anchor,
+  shown course changes in steps of >= 2 deg. Lag: ~7 s after the start,
+  ~15 s after a sharp turn.
+* Tests: 188 logic (+27 heading), 124 smoke (+14: canvas rotation, turned
+  lat/lon box and culling, direction arrow and N marker in the turned map,
+  app-level course 180 after a 1 km jump, reset on a new track).
+
 ## 1.4.12 (13.12.2026) — EXPERIMENT: keep-alive = launcher patch only
 
 * **The `gpxhike-keeper` helper is gone** (binary, systemd user unit, resume

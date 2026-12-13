@@ -94,6 +94,13 @@ getestet für Polar M600 / „pike").
 * Vor dem ersten GPS-Fix wird eine Vorschau des gesamten Tracks angezeigt
   („Warte auf GPS“). Liegt der nächstgelegene Trackpunkt außerhalb des
   Bildschirms, zeigt ein gelber Pfeil am Rand in seine Richtung.
+* **Kartenausrichtung in Gehrichtung** (Experiment, seit 1.4.13): Ist
+  über die GPS-Positionen ein Kurs über Grund bekannt, dreht sich die
+  Karte, sodass die **Gehrichtung nach oben** zeigt (course-up); ein
+  kleines „N“ kreist um den eigenen Positionspunkt und zeigt Norden, der
+  Punkt bekommt eine Richtungsspitze. Vor dem ersten Kurs (und nach einer
+  neuen Trackwahl) bleibt die Karte nordausgerichtet. Details und Grenzen
+  unten („Kurs über Grund“).
 
 ## Abweichungs-Alarm (Off-track)
 
@@ -281,7 +288,9 @@ lösen kein erneutes `do_configure` aus — dann vorher
 1. App „GPX Wanderung“ im Launcher starten → Trackliste.
 2. Track antippen → Kartenvorschau.
 3. Play (unten) → GPS wird aktiv, nach dem Fix zentriert die Karte auf die
-   eigene Position und skaliert automatisch (mindestens 50 m Radius).
+   eigene Position und skaliert automatisch (mindestens 50 m Radius); sobald
+   ein Kurs über Grund bekannt ist, dreht sich die Karte in Gehrichtung
+   („N“ am eigenen Punkt zeigt Norden, Experiment seit 1.4.13).
 4. Pause (unten) → GPS aus. Play → weiter.
 5. Zoom-Button (unten links über dem Maßstab) → schaltet zwischen 500 m und 50 m
    um (bleibt so bis zur erneuten Betätigung; eine neue Trackauswahl zeigt
@@ -297,9 +306,10 @@ lösen kein erneutes `do_configure` aus — dann vorher
 
 `tests/gpxtest.qml` testet GPX-Parsing, Track-Geometrie, die
 Bounding-Boxes fürs Karten-Culling, die Zustandsmaschine des
-Abweichungs-Alarms und die Wanderungs-Statistik (`stats.js`, Track-Längen,
-Projektions-Fortschritt, `pointAhead`, `pointTriangleDist`, `clipSegment`, `fixevidence.js`) mit dem Host-Qt aus dem SDK (161 Checks, läuft
-headless):
+Abweichungs-Alarms, die Wanderungs-Statistik (`stats.js`, Track-Längen,
+Projektions-Fortschritt, `pointAhead`, `pointTriangleDist`, `clipSegment`,
+`fixevidence.js`) und den Kurs über Grund (`heading.js`) mit dem Host-Qt aus
+dem SDK (188 Checks, läuft headless):
 
 ```bash
 SDK=/usr/local/oecore-x86_64/sysroots/x86_64-oesdk-linux
@@ -329,9 +339,13 @@ zurück auf dem Track (Punkt grün, Rückweg zählt) → Pause → Wisch nach li
 (Statistikseite: Uhrzeit, Höhe, gegangen / bis Ziel / Dauer / Restzeit,
 Karte pausiert) → zurück → Trackliste (Statistik gelöscht, Mesh animiert
 wieder) → Zoom-Status hält über Trackwechsel → Wiederherstellung einer
-unterbrochenen Wanderung. Zusätzlich wird die Geometrie aller Beschriftungen
+unterbrochenen Wanderung. Dazu seit 1.4.12 der Resident-Check (Override-Flag
+über Display-aus gehalten, App nach dem Wecken dieselbe Instanz) und seit
+1.4.13 die course-up-Abbildung der echten Canvas-Kopie (Drehung, Sichtfenster-
+Box des gedrehten Rechtecks, Culling, Richtungspfeil, N-Marker).
+Zusätzlich wird die Geometrie aller Beschriftungen
 der Karten- und der Statistikseite gegen die 240-px-Kreisscheibe geprüft.
-108 Checks, ~50 s Laufzeit (die Stubs spiegeln das echte Qt: das QML-`coordinate`
+124 Checks, ~50 s Laufzeit (die Stubs spiegeln das echte Qt: das QML-`coordinate`
 hat kein `altitudeValid` — der Test prüft das eigens, seit 1.4.4):
 
 ```bash
@@ -413,8 +427,38 @@ tests/host/run.sh     # erwartet: "SMOKE ALL PASSED"
   (`DeviceSpecs.hasRoundScreen ? … : …`) sind für runde Uhnen gedacht und
   laufen auf der Pike nicht; dort gelten die eckigen Werte (Maßstab/
   Abstand 5 %/4 % vom Rand, Statusblock gespiegelt dazu in der Ecke).
-* Die Karte ist **nordausgerichtet** (keine Kompassrotation) — bewusst
-  einfach gehalten; das GPS-Heading beim Wandern ist zu unzuverlässig.
+* **Kurs über Grund / course-up** (Experiment, seit 1.4.13, `src/qml/heading.js`):
+  Der Kurs kommt aus den **GPS-Positionen**, nicht vom Empfänger: Der MTK-HAL
+  liefert zwar den RMC-Kurs (`GPS_LOCATION_HAS_BEARING`) und der Provider
+  reicht ihn als `VelocityChanged` durch, aber der **geoclue-Master-Client
+  implementiert kein Velocity-Interface** (`master-provider.c`: „TODO:
+  implement velocity“) — `position.directionValid` wird in der App nie wahr
+  (Qt-Plugin-Log 12.12.: nur HorizontalAccuracy/VerticalAccuracy). Deshalb
+  wird aus der zurückgelegten Wegstrecke gerechnet:
+  * Ein Kursschritt braucht mindestens **10 m** Weg vom Ankerpunkt (mit der
+    Genauigkeit wachsend bis 30 m: 2,5 × Genauigkeit) — die Position zappelt
+    um Meter, eine Peilung über wenige Meter ist Rauschen.
+  * Unter **0,5 m/s** über diese Strecke steht man (oder die Position
+    driftet): kein Kurs, neuer Anker.
+  * Eine neue Peilung innerhalb **60°** wird zur Hälfte eingerechnet
+    (Glättung). Eine größere Abweichung ist entweder eine Kurve oder ein
+    Ausreißer: sie zählt erst, wenn die **nächste** Strecke ebenfalls so
+    zeigt (±45°) — ein einzelner schlechter Fix dreht die Karte nie.
+  * Fixes ohne Evidenz setzen nur den Anker (keine Strecke über eine
+    Schein-Fix-Phase). Der angezeigte Kurs ändert sich nur in Schritten von
+    mindestens 2° (kein Neuzeichnen für Grad-Rauschen).
+  Konsequenzen: Nach dem Start (oder nach einer Pause mit Positionswechsel)
+  bleibt die Karte nordausgerichtet, bis die ersten 10 m gegangen sind
+  (~7 s); nach einer scharfen Kurve hinkt die Drehung etwa 20 m
+  (~15 s) hinterher; wer steht, dreht die Karte nicht. Das Journal meldet
+  `gpxhike: course N deg -> map course-up` und in der Positionszeile
+  `course = N deg` (und `no receiver course`, solange der Master kein
+  Velocity liefert). **Kein Umschalter** — Experiment; die Vorgängerversion
+  1.4.12 (nordausgerichtet, ebenfalls ohne Keeper) liegt für den Vergleich
+  in `gpxhike-dist/experimental/`.
+  Bis 1.4.12 war die Karte **nordausgerichtet** (bewusst einfach; „das
+  GPS-Heading beim Wandern ist zu unzuverlässig“) — dieses Experiment
+  prüft das am Handgelenk.
 * Projektion: lokale equirectangular-Näherung um den Kartenmittelpunkt
   (für Wanderdistanzen mehr als genau genug).
 * Batterie: GPS mit 2 Hz bei Display an, alle 10 s bei Display aus. Im

@@ -25,6 +25,12 @@ import "gpx.js" as GPXJS
 // direction of the track, and an edge arrow points towards that point
 // whenever it is off screen.
 //
+// Orientation: north-up, or -- while a course from the GPS positions is
+// known (rotationDeg, main.qml: course, heading.js) -- course-up: the
+// direction of travel points up and a small "N" orbits the own-position
+// dot towards north. Everything goes through metrics(), which does the
+// rotation; symbols (flag, letters) stay upright.
+//
 // Battery: everything here is repaint driven. Repaints only happen when the
 // input data changes and only while repaintEnabled is true (the display is
 // on); with the display off the requests are parked and a single repaint
@@ -40,6 +46,9 @@ Canvas {
     property bool hasFix: false
     // false = display off: do not paint, remember that an update is due
     property bool repaintEnabled: true
+    // Course-up map: direction of travel in degrees clockwise from north
+    // that points UP on the screen. NaN = north-up (no course yet).
+    property real rotationDeg: NaN
 
     readonly property color trackColor: "#00c2ff"
     readonly property color waypointColor: "#ffffff"
@@ -112,6 +121,7 @@ Canvas {
     onNearestPointChanged: schedulePaint()
     onHasFixChanged: schedulePaint()
     onUserColorChanged: schedulePaint()
+    onRotationDegChanged: schedulePaint()
     onWidthChanged: schedulePaint()
     onHeightChanged: schedulePaint()
     onVisibleChanged: if (visible) schedulePaint()
@@ -123,8 +133,20 @@ Canvas {
     }
 
     // ---------- view mapping ----------
-    // Screen mapping of the current view: centre, pixel radius, px() / py()
-    // for lon/lat and the pixel and lat/lon bounds of the (padded) view.
+    // Screen mapping of the current view: centre, pixel radius, x()/y()
+    // for lat/lon and the lat/lon bounds of the (padded) view.
+    //
+    // A point's east/north offset from the centre in pixels is (e, n).
+    // North-up: x = cx + e, y = cy - n. Course-up turns the picture so that
+    // the course points up (course 90 = walking east: east is up, north is
+    // to the left):
+    //     x = cx + e*cos(r) - n*sin(r)
+    //     y = cy - (e*sin(r) + n*cos(r))
+    // The inverse (screen offset dx, dy from the centre) is
+    //     e =  cos(r)*dx - sin(r)*dy,   n = -sin(r)*dx - cos(r)*dy
+    // and gives the lat/lon box of the view: the four corners of the
+    // padded screen rectangle, un-rotated (for rotation 0 exactly the old
+    // axis-aligned box; turned, its circumscribing box).
     function metrics() {
         var cx = width / 2, cy = height / 2
         var radiusPx = Math.min(width, height) / 2 - 2
@@ -135,16 +157,47 @@ Canvas {
         var lonScale = metersPerDeg * cosLat * scale  // px per degree of longitude
         var minX = -edgeMarginPx, maxX = width + edgeMarginPx
         var minY = -edgeMarginPx, maxY = height + edgeMarginPx
+        var r = isFinite(rotationDeg) ? rotationDeg * Math.PI / 180 : 0
+        var cosR = Math.cos(r), sinR = Math.sin(r)
+        var cLat = centerPos.lat, cLon = centerPos.lon
+        var minLat = Infinity, maxLat = -Infinity, minLon = Infinity, maxLon = -Infinity
+        var cornersX = [minX, maxX, maxX, minX], cornersY = [minY, minY, maxY, maxY]
+        for (var k = 0; k < 4; k++) {
+            var dx = cornersX[k] - cx, dy = cornersY[k] - cy
+            var la = cLat + (-sinR * dx - cosR * dy) / latScale
+            var lo = cLon + (cosR * dx - sinR * dy) / lonScale
+            if (la < minLat) minLat = la
+            if (la > maxLat) maxLat = la
+            if (lo < minLon) minLon = lo
+            if (lo > maxLon) maxLon = lo
+        }
         return {
             "cx": cx, "cy": cy, "radiusPx": radiusPx, "scale": scale,
-            "px": function(lon) { return cx + (lon - centerPos.lon) * lonScale },
-            "py": function(lat) { return cy - (lat - centerPos.lat) * latScale },
+            "x": function(lat, lon) {
+                var e = (lon - cLon) * lonScale, n = (lat - cLat) * latScale
+                return cx + e * cosR - n * sinR
+            },
+            "y": function(lat, lon) {
+                var e = (lon - cLon) * lonScale, n = (lat - cLat) * latScale
+                return cy - (e * sinR + n * cosR)
+            },
             "minX": minX, "maxX": maxX, "minY": minY, "maxY": maxY,
-            "minLat": centerPos.lat - (maxY - cy) / latScale,
-            "maxLat": centerPos.lat + (cy - minY) / latScale,
-            "minLon": centerPos.lon + (minX - cx) / lonScale,
-            "maxLon": centerPos.lon + (maxX - cx) / lonScale
+            "minLat": minLat, "maxLat": maxLat, "minLon": minLon, "maxLon": maxLon
         }
+    }
+
+    // ---------- course-up symbols ----------
+    // The "N" marker orbits the own-position dot at this distance (pixels)
+    readonly property real northOrbitPx: 19
+    // Where the north marker goes: `northOrbitPx` from the screen centre
+    // towards north. null while the map is north-up.
+    function northMarker() {
+        if (!isFinite(rotationDeg))
+            return null
+        var r = rotationDeg * Math.PI / 180
+        // north = (east 0, north 1) -> screen (-sin(r), -cos(r))
+        return { "x": width / 2 - Math.sin(r) * northOrbitPx,
+                 "y": height / 2 - Math.cos(r) * northOrbitPx }
     }
 
     // Adds the visible parts of all track segments to the path in ctx
@@ -171,8 +224,8 @@ Canvas {
             prevX = 0
             prevY = 0
             for (i = 0; i < seg.length; i++) {
-                x = m.px(seg[i].lon)
-                y = m.py(seg[i].lat)
+                x = m.x(seg[i].lat, seg[i].lon)
+                y = m.y(seg[i].lat, seg[i].lon)
                 inView = x >= m.minX && x <= m.maxX && y >= m.minY && y <= m.maxY
                 if (i === 0) {
                     if (inView) {
@@ -218,7 +271,7 @@ Canvas {
         function at(p, w, h) {
             if (!p)
                 return null
-            var x = m.px(p.lon), y = m.py(p.lat)
+            var x = m.x(p.lat, p.lon), y = m.y(p.lat, p.lon)
             return { "x": x, "y": y,
                      "on": x >= -w && x <= width + w && y >= -h && y <= height + 2 }
         }
@@ -304,12 +357,12 @@ Canvas {
             return null
         var m = metrics()
         var cx = m.cx, cy = m.cy, radiusPx = m.radiusPx
-        function sx(lon) { return m.px(lon) }
-        function sy(lat) { return m.py(lat) }
+        function sx(lat, lon) { return m.x(lat, lon) }
+        function sy(lat, lon) { return m.y(lat, lon) }
         function direction(plat, plon, nlat, nlon) {
             if (!isFinite(nlat) || !isFinite(nlon) || (nlat === plat && nlon === plon))
                 return NaN
-            return Math.atan2(sy(nlat) - sy(plat), sx(nlon) - sx(plon))
+            return Math.atan2(sy(nlat, nlon) - sy(plat, plon), sx(nlat, nlon) - sx(plat, plon))
         }
         // Corners of the arrow outline at (x, y) rotated by ang
         function corners(x, y, ang) {
@@ -324,7 +377,8 @@ Canvas {
                     >= dotRadiusPx + markerGapPx
         }
 
-        var x = sx(nearestPoint.lon), y = sy(nearestPoint.lat)
+        var x = sx(nearestPoint.lat, nearestPoint.lon)
+        var y = sy(nearestPoint.lat, nearestPoint.lon)
         var ddx = x - cx, ddy = y - cy
         var distPx = Math.sqrt(ddx * ddx + ddy * ddy)
         var onScreen = distPx <= radiusPx - 8
@@ -347,7 +401,7 @@ Canvas {
                                              nearestPoint.t, d * metersPerPx)
                     if (!isFinite(a.lat))
                         break
-                    var ax = sx(a.lon), ay = sy(a.lat)
+                    var ax = sx(a.lat, a.lon), ay = sy(a.lat, a.lon)
                     var aa = direction(a.lat, a.lon, a.nextLat, a.nextLon)
                     if (!isFinite(aa))
                         aa = fa
@@ -407,7 +461,7 @@ Canvas {
             if (b1 && (b1.maxLat < m.minLat || b1.minLat > m.maxLat
                        || b1.maxLon < m.minLon || b1.minLon > m.maxLon))
                 continue
-            var x1 = m.px(seg1[0].lon), y1 = m.py(seg1[0].lat)
+            var x1 = m.x(seg1[0].lat, seg1[0].lon), y1 = m.y(seg1[0].lat, seg1[0].lon)
             if (x1 < m.minX || x1 > m.maxX || y1 < m.minY || y1 > m.maxY)
                 continue
             ctx.beginPath()
@@ -419,8 +473,8 @@ Canvas {
         ctx.fillStyle = waypointColor
         for (var i = 0; i < waypoints.length; i++) {
             var wp = waypoints[i]
-            var wx = m.px(wp.lon)
-            var wy = m.py(wp.lat)
+            var wx = m.x(wp.lat, wp.lon)
+            var wy = m.y(wp.lat, wp.lon)
             if (wx < m.minX || wx > m.maxX || wy < m.minY || wy > m.maxY)
                 continue
             ctx.beginPath()
@@ -507,6 +561,42 @@ Canvas {
             ctx.beginPath()
             ctx.arc(cx, cy, 7.5, 0, 2 * Math.PI)
             ctx.stroke()
+        }
+
+        // Course-up only (rotationDeg finite): we are moving "up" -- a small
+        // beak on the dot -- and a letter "N" orbiting the dot towards
+        // north tells where north is (drawn last: it may cover the tail of
+        // the direction arrow when north lies ahead).
+        var north = northMarker()
+        if (north) {
+            if (hasFix) {
+                ctx.beginPath()
+                ctx.moveTo(cx, cy - 16)
+                ctx.lineTo(cx - 6.2, cy - 4.2)
+                ctx.lineTo(cx + 6.2, cy - 4.2)
+                ctx.closePath()
+                ctx.fillStyle = "#000000"
+                ctx.fill()
+                ctx.beginPath()
+                ctx.moveTo(cx, cy - 14.2)
+                ctx.lineTo(cx - 4.6, cy - 5.4)
+                ctx.lineTo(cx + 4.6, cy - 5.4)
+                ctx.closePath()
+                ctx.fillStyle = userColor
+                ctx.fill()
+            }
+            ctx.beginPath()
+            ctx.arc(north.x, north.y, 7, 0, 2 * Math.PI)
+            ctx.fillStyle = "rgba(0,0,0,0.70)"
+            ctx.fill()
+            ctx.strokeStyle = "#ffffff"
+            ctx.lineWidth = 1
+            ctx.stroke()
+            ctx.font = "bold 10px sans-serif"
+            ctx.textAlign = "center"
+            ctx.textBaseline = "middle"
+            ctx.fillStyle = "#ffffff"
+            ctx.fillText("N", north.x, north.y)
         }
     }
 }

@@ -30,6 +30,7 @@ asteroid_app_qml_module(${CMAKE_PROJECT_NAME}
 	qml/offtrack.js
 	qml/stats.js
 	qml/fixevidence.js
+	qml/heading.js
 )
 
 set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES PREFIX "")

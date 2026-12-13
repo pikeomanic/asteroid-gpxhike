@@ -5,8 +5,23 @@ distance to the nearest point on the track."
 LICENSE = "GPL-3.0-only"
 LIC_FILES_CHKSUM = "file://LICENSE;md5=84dcc94da3adb52b53ae4fa38fe49e5d"
 
-PV = "1.4.12"
+PV = "1.4.13"
 PE = "1"
+# 1.4.13: EXPERIMENT course-up map. While navigating and a course over
+#         ground is known, the map is turned so that the direction of
+#         travel points up; a small "N" orbits the own-position dot towards
+#         north and the dot gets a heading beak. The course comes from the
+#         GPS positions (new src/qml/heading.js: >= 10 m displacement from
+#         an anchor (2.5 x accuracy, max 30 m), not below 0.5 m/s, smoothed
+#         0.5, deviations > 60 deg only after the next segment confirms
+#         them, fixes without evidence only re-anchor, shown value changes
+#         in steps of >= 2 deg) -- the receiver's RMC course does not reach
+#         the app: the geoclue 0.12 master client implements no Velocity
+#         interface ("TODO: implement velocity"), position.directionValid
+#         is never true. TrackCanvas.metrics() does the rotation (lat/lon
+#         box of the view = circumscribing box of the turned rectangle for
+#         the culling). North-up before the first course and after a new
+#         track selection. No toggle (experiment).
 # 1.4.12: EXPERIMENT keep-alive = launcher patch only. The gpxhike-keeper
 #         helper (binary, systemd user unit, resume flag, socket
 #         connection, MCE display tracking in the app) is gone. The app

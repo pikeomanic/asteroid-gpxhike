@@ -22,7 +22,8 @@ import org.asteroid.utils
 
 import "gpx.js" as GPXJS
 
-// Navigation page: track map centered on the own position, distance to the
+// Navigation page: track map centered on the own position (north-up, or
+// course-up once a course over ground is known, see course), distance to the
 // track, start/pause control, zoom toggle and back button. Top row: time
 // (left) and battery, altitude and satellite count (top right corner, same
 // margins as the two bottom labels). A swipe from the right edge to the
@@ -72,6 +73,11 @@ Item {
     property bool zoomManual: false
     property bool zoomFar: false
 
+    // Course over ground in degrees clockwise from north (main.qml: course,
+    // heading.js, from the GPS positions). While it is known the map is
+    // course-up (direction of travel points up, "N" orbits the position
+    // dot); NaN = north-up.
+    property real course: NaN
     readonly property color colorGreen: "#8aff5e"
     readonly property color colorGrey: "#9a9a9a"
 
@@ -112,6 +118,7 @@ Item {
         nearestPoint: page.nearestPoint
         hasFix: page.hasFix
         userColor: page.positionColor
+        rotationDeg: page.course
         repaintEnabled: page.displayOn && !page.covered
     }
 
