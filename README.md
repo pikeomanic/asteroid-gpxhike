@@ -556,10 +556,17 @@ Das offizielle pike-Nightly enthält die GPS-Kette **nicht** im Image
 auf der Uhr kann sie nicht aus dem Nichts auflösen — es braucht eine
 **kuratierte IPK-Menge mit geprüfter Abhängigkeits-Schließung**:
 
+```bash
+# Komplettpaket aus dem GitHub-Release laden (12 IPKs + install.sh + verify.sh,
+# App 2.3.0-r1, Provider r10, qtpositioning-geoclue r2):
+# https://github.com/pikeomanic/asteroid-gpxhike/releases/tag/v2.3.0
+unzip asteroid-gpxhike-2.3.0-dist.zip && cd asteroid-gpxhike-2.3.0
+sha256sum -c SHA256SUMS               # Pakete prüfen (Windows: z. B. certutil -hashfile <ipk> SHA256)
+./install.sh                          # läuft ÜBER ADB (kein ssh nötig); Windows: install-windows.cmd
 ```
-~/asteroidos/gpxhike-dist/            # 10 IPKs + install.sh + verify.sh (App 1.5.2, qtpositioning-geoclue r2)
-./install.sh                          # läuft ÜBER ADB (kein ssh nötig)
-```
+
+Wer selbst baut, findet die gleiche Menge im lokalen Build-Baum
+(`~/asteroidos/gpxhike-dist/`, unten „Bei Bedarf neu bauen").
 
 Das Skript auf dem Rechner ausführen, auf dem `adb` die Uhr sieht (Uhr per
 USB angeschlossen, `adb devices` zeigt sie als `device`). Bei mehreren
