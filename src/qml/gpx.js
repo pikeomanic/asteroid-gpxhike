@@ -28,19 +28,32 @@ function _attr(attrs, name) {
     return m ? (m[1] !== undefined ? m[1] : m[2]) : null
 }
 
-// Extracts <trkpt>/<rtept> lat/lon pairs from a chunk of GPX text.
+// Extracts <trkpt>/<rtept> lat/lon pairs (and, since 1.8.0, the <ele>
+// elevation inside the point) from a chunk of GPX text. Points become
+// { lat, lon, ele }; ele is NaN when the point carries no usable <ele>
+// (planning tools and GPS recordings usually have one, hand-made routes
+// often not -- the elevation statistics then show "--").
 function _parseTrackPoints(text) {
     var points = []
-    var re = /<(?:trkpt|rtept)\b([^>]*)>/gi
+    // Group 2: the attributes (a self-closing <trkpt .../> ends there),
+    // group 3: the content up to the closing tag (for <ele>)
+    var re = /<(trkpt|rtept)\b([^>]*?)(?:\/>|>([\s\S]*?)<\/\1\s*>)/gi
     var m
     while ((m = re.exec(text)) !== null) {
-        var lat = _attr(m[1], "lat")
-        var lon = _attr(m[1], "lon")
+        var lat = _attr(m[2], "lat")
+        var lon = _attr(m[2], "lon")
         if (lat !== null && lon !== null) {
             var la = parseFloat(lat)
             var lo = parseFloat(lon)
-            if (isFinite(la) && isFinite(lo))
-                points.push({ lat: la, lon: lo })
+            if (isFinite(la) && isFinite(lo)) {
+                var ele = NaN
+                if (m[3]) {
+                    var em = m[3].match(/<ele>\s*(-?[\d.]+)\s*<\/ele>/)
+                    if (em)
+                        ele = parseFloat(em[1])
+                }
+                points.push({ lat: la, lon: lo, ele: isFinite(ele) ? ele : NaN })
+            }
         }
     }
     return points
@@ -138,6 +151,33 @@ function trackOverview(track) {
     var dx = (maxLon - minLon) * DEG2RAD * cosLat * EARTH_RADIUS / 2
     var dy = (maxLat - minLat) * DEG2RAD * EARTH_RADIUS / 2
     return { center: center, radius: Math.sqrt(dx * dx + dy * dy) * 1.25 + 10 }
+}
+
+/*!
+ * The track walked the other way round (2.0.0, the "reverse" switch of the
+ * track list): a COPY with the segments in reverse order and the points of
+ * every segment reversed. Start and goal swap places; the lengths, the
+ * elevation profile and the turn alert follow the new direction on their
+ * own (everything is computed from `segments`). The point objects are
+ * copied as well, so nothing of the original track is touched: the GPX
+ * file on the watch stays as it is. Name, file name, path and the
+ * waypoints are taken over unchanged.
+ */
+function reverseTrack(track) {
+    if (!track)
+        return track
+    var segs = []
+    for (var s = track.segments.length - 1; s >= 0; s--) {
+        var seg = track.segments[s], rev = []
+        for (var i = seg.length - 1; i >= 0; i--) {
+            var p = seg[i]
+            rev.push({ lat: p.lat, lon: p.lon,
+                       ele: (typeof p.ele === "number" && isFinite(p.ele)) ? p.ele : NaN })
+        }
+        segs.push(rev)
+    }
+    return { name: track.name, fileName: track.fileName, path: track.path,
+             segments: segs, waypoints: track.waypoints, pointCount: track.pointCount }
 }
 
 /*!
@@ -505,6 +545,119 @@ function trackLengths(segments) {
  */
 function progressAlong(res) {
     return res && isFinite(res.along) ? res.along : NaN
+}
+
+/* --- elevation (1.8.0): ascent/descent from the <ele> values ---------- */
+
+// Default threshold of the ascent/descent calculation (metres, user's
+// choice): smaller changes between track points are GPS noise and ignored.
+var ELE_THRESHOLD_M = 10
+
+/*!
+ * Elevation profile of a track for the ascent/descent statistics:
+ *   [ { along: metres from the start of the track, ele: metres }, ... ]
+ * one entry per vertex in track order (the same "along" as
+ * nearestOnTrack/progressAlong, a gap between two segments counts as a leg,
+ * as in trackLengths); ele is NaN for a point without <ele>. Computed once
+ * per track (main.qml), passed to elevationAt()/elevationFrom().
+ */
+function elevationProfile(segments, lengths) {
+    var prof = []
+    if (!segments || !lengths)
+        return prof
+    for (var s = 0; s < segments.length; s++) {
+        var seg = segments[s]
+        for (var i = 0; i < seg.length; i++) {
+            var e = seg[i].ele
+            prof.push({ "along": lengths.start[s] + lengths.cum[s][i],
+                        "ele": (typeof e === "number") ? e : NaN })
+        }
+    }
+    return prof
+}
+
+/*!
+ * Elevation at `along` metres from the start of the track (interpolated
+ * on the leg), NaN if the track has no elevation data there.
+ */
+function elevationAt(prof, along) {
+    if (!prof || prof.length === 0 || !isFinite(along))
+        return NaN
+    var first = prof[0], last = prof[prof.length - 1]
+    if (along <= first.along)
+        return first.ele
+    if (along >= last.along)
+        return last.ele
+    // first entry with along > `along` (the profile is sorted)
+    var lo = 0, hi = prof.length - 1
+    while (hi - lo > 1) {
+        var mid = (lo + hi) >> 1
+        if (prof[mid].along <= along)
+            lo = mid
+        else
+            hi = mid
+    }
+    var a = prof[lo], b = prof[hi]
+    if (!isFinite(a.ele) || !isFinite(b.ele))
+        return NaN
+    var span = b.along - a.along
+    var t = span > 0 ? (along - a.along) / span : 0
+    return a.ele + t * (b.ele - a.ele)
+}
+
+/*!
+ * Ascent and descent (metres) along the track from `fromM` to `toM`
+ * metres from the start of the track (toM omitted: to the end), from the
+ * <ele> values of the track points (elevationProfile). Returns
+ *   { up, down }  -- both NaN without elevation data in the section.
+ * Threshold method: a change only counts once it exceeds thresholdM
+ * (default ELE_THRESHOLD_M) from the last counted level, which then
+ * becomes the new reference -- GPS recordings wobble by several metres
+ * per point, a plain sum would inflate the figures many times over. What
+ * is left of the movement at the end (below the threshold) is applied
+ * too, so that up - down is always the net height difference of the
+ * section (start altitude + up - down = end altitude).
+ */
+function elevationFrom(prof, fromM, thresholdM, toM) {
+    if (!prof || prof.length === 0)
+        return { "up": NaN, "down": NaN }
+    var t = (thresholdM !== undefined && isFinite(thresholdM)) ? Math.max(0, thresholdM) : ELE_THRESHOLD_M
+    var first = prof[0].along, last = prof[prof.length - 1].along
+    var from = isFinite(fromM) ? Math.max(first, Math.min(last, fromM)) : first
+    var to = isFinite(toM) ? Math.max(from, Math.min(last, toM)) : last
+    var up = 0, down = 0
+    var ref = elevationAt(prof, from)
+    var have = isFinite(ref)
+    for (var i = 0; i < prof.length; i++) {
+        var p = prof[i]
+        if (p.along < from || p.along > to + 1e-6 || !isFinite(p.ele))
+            continue
+        if (!have) {
+            ref = p.ele
+            have = true
+            continue
+        }
+        var d = p.ele - ref
+        if (d >= t) {
+            up += d
+            ref = p.ele
+        } else if (d <= -t) {
+            down += -d
+            ref = p.ele
+        }
+    }
+    if (!have)
+        return { "up": NaN, "down": NaN }
+    // the end of the section: what is left to the level reached
+    var endEle = elevationAt(prof, to)
+    if (isFinite(endEle)) {
+        var rest = endEle - ref
+        if (rest > 0)
+            up += rest
+        else
+            down += -rest
+    }
+    return { "up": up, "down": down }
 }
 
 // Human readable distance, rounded to reduce display jitter.

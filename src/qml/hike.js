@@ -20,23 +20,27 @@
 // The hike (since 1.5.0): starts with the first Play of a track and ends
 // only explicitly (stop button on the track list -> "Ja" -> summary). In
 // between the app may be closed (lipstick, crash, reboot): the record
-// (track, statistics, last position) is persisted by main.qml and the next
-// start asks whether to continue the hike. Pure helpers without Qt, unit
-// tested in tests/gpxtest.qml. main.qml keeps the state as a `property var`
-// and REASSIGNS it (every function returns a new object = change signal).
+// (track, statistics, last position, heart rate course) is persisted by
+// main.qml and the next start asks whether to continue the hike. Pure
+// helpers without Qt, unit tested in tests/gpxtest.qml. main.qml keeps
+// the state as a `property var` and REASSIGNS it (every function returns
+// a new object = change signal).
 
-// No hike
+// No hike. reverse (2.0.0): the track is walked the other way round (the
+// "reverse" switch of the track list was set when the hike started).
 function create()
 {
-    return { ongoing: false, path: "", name: "", startedMs: 0 }
+    return { ongoing: false, path: "", name: "", startedMs: 0, reverse: false }
 }
 
 // First Play of a track. The hike is named like the start screen shows the
 // track: the FILE name without extension (track.fileName), not the <name>
-// from inside the GPX (1.5.1, user's wish).
-function begin(track, nowMs)
+// from inside the GPX (1.5.1, user's wish). reverse: main.qml loaded the
+// track reversed for this hike (gpx.js reverseTrack).
+function begin(track, nowMs, reverse)
 {
-    return { ongoing: true, path: track.path, name: nameOfTrack(track), startedMs: nowMs }
+    return { ongoing: true, path: track.path, name: nameOfTrack(track), startedMs: nowMs,
+             reverse: reverse === true }
 }
 
 function nameOfTrack(track)
@@ -50,7 +54,8 @@ function nameOfTrack(track)
 function fromRecord(rec, nowMs)
 {
     return { ongoing: true, path: rec.trackPath, name: nameOf(rec),
-             startedMs: isFinite(rec.startedMs) && rec.startedMs > 0 ? rec.startedMs : nowMs }
+             startedMs: isFinite(rec.startedMs) && rec.startedMs > 0 ? rec.startedMs : nowMs,
+             reverse: rec.reverse === true }
 }
 
 // Name of a record's track: always derived from the path (file name without
@@ -70,17 +75,26 @@ function num(v)
 
 // The record for QSettings. statsSnapshot = Stats.snapshot() (the running
 // play interval already included), so the record is restored as "paused".
-function record(h, statsSnapshot, position, lastAltMsl, nowMs)
+// hr (1.7.0) = HR.serialize() of the heart rate record (one value per
+// minute), optional: records of older versions simply have no "hr".
+// reverse (2.0.0): whether the track was loaded reversed for this hike.
+function record(h, statsSnapshot, position, lastAltMsl, nowMs, hr)
 {
-    return { "trackPath": h.path, "trackName": h.name, "startedMs": h.startedMs,
-             "savedAtMs": nowMs, "stats": statsSnapshot,
-             "lastLat": position ? num(position.lat) : NaN,
-             "lastLon": position ? num(position.lon) : NaN,
-             "lastAltMsl": num(lastAltMsl) }
+    var rec = { "trackPath": h.path, "trackName": h.name, "startedMs": h.startedMs,
+                "savedAtMs": nowMs, "stats": statsSnapshot, "reverse": h.reverse === true,
+                "lastLat": position ? num(position.lat) : NaN,
+                "lastLon": position ? num(position.lon) : NaN,
+                "lastAltMsl": num(lastAltMsl) }
+    if (hr)
+        rec.hr = hr
+    return rec
 }
 
 // Raw value from QSettings (string or already an object) -> record or null.
-// Normalises the optional numbers (null from JSON -> NaN).
+// Normalises the optional numbers (null from JSON -> NaN). The heart
+// rate record ("hr", 1.7.0) is taken over unchecked: main.qml hands it
+// to HR.restore(), which validates it. Records of versions before 2.0.0
+// carry no "reverse": they were walked in track order.
 function parse(raw)
 {
     if (raw === "" || raw === null || raw === undefined)
@@ -99,6 +113,7 @@ function parse(raw)
     rec.lastLat = num(rec.lastLat)
     rec.lastLon = num(rec.lastLon)
     rec.lastAltMsl = num(rec.lastAltMsl)
+    rec.reverse = rec.reverse === true
     return rec
 }
 

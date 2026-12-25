@@ -127,5 +127,89 @@
         <source>Save the changes?</source>
         <translation>Zapisać zmiany?</translation>
     </message>
+    <message id="id-stat-ascent">
+        <source>Ascent</source>
+        <translation>Podejście ↑</translation>
+    </message>
+    <message id="id-stat-descent">
+        <source>Descent</source>
+        <translation>Zejście ↓</translation>
+    </message>
+    <message id="id-stat-avgspeed">
+        <source>Avg speed</source>
+        <translation>Śr. tempo</translation>
+    </message>
+    <message id="id-stat-avghr">
+        <source>Avg HR</source>
+        <translation>Śr. puls</translation>
+    </message>
+    <message id="id-stat-maxhr">
+        <source>Max HR</source>
+        <translation>Maks. puls</translation>
+    </message>
+    <message id="id-stat-calories">
+        <source>Calories</source>
+        <translation>Kalorie</translation>
+    </message>
+    <message id="id-title-app">
+        <source>GPXHike</source>
+        <translation>GPXHike</translation>
+    </message>
+    <message id="id-title-select">
+        <source>Track selection</source>
+        <translation>Wybór trasy</translation>
+    </message>
+    <message id="id-reverse">
+        <source>reverse</source>
+        <translation>reverse</translation>
+    </message>
+    <message id="id-record-track">
+        <source>Record track</source>
+        <translation>Nagraj trasę</translation>
+    </message>
+    <message id="id-delete-track-question">
+        <source>Delete track %1 from the watch?</source>
+        <translation>Usunąć trasę %1 z zegarka?</translation>
+    </message>
+    <message id="id-delete-hike-track">
+        <source>This track belongs to the running hike - end the hike first</source>
+        <translation>Ta trasa należy do trwającej wędrówki - najpierw zakończ wędrówkę</translation>
+    </message>
+    <message id="id-end-record-question">
+        <source>Do you want to end the recording now?</source>
+        <translation>Czy chcesz teraz zakończyć nagrywanie?</translation>
+    </message>
+    <message id="id-resume-record-question">
+        <source>Do you want to continue the recording %1?</source>
+        <translation>Czy chcesz kontynuować nagrywanie %1?</translation>
+    </message>
+    <message id="id-record-summary">
+        <source>Recording finished</source>
+        <translation>Nagrywanie zakończone</translation>
+    </message>
+    <message id="id-record-save-error">
+        <source>The recording could not be saved</source>
+        <translation>Nie udało się zapisać nagrania</translation>
+    </message>
+    <message id="id-settings-pack">
+        <source>Backpack / gear weight</source>
+        <translation>Waga plecaka / sprzętu</translation>
+    </message>
+    <message id="id-settings-from-fitbase">
+        <source>Personal data from asteroid-fitbase</source>
+        <translation>Dane osobowe z asteroid-fitbase</translation>
+    </message>
+    <message id="id-settings-body-weight">
+        <source>Body weight</source>
+        <translation>Waga ciała</translation>
+    </message>
+    <message id="id-start-tour">
+        <source>Start tour</source>
+        <translation>Rozpocznij wędrówkę</translation>
+    </message>
+    <message id="id-detail-distance">
+        <source>Total distance</source>
+        <translation>Całkowity dystans</translation>
+    </message>
 </context>
 </TS>

@@ -21,6 +21,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QSaveFile>
 #include <QSet>
 
 #include <algorithm>
@@ -158,6 +159,79 @@ QString GpxFileList::readTextFile(const QString &path) const
     // Sanity limit of 4 MiB, way beyond any sensible hiking track
     const QByteArray data = file.read(4 * 1024 * 1024);
     return QString::fromUtf8(data);
+}
+
+bool GpxFileList::deleteTrack(const QString &path)
+{
+    // A defensive no-op for everything that is not one of OUR track
+    // files: the QML side only hands over entries of the list, but a
+    // delete call must never remove anything else.
+    const QFileInfo info(path);
+    if (path.isEmpty() || !info.isFile())
+        return false;
+    if (info.suffix().compare(QStringLiteral("gpx"), Qt::CaseInsensitive) != 0)
+        return false;
+    bool inside = false;
+    const QString parent = info.absolutePath();
+    for (const QString &dirPath : std::as_const(m_directories)) {
+        if (parent == QDir(dirPath).absolutePath()) {
+            inside = true;
+            break;
+        }
+    }
+    if (!inside) {
+        qWarning() << "gpxhike: deleteTrack refused, not a track folder:" << path;
+        return false;
+    }
+    if (!QFile::remove(path)) {
+        qWarning() << "gpxhike: deleteTrack failed:" << path;
+        return false;
+    }
+    qInfo() << "gpxhike: track deleted:" << path;
+    rescan();
+    return true;
+}
+
+bool GpxFileList::writeTextFile(const QString &path, const QString &text) const
+{
+    if (path.isEmpty())
+        return false;
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+        qWarning() << "gpxhike: cannot write" << path << file.errorString();
+        return false;
+    }
+    const QByteArray data = text.toUtf8();
+    if (file.write(data) != data.size()) {
+        qWarning() << "gpxhike: short write to" << path << file.errorString();
+        file.cancelWriting();
+        return false;
+    }
+    if (!file.commit()) {
+        qWarning() << "gpxhike: cannot commit" << path << file.errorString();
+        return false;
+    }
+    qInfo() << "gpxhike: written" << path << data.size() << "bytes";
+    return true;
+}
+
+QString GpxFileList::recordDir() const
+{
+    for (const QString &dirPath : std::as_const(m_directories)) {
+        const QFileInfo info(dirPath);
+        if (info.isDir() && info.isWritable())
+            return info.absoluteFilePath();
+    }
+    // No track folder yet: the usual one under HOME (created on demand)
+    const QString home = qEnvironmentVariable("HOME");
+    if (home.isEmpty())
+        return QString();
+    const QString path = QDir(home).filePath(QStringLiteral("gpx"));
+    if (!QDir().mkpath(path)) {
+        qWarning() << "gpxhike: cannot create the track folder" << path;
+        return QString();
+    }
+    return path;
 }
 
 QString GpxFileList::lastTrackPath() const

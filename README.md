@@ -5,6 +5,33 @@ getestet für Polar M600 / „pike").
 
 ## Funktionsumfang
 
+* **Titelleiste, Detailseite, Aufzeichnen** (Titelleiste/Aufzeichnen seit
+  2.0.0, Detailseite seit 2.1.0): Die Trackliste trägt oben eine
+  Titelleiste mit dem Launcher-Symbol und **„GPXHike"**, darunter
+  **„Trackauswahl"**, dann die Zeilen der GPX-Dateien und als letzte Zeile
+  **„Track aufzeichnen"** (Aufzeichnungsmodus, eigene Seite, s. u.).
+  Ein **Tippen auf einen Track startet ihn nicht mehr**, sondern öffnet
+  seine **Detailseite** eine Ebene weiter rechts (`TrackDetailPage.qml`):
+  oben links der Pfeil zurück (oder Wisch vom rechten Rand), oben rechts
+  der **Papierkorb**, darunter der **Dateiname** (zwei Zeilen), die
+  **Gesamtstrecke** (ganzer Track, wie „Bis Ziel" formatiert; die Datei
+  wird erst nach dem Einschieben geparst, ein langer Track stört das
+  Wischen nicht), der Schalter **„reverse"** und unten **„Tour starten"**.
+  **reverse** gehört jetzt zu genau dieser Tour (pro Track für die
+  Sitzung gemerkt, Standard aus): Der Track wird in umgekehrter Richtung
+  gegangen — Start und Ziel tauschen, Längen, Höhenprofil und
+  Abzweig-Warnung folgen von selbst (Kopie der Segmente/Punkte in `gpx.js
+  reverseTrack`, die Datei bleibt unverändert). Die Richtung gehört ab
+  Play zur Wanderung (Datensatz-Feld `reverse`), Fortsetzen erhält sie;
+  läuft eine Wanderung auf diesem Track, zeigt der Schalter ihre Richtung
+  und ist gesperrt. **Löschen**: „Track %1 von der Uhr löschen?" → Ja
+  löscht die Datei (`GpxFileList::deleteTrack` entfernt nur `.gpx`-Dateien
+  direkt in den Track-Ordnern) und kehrt zur Liste zurück, Nein bleibt auf
+  der Seite; der Track der **laufenden** Wanderung wird nicht gelöscht
+  (Hinweis: erst die Wanderung beenden). **„Tour starten"** lädt den Track
+  und zeigt die Karte — die Detailseite weicht, die Karte liegt wie zuvor
+  direkt auf der Liste, der Wisch zurück führt also weiterhin zur Liste
+  mit dem Stop-Button.
 * Listet alle `.gpx`-Dateien aus `/home/ceres/gpx` (bzw. `$HOME/gpx` und
   `/home/defaultuser/gpx` als Fallback) und zeigt ein Auswahlmenü.
 * Nach der Auswahl: Start der Navigation über die Play-Taste — jederzeit
@@ -30,7 +57,9 @@ getestet für Polar M600 / „pike").
   Zappeln, seit 1.4.0 höchstens bis 50 m ran). So bleibt immer mindestens
   ein Teil des Tracks sichtbar.
 * **Zoom-Toggle** (seit 1.4.0): Der Button unten links über dem Maßstab schaltet
-  zwischen 500 m (herausgezoomt) und 50 m (hineingezoomt) um und schaltet den
+  zwischen 500 m (herausgezoomt) und 50 m (hineingezoomt) um — in der
+  imperialen Längeneinheit (seit 1.9.0) 1500 ft / 150 ft, gerundete Werte,
+  die den metrischen ungefähr entsprechen — und schaltet den
   automatischen Zoom ab; die Einstellung gilt für die laufende Navigation,
   bis der Button erneut gedrückt wird. Wird ein Track (erneut) ausgewählt,
   ist zuerst immer der ganze Track zu sehen und der Zoom steht wieder auf
@@ -38,12 +67,26 @@ getestet für Polar M600 / „pike").
 * **Statistikseite** (seit 1.4.0): Wisch vom rechten Rand nach links (der
   rechte Rand-Indikator zeigt es an) oder der Pfeil rechts neben der Uhrzeit
   (seit 1.4.1) öffnet sie, zurück mit dem üblichen Wisch nach rechts. Sie
-  zeigt die aktuelle Uhrzeit, die zuletzt ermittelte Höhe, die seit dem
-  ersten „on track“ gemäß nächstliegender Trackposition gegangenen
-  Kilometer (eine Nachkommastelle), die noch bis zum Trackende zu gehenden
-  Kilometer, die bisherige Dauer (Summe der Play-Zeit seit dem ersten
-  „on track“) und die daraus hochgerechnete Restdauer (Reststrecke /
-  Durchschnittstempo). Siehe unten.
+  zeigt die aktuelle Uhrzeit, die zuletzt ermittelte Höhe, die bisherige
+  Dauer (Summe der Play-Zeit seit dem ersten „on track“; seit 1.8.0-r2
+  zuerst, wie auf der Abschlussseite), die **tatsächlich gegangene Strecke**
+  (eine Nachkommastelle; seit 1.9.0 ein Kilometerzähler über die
+  GPS-Positionen mit Evidenz — Umwege neben dem Track und der Rückweg
+  zählen, Steh-Drift und GPS-Sprünge nicht; bis 1.8.0 die Strecke entlang
+  der Trackprojektion), die noch bis zum Trackende zu gehenden Kilometer
+  (vor dem Start die
+  **Gesamtstrecke**, seit 1.8.0-r2), seit 1.8.0 die **noch zu absolvierenden
+  Höhenmeter „+ Hm ↑“ / „+ Hm ↓“**, seit 1.8.0 die
+  **Durchschnittsgeschwindigkeit „Ø Tempo“** (gegangene Strecke / Dauer)
+  und die daraus hochgerechnete Restdauer (Reststrecke /
+  Durchschnittstempo). Siehe unten. Seit 1.8.0 liegen die
+  Zeilen in einer scrollbaren Liste: auf der eckigen Pike (240 px) ist
+  alles auf einmal sichtbar, auf runden Uhren wird gescrollt. Das Zahnrad
+  oben rechts ist seit 1.8.0 etwas kleiner (38 statt 48 px) und sitzt seit
+  r2 auf einer Mittellinie mit dem Pfeil oben links. Die Buttons liegen
+  ausdrücklich über der Liste (`z: 1`) — in r1 lag die Liste über ihnen
+  und schluckte jede Berührung (r2-Fix). Seit 1.9.0 folgen alle Werte der
+  **Längeneinheit** der Einstellungen (m / km oder Fuß / Meilen, unten).
 * Der **Abstand zum nächstgelegenen Punkt auf dem Track** wird unten rechts
   in kleiner Schrift angezeigt (Punkt-auf-Linie-Distanz, nicht nur
   Punkt-zu-Punkt).
@@ -64,7 +107,10 @@ getestet für Polar M600 / „pike").
   mit Evidenz sie liefert; ohne aktuellen Fix (Empfang weg, Fix-Timeout,
   zu wenig Satelliten mit Signal) „--“ in grau — dieselbe Regel wie die
   SAT-Zeile. Die behauptete Genauigkeit eines Schein-Fixes (drinnen) wird
-  nicht übernommen.
+  nicht übernommen. Seit 2.2.0 folgt darunter — nur on track mit aktuellem
+  Fix, gleiche Schrift und Größe — die **Anzeige des nächsten Abzweigs**
+  (Symbol + Entfernung; seit 2.3.0 ohne weiteren Abzweig die **Zielflagge**
+  mit der Entfernung bis zum Ziel, eigener Punkt im Funktionsumfang).
   **Bis 1.4.3 wurde sie nie angezeigt**, obwohl der Empfänger sie lieferte:
   Die App fragte `coordinate.altitudeValid` ab, und das QML-`coordinate`
   kennt kein `altitudeValid` (liefert still `undefined`); seit 1.4.4 zählt
@@ -103,10 +149,71 @@ getestet für Polar M600 / „pike").
   neuen Trackwahl und **in der Pause** (seit 1.4.15) bleibt bzw. wird die
   Karte nordausgerichtet. Details und Grenzen
   unten („Kurs über Grund“).
+* **Track aufzeichnen** (seit 2.0.0, Aufzeichnungsmodus ohne geladenen
+  Track): Die Zeile „Track aufzeichnen" (letzte Zeile der Liste; ohne
+  Tracks steht der Button unten allein) startet die Aufzeichnung sofort
+  und öffnet die **Aufzeichnungsseite** (`RecordPage.qml`): **Uhrzeit**,
+  **gegangene Strecke** (Kilometerzähler von `stats.js`, ganze Meter unter
+  einem Kilometer), **vergangene Zeit** (Spielzeit ohne Pausen, `m:ss` /
+  `h:mm:ss`) und **aktuelle Höhe** (GPS, MSL, Berg wie auf der Karte:
+  grün mit aktuellem 3D-Fix, sonst grau) **groß** in der Mitte; rechts
+  oben klein **SAT n/m** und darunter der **Puls** (wie auf der
+  Kartenseite); oben links der Zurück-Pfeil; unten **klein** Play/Pause
+  und Stop; zwischen Zahlen und Buttons „Warte auf GPS" (Aufzeichnung
+  ohne verlässlichen Fix — es wird dann nichts aufgezeichnet) bzw.
+  „Pausiert". Der Stop-Button fragt **auf dieser Seite**:
+  „Wollen Sie die Aufzeichnung nun beenden?" — Nein schließt nur die
+  Nachfrage.
+  * **Punkte:** Nur Fixes mit Evidenz; ein Punkt je 4 m Bewegung oder —
+    stehen bleibend — einmal pro Minute (eine Pause zeigt sich in den
+    Zeitstempeln, ohne die Datei zu fluten); schneller als 7 m/s ist ein
+    GPS-Sprung (Punkt verworfen, der Weg startet neu); nach jeder Pause,
+    Empfangslücke und jedem Sprung ein neues `<trkseg>`
+    (`record.js`). Die **Strecke** ist der Kilometerzähler über die Fixes
+    wie bei der Wanderung (seit 1.9.0), sofort gestartet; der **Puls**
+    geht in einen eigenen Verlauf (`recordHr`) — der der Wanderung bleibt
+    unberührt. Mit Display aus fragt GPS während der Aufzeichnung alle
+    2 s statt 10 s an (die Strecke ist hier die Aufzeichnung).
+  * **Beenden → Ja:** Der Weg wird als **`<jjjj-MM-tt_hhmmss>.gpx`**
+    (lokale Startzeit, sortierbar) in den Track-Ordner geschrieben
+    (`GpxFileList::recordDir`: der erste vorhandene Suchordner, sonst
+    `$HOME/gpx` — angelegt, wenn nötig; atomar via `QSaveFile`), erscheint
+    in der Liste und kann später wie jeder Track gegangen werden (der
+    eigene Parser liest ihn). Danach die **Zusammenfassung**
+    („Aufzeichnung beendet": Dauer, Kilometer, „+ Hm" immer „--" — eine
+    Aufzeichnung hat kein Track-Profil, und die GPS-Höhe rauscht zu sehr
+    für das Schwellenverfahren —, Ø Tempo, Ø/Max Puls, Kalorien). Ohne
+    einen einzigen Punkt wird nichts gespeichert.
+  * **Wie eine Wanderung:** Verlassen der Seite pausiert (Stop-Button und
+    Pfeil auf der Liste, der Name darunter); Datensatz alle 5 Minuten
+    sowie bei Pause/Display-aus/Verlassen/Ende in den QSettings; beim
+    Start „Wollen Sie die Aufzeichnung %1 fortsetzen?". **Eine Sitzung
+    zur Zeit:** Während einer Aufzeichnung fragt die Trackwahl erst, ob
+    die Aufzeichnung beendet werden soll (und umgekehrt); beide dürfen
+    gleichzeitig **pausiert** sein — die offene Seite entscheidet, wohin
+    Fixes und Pulsmessungen gehören, die Nachfragen beim Start kommen
+    nacheinander.
+* **asteroid-fitbase** (seit 2.0.0; `fitbasebridge.{h,cpp}`, Context-
+  Property `fitbase`, nach dem Muster von asteroid-workout): Ist fitbase
+  installiert (Desktopeintrag oder App-Bibliothek), kommen **Geschlecht,
+  Alter und Körpergewicht von dort** — beim Start und bei jedem Display-an
+  neu gelesen; die Einstellungsseite zeigt die drei Zeilen **nur lesend**
+  (Hinweis „Persönliche Daten von asteroid-fitbase") und behält, was
+  dieser App gehört: Längeneinheit, Herzfrequenzmessung an/aus und Messrate
+  sowie neu das **„Rucksackgewicht / Ausrüstung"** (0–40 kg, Standard 10;
+  wird zum Körpergewicht addiert, `prefs.js totalWeight`). Ohne fitbase
+  bleibt alles wie zuvor („Körpergewicht + Ausrüstung" enthält die
+  Ausrüstung schon). Beendete **Wanderungen und Aufzeichnungen** landen
+  zusätzlich im **vereinheitlichten Workout-Speicher**
+  (`~/.asteroid-workouts/<jjjj-MM-tt>-<hhmmss>-hike.json`, Format
+  „asteroid-workout" v1, Typ `hike`: Strecke, Spielzeit, Kalorien, TRIMP —
+  Banister wie fitbase ihn rechnet (`hr.js trimp`, Ruhepuls aus fitbases
+  Tabelle, Standard 60), Ø/Max Puls, Pulsverlauf. Unbekannte Werte sind
+  `null`.
 * **Wanderung und Fortsetzen** (seit 1.5.0): Eine Wanderung beginnt mit dem
   ersten **Play** in einem Track und endet **nur ausdrücklich**. Bis dahin
   hält die App den Track und alles darin Gesammelte (Statistik, letzte
-  Position; später z. B. Herzfrequenz) — auch über Schließen der App, einen
+  Position, seit 1.7.0 auch den Herzfrequenz-Verlauf) — auch über Schließen der App, einen
   Absturz oder Neustart der Uhr (Datensatz in den QSettings, alle 5 min sowie
   bei Pause, Display-aus, Verlassen der Kartenseite und beim Beenden
   gesichert).
@@ -120,6 +227,20 @@ getestet für Polar M600 / „pike").
     Wanderung in der Liste oder der **Pfeil nach rechts oben** (seit 1.5.1,
     Chevron wie auf der Karte): zurück zur Karte, pausiert. Tipp auf einen
     *anderen* Track: erst die Beenden-Nachfrage.)
+    Seit 1.8.0 zeigt die Zusammenfassung **sechs Zeilen**: Dauer, Gegangen
+    (seit 1.9.0 die **tatsächlich gegangene Strecke**),
+    „+ Hm ↑ | + Hm ↓“ (seit 1.9.0 die **tatsächlich absolvierten
+    Höhenmeter**: Schwellenverfahren 10 m über die Höhenwerte des Tracks an
+    der projizierten Position jedes Fixes — der Rückweg zählt, ein Track
+    ohne `<ele>` zeigt „--“; bis 1.8.0 die Höhenmeter des zurückgelegten
+    Abschnitts auf dem Track, Min/Max von Start- und Endposition),
+    „Ø Tempo“ (Durchschnittsgeschwindigkeit),
+    „Ø Puls | Max Puls“ (gewichteter Mittelwert und Maximum des
+    Herzfrequenz-Verlaufs) und „Kalorien“ (Keytel, siehe unten). Fehlende
+    Daten stehen als „--“ (Track ohne `<ele>`, keine Herzfrequenzmessung,
+    Statistik nie gestartet). Die beiden Höhenmeter- und die beiden
+    Puls-Werte teilen sich je eine Zeile (zwei Beschriftung/Wert-Paare
+    nebeneinander), damit alles auf 240 px passt.
   * **Fortsetzen:** Wurde die App geschlossen und wieder geöffnet, prüft sie
     beim Start auf eine nicht beendete Wanderung und fragt „Wollen Sie die
     Wanderung {Name} fortsetzen?“ — **Ja**: Karte mit allen bisherigen Daten
@@ -133,7 +254,10 @@ getestet für Polar M600 / „pike").
   Statistikseite** öffnet eine Seite „Einstellungen“ (AsteroidOS-Listenstil,
   scrollbar). Oben links ein Pfeil zurück zur Statistikseite. Von oben nach
   unten:
-  * **Längeneinheit**: „m / km“ oder „yd / mi“ (Antippen wechselt).
+  * **Längeneinheit**: „m / km“ oder „ft / mi“ (Antippen wechselt; seit
+    1.9.0 **Fuß und Meilen**, die gängigen Maße des englischsprachigen
+    Raums — bis 1.8.0 stand hier „yd / mi“, ohne dass eine Anzeige es
+    verwendete).
   * **Herzfrequenzmessung / Kalorienverbrauch**: Ein/Aus (Standard: aus).
   * **Messung**: „kontinuierliche Messung“ oder „ein Mal pro Minute“
     (Standard: ein Mal pro Minute; Antippen wechselt).
@@ -149,9 +273,125 @@ getestet für Polar M600 / „pike").
   Statistikseite die Nachfrage „Änderungen speichern?“ — **Ja** speichert,
   **Nein** verwirft. Die Einstellungen bleiben über App- und Uhr-Neustart
   erhalten (QSettings). Alle Texte sind lokalisiert (9 Sprachen).
-  *Hinweis:* Die Einstellungen werden gespeichert, aber wirken sich noch
-  nicht aus — die Längeneinheit in den Anzeigen und die Herzfrequenzmessung
-  sind die nächsten Schritte (Richtung Version 2).
+  *Hinweis:* Die Einstellungen werden gespeichert und wirken für die
+  **Herzfrequenzmessung** (seit 1.7.0: Ein/Aus, Messrate, Alter → HFmax),
+  seit 1.8.0 für die **Kalorienberechnung** der Zusammenfassung
+  (Geschlecht, Alter, Gewicht) und seit 1.9.0 für die **Längeneinheit
+  aller Anzeigen** (unten).
+* **Längeneinheiten Fuß / Meilen** (seit 1.9.0): Mit „ft / mi“ in den
+  Einstellungen zeigen **alle** Längen- und Tempoangaben der Karte, der
+  Statistikseite und der Zusammenfassung imperiale Maße (`units.js`, reine
+  Formatierung — gerechnet wird unverändert in Metern, kein Einfluss auf
+  den Akku): Abstand zum Track in ganzen Fuß, Maßstab in Fuß (10-ft-Raster)
+  bis eine Meile, darüber Meilen mit einer Nachkommastelle; Höhe, ± Genauigkeit
+  und Höhenmeter in ganzen Fuß; gegangene Strecke / Bis Ziel in Fuß unter
+  1000 ft, darüber Meilen mit zwei Nachkommastellen (ab 10 mi ganze);
+  Ø Tempo in **mph**. Die Standard-Zoomstufen sind **150 ft** (nah) und
+  **1500 ft** (fern) — runde Werte, die den metrischen 50 m / 500 m grob
+  entsprechen (45,7 m / 457 m).
+* **Abzweig-Warnung** (seit 1.9.0): Kurz vor einer **markanten Änderung der
+  Hauptrichtung** des Tracks — mutmaßlich eine Abzweigung — vibriert die
+  Uhr **einmal kurz** (derselbe kurze ngfd-Impuls wie beim Abweichungs-Alarm,
+  aber nur einmal). Die Abzweigungen werden **einmal pro Track beim Laden**
+  bestimmt (`turnalert.js`): Richtung **vor** und **nach** jedem Stützpunkt
+  als Peilung über je 30 m Track (eine Sehne, nicht zwischen Nachbarpunkten)
+  — ein schmaler, gewundener Naturpfad ändert zwar ständig die Richtung,
+  seine **Hauptrichtung** (die Sehne) bleibt aber ungefähr gleich, die
+  Windungen heben sich auf; eine Abzweigung dreht die Sehnen davor und
+  danach um mehr als **45°** gegeneinander, das ist eine Richtungsänderung
+  mit Nachhaltigkeit. Benachbarte Punkte einer Abzweigung ergeben einen
+  Abzweigpunkt (der mit dem größten Winkel), Abzweigungen unter 25 m am
+  Stück eine Entscheidung; Abzweigungen in den ersten/letzten 30 m des
+  Tracks werden nicht gemeldet. **Regel pro Fix:** nur „on track“ (≤ 10 m);
+  ein Abzweigpunkt warnt, wenn er höchstens **12 m voraus** liegt (seit
+  2.2.0, zuvor 5 m — Wunsch des Nutzers: 10–15 m vorher) oder
+  zwischen zwei Fixes passiert wurde (bei Display-aus kommt nur alle 10 s
+  ein Fix = alle ~12–15 m — dann erwischt das 12-m-Fenster die Abzweigung
+  meist schon mit dem Fix davor, die Vibration kommt zwischen 12 m davor und
+  im ungünstigsten Fall knapp danach; der GPS-Takt wird dafür bewusst nicht
+  erhöht, Akku). Jeder Punkt
+  warnt **einmal**; erst mehr als 40 m entfernt (ohne ihn zu queren) ist er
+  wieder scharf — auf dem Rückweg ist die Abzweigung wieder eine
+  Entscheidung. Sprünge der Projektion (Serpentinen, > 60 m zwischen zwei
+  Fixes), Phasen ohne Evidenz und Pausen überbrücken nichts. Kein Sensor,
+  kein höherer GPS-Takt: pro Fix ein paar Vergleiche. Journal:
+  `gpxhike: track turns (…): N …` beim Laden, `gpxhike: turn alert: 162 deg
+  right at 111 m along, 11 m ahead` beim Warnen. Parameter oben in
+  `turnalert.js` (45°, 30 m, 12 m, 40 m).
+* **Anzeige des nächsten Abzweigs** (seit 2.2.0, Wunsch des Nutzers): Auf
+  der Kartenseite steht **klein unter der Genauigkeitsanzeige** („± N m“),
+  in gleicher Schrift und Größe und wie der Statusblock rechtsbündig, ein
+  **Symbol mit der Entfernung bis zum nächsten Abzweigpunkt** in
+  Gehrichtung: „56 m“ in ganzen Metern bis 100 m, darüber in 10-m-Schritten
+  („350 m“, ruhiges Bild bei 2 Hz), ab 1 km „1.2 km“ (eine Nachkommastelle
+  wie „Bis Ziel“); imperial „182 ft“ / „0.93 mi“ (`units.js fmtAhead`). Das
+  Symbol (`TurnIcon.qml`) besteht aus einer **vertikalen Linie — die
+  Gehrichtung — und einer zweiten Linie, die ungefähr in die Abbiegerichtung
+  abzweigt**: schräg nach oben (leicht, ~45°), gerade zur Seite (90°) oder
+  schräg nach unten (scharf, deutlich mehr als 90°), jeweils links oder
+  rechts — **sechs Symbole**, gewählt nach dem Winkel des Abzweigpunkts
+  (`turnalert.js kindOf`: leicht unter 67,5°, normal unter 135°, scharf ab
+  135°). Die Seite ist relativ zur Gehrichtung (auf dem Rückweg zeigt ein
+  Abzweigpunkt nach links, der hin rechts lag). Farbe grün wie die
+  Genauigkeit, schwarze Kontur wie die Statuszeilen. **Die Anzeige erscheint
+  nur „on track“ mit aktuellem Fix**: neben dem Track (> 10 m), ohne
+  Empfang (Fix-Timeout, keine Evidenz) und in Pause ist nichts zu sehen.
+  Ein Abzweigpunkt zählt bis 5 m dahinter noch als der nächste („0 m“),
+  damit GPS-Zittern an der Abzweigung die Anzeige nicht zwischen „0 m“ und
+  dem übernächsten Abzweig flackern lässt; ob der Vibrationshinweis dafür
+  noch aussteht, spielt keine Rolle.
+  * **Zielflagge** (seit 2.3.0, Wunsch des Nutzers): Liegt kein Abzweigpunkt
+    mehr vor uns (hinter dem letzten Abzweig, oder ein Track ganz ohne
+    Abzweigungen), zeigt dieselbe Zeile die **kleine Zielflagge** (Mast mit
+    dreieckiger Fahne, `TurnIcon` „finish“) **mit der Entfernung bis zum
+    Ziel** — in gleicher Weise formatiert wie die Abzweig-Entfernung (ganze
+    Meter bis 100 m, 10-m-Schritte, „1.2 km“) und bis „0 m“ am Ziel. Die
+    Zeile ist damit während der ganzen Navigation on track sichtbar.
+  * **Reverse-Modus** (seit 2.0.0, Schalter auf der Detailseite): Der Track
+    wird beim Laden physisch umgedreht (`gpx.js reverseTrack`), d. h.
+    Abzweigpunkte, deren Seite, Entfernungen und das Ziel gehören von
+    vornherein zur Richtung, in der wir laufen — die Abzweig-Warnung, die
+    Anzeige des nächsten Abzweigs und die Zielflagge funktionieren dort
+    unverändert (die frühere Links-Abzweigung kommt vom Start des
+    umgedrehten Tracks aus als Rechts-Abzweigung; die Flagge zählt zum
+    alten Start hinunter). Geprüft im Logiktest (umgedrehter Track) und im
+    Smoke-Test (Wanderung auf dem umgedrehten Testtrack).
+* **Herzfrequenzmessung** (seit 1.7.0): misst über den Puls-Sensor der Uhr
+  (PPG), und **nur**, wenn zwei Dinge zusammenkommen: die Wanderung läuft
+  (**Play**) *und* die Messung ist in den Einstellungen eingeschaltet.
+  Ausschalten — auch während der Wanderung — stoppt sie sofort, wieder
+  Einschalten startet sie; **Pause** stoppt sie wie das GPS.
+  * **Maximale Herzfrequenz:** HFmax = 208 − 0,7 × Alter, aus dem Alter der
+    Einstellungen — neu berechnet bei jedem Speichern der Einstellungen und
+    bei jedem App-Start (40 Jahre → 180).
+  * **Messrate:** *kontinuierliche Messung* = der Sensor läuft im
+    Play-Modus dauerhaft und liefert in seinem eigenen Takt; jeder Wert
+    wird sofort angezeigt. *Ein Mal pro Minute* = der Sensor wird nur zum
+    Beginn jeder Minute für ein Zeitfenster (30 s) eingeschaltet und der
+    erste gültige Wert übernommen (PPG dazwischen aus, Strom sparen). Am
+    Gerät gemessen: Ein kalt gestarteter Sensor meldet zuerst Werte ohne
+    Messung (bpm 0) und braucht **13–16 s bis zum ersten brauchbaren Wert**
+    (warm: unter 1 s) — daher 30 s Fenster statt der ursprünglich 15 s.
+    Werte ohne Messwert (Uhr nicht getragen) zählen nie.
+  * **Anzeige** auf der Kartenseite rechts, etwas über der
+    Distanzangabe: kleines **Herz**, rechts daneben die **Schläge pro
+    Minute** ohne Einheit. Das Herz ist **rot, solange gerade gemessen
+    wird** (kontinuierlich: die ganze Play-Zeit; einmal pro Minute: nur
+    während der Messfenster), sonst **grau** — so auch in der Pause.
+    Schrift **grau** als Standard — auch unterhalb aller Zonen und ohne
+    aktuellen Messwert (dann der letzte Wert) — und farbig nach dem Anteil
+    an HFmax: **blau** 58–68 %, **grün** 69–78 %, **gelb** 79–88 %, **rot**
+    ab 89 %. Vor dem ersten Wert einer Play-Phase steht „--“. Die Anzeige
+    bleibt sichtbar, solange die Messung eingeschaltet ist: In der Pause
+    steht der letzte Wert in grau da (wie die Höhe); beim Verlassen der
+    Kartenseite wird er zurückgesetzt. (Seit r3: Herz und Schrift eine
+    Stufe größer; seit 1.8.0 auf Wunsch nochmals: Herz `l(7,5)`, Wert
+    `l(7)`.)
+  * **Verlauf:** pro Minute ein Wert (kontinuierlich: der Durchschnitt der
+    gerade vergangenen Minute; ein Mal pro Minute: die Messung) wird mit
+    der Wanderung gespeichert — im Wanderungs-Datensatz, d. h. er überlebt
+    App- und Uhr-Neustart und geht beim Fortsetzen weiter (für spätere
+    Auswertungen). Minuten ohne Messwert entfallen.
 
 ## Abweichungs-Alarm (Off-track)
 
@@ -187,7 +427,24 @@ getestet für Polar M600 / „pike").
   Die Erinnerung nach zwei Minuten vibriert nur, wenn der letzte verlässliche
   Fix höchstens 60 s alt ist — drinnen ohne Empfang bleibt die Uhr stumm.
 * Fixes ohne neuen Zeitstempel (vom Plugin wiederholte Cache-Position) werden
-  grundsätzlich verworfen, nicht nur die ersten drei.
+  grundsätzlich verworfen, nicht nur die ersten drei — genauer: älter als
+  2 min („old“), mit älterem Zeitstempel als der zuletzt angenommene Fix
+  („older“) oder wörtliche Wiederholung (gleiche Sekunde, gleiche
+  Position, „repeat“); reine Vergleichslogik in `fixstamp.js` (seit 2.3.0).
+* **Zeitstempel aus der HAL-Uhr** (seit 2.3.0): Der GPS-HAL stempelt Fixes
+  mit `mktime()` über die UTC-Felder der NMEA-Sätze in der Zone des
+  Provider-Prozesses — auf der M600 lag **jeder Fix einer Sitzung 1 h (im
+  Sommer 2 h) vor der Systemuhr** (Journal `age = -3608 s`), westlich von
+  UTC läge er Stunden dahinter. Frische Fixes dürfen deshalb nicht an
+  ihrem Zeitstempel scheitern: Die App nimmt einen Fix, der nach Systemuhr
+  frisch ist, auch wenn sein Zeitstempel „älter“ als der des letzten ist
+  (die Stempel haben die Uhr gewechselt — bis 2.2.0 wären dann alle Fixes
+  bis zu einer Stunde lang verworfen worden); Journal einmalig `fix
+  timestamps ahead of the system clock by N s (HAL clock) -- accepted`.
+  Dazu der Provider-Patch `0006` (`geoclue-provider-hybris-hal` r10): Ein
+  Zeitstempel, der mehr als 60 s von der Systemuhr abweicht, wird durch
+  die Systemuhr ersetzt (plausible bleiben = echter Messzeitpunkt) — damit
+  stimmen die Stempel für alle Konsumenten mit `Date.now()` überein.
 * Die Vibration läuft über den ngfd-Daemon (`Nemo.Ngf`); ist Vibration in
   den AsteroidOS-Einstellungen deaktiviert, bleibt sie stumm.
 * Der zwischengespeicherte „last known position“-Fix des QtPositioning-
@@ -245,9 +502,14 @@ getestet für Polar M600 / „pike").
 ## Lokalisierung (Übersetzungen)
 
 Die Texte sind ID-basiert (`qsTrId("id-…")`, AsteroidOS-Konvention). Die
-Kataloge liegen in `i18n/asteroid-gpxhike.<sprache>.ts` — 11 Texte: App-Name,
-Hinweise („Warte auf GPS", „Tippen für Start", „Pausiert", Fehlermeldungen)
-und die vier Statistik-Beschriftungen. Enthalten: **de, en, fr, es, it, nl,
+Kataloge liegen in `i18n/asteroid-gpxhike.<sprache>.ts` — 52 Texte: App-Name,
+Titelleiste („GPXHike“, „Trackauswahl“), die Detailseite (seit 2.1.0: „Tour
+starten“, „Gesamtstrecke“), „reverse“, „Track aufzeichnen“,
+Hinweise („Warte auf GPS", „Tippen für Start", „Pausiert", Fehlermeldungen),
+die Statistik- und Zusammenfassungs-Beschriftungen (seit 1.8.0 auch „+ Hm ↑“,
+„+ Hm ↓“, „Ø Tempo“, „Ø Puls“, „Max Puls“, „Kalorien“), die Nachfragen (Wanderung/Aufzeichnung beenden bzw. fortsetzen, Track
+löschen) und die Einstellungen (seit 2.0.0 mit „Rucksackgewicht /
+Ausrüstung“, „Körpergewicht“ und dem fitbase-Hinweis). Enthalten: **de, en, fr, es, it, nl,
 pt, pl, sv** (fr bis sv: erste, noch nicht von Muttersprachlern geprüfte
 Übersetzungen — Korrekturen willkommen). Nicht übersetzt bleiben bewusst
 „SAT n/m", „± N m" und Zahlen; der Launcher-Name ist nur auf Deutsch anders
@@ -351,13 +613,32 @@ lösen kein erneutes `do_configure` aus — dann vorher
 
 ## Bedienung
 
-1. App „GPX Wanderung“ im Launcher starten → Trackliste.
-2. Track antippen → Kartenvorschau.
+1. App „GPX Wanderung“ im Launcher starten → Trackliste unter der
+   Titelleiste (Logo, „GPXHike“, „Trackauswahl“, seit 2.0.0) mit den
+   Zeilen der GPX-Dateien; letzte Zeile **„Track aufzeichnen“** →
+   Aufzeichnungsmodus (Schritt 9). Läuft eine Wanderung oder Aufzeichnung,
+   liegt der Stop-Button über der gedimmten Liste (Schritt 8), rechts oben
+   der Pfeil zurück zur laufenden Sitzung.
+2. Track antippen → **Detailseite** (seit 2.1.0): Dateiname (zwei Zeilen),
+   **Gesamtstrecke**, Schalter **„reverse“** (Standard aus; gehört zu
+   genau dieser Tour und bleibt für die Sitzung gemerkt: der Track wird in
+   umgekehrter Richtung gegangen, Start und Ziel getauscht, die Datei
+   bleibt; ab Play gehört die Richtung zur Wanderung), oben rechts der
+   **Papierkorb** („Track %1 von der Uhr löschen?“ → Ja löscht die Datei
+   und kehrt zur Liste zurück, Nein bleibt auf der Seite; der Track einer
+   laufenden Wanderung wird nicht gelöscht — Hinweistext, erst die
+   Wanderung beenden), oben links der **Pfeil zurück** zur Liste (ebenso
+   Wisch vom rechten Rand). Unten **„Tour starten“** → Kartenvorschau
+   (die Detailseite weicht; Wisch zurück von der Karte führt zur Liste).
 3. Play (unten) → GPS wird aktiv, nach dem Fix zentriert die Karte auf die
    eigene Position und skaliert automatisch (mindestens 50 m Radius); sobald
    ein Kurs über Grund bekannt ist, dreht sich die Karte in Gehrichtung
-   (seit 1.4.13).
-4. Pause (unten) → GPS aus, die Karte nordausgerichtet; **Punkt, Höhe und
+   (seit 1.4.13). Ist die **Herzfrequenzmessung** eingeschaltet (seit
+   1.7.0), läuft sie ab jetzt: Herz mit Schlägen pro Minute rechts
+   über der Distanzangabe („--“, bis der erste Wert da ist; das Herz ist
+   rot, solange der Sensor gerade misst, sonst grau).
+4. Pause (unten) → GPS aus **und Herzfrequenzmessung aus** (die Herz-Anzeige
+   bleibt mit dem letzten Wert in grau stehen), die Karte nordausgerichtet; **Punkt, Höhe und
    Abstand werden grau wie bei Empfangsverlust** (seit 1.5.2 — bis 1.5.1
    blieben sie grün, weil der letzte Fix weiter als „aktuell" zählte), die
    Position selbst bleibt als Kartenmitte. Play → weiter; die alte Position
@@ -366,7 +647,8 @@ lösen kein erneutes `do_configure` aus — dann vorher
    um (bleibt so bis zur erneuten Betätigung; eine neue Trackauswahl zeigt
    wieder den ganzen Track).
 6. Pfeil rechts neben der Uhrzeit oder Wisch vom rechten Rand nach links →
-   Statistikseite (Uhrzeit, Höhe, gegangen, bis Ziel, Dauer, Restzeit);
+   Statistikseite (Uhrzeit, Höhe, Dauer, gegangen, bis Ziel — vor dem
+   Start die Gesamtstrecke —, + Hm ↑/↓, Ø Tempo, Restzeit);
    Wisch nach rechts oder der **Pfeil oben links** (seit 1.5.1) → zurück.
    Das **Zahnrad oben rechts** (seit 1.6.0) öffnet die **Einstellungen**
    (Längeneinheit, Herzfrequenz/Kalorien mit Messrate, Geschlecht, Alter,
@@ -377,12 +659,33 @@ lösen kein erneutes `do_configure` aus — dann vorher
    Die Liste ist abgedunkelt, in der Mitte steht der **Stop-Button**, oben
    rechts ein **Pfeil** zurück zur Karte. Stop-Button tippen → „Wollen Sie
    die Wanderung nun beenden?“ → **Nein**: zurück zur Karte (pausiert);
-   **Ja**: Zusammenfassung (Dauer, gegangene Kilometer) → **OK** →
+   **Ja**: Zusammenfassung (Dauer, gegangene Kilometer, + Hm ↑/↓ des
+   zurückgelegten Abschnitts, Ø Tempo, Ø Puls, Max Puls, Kalorien) → **OK** →
    Trackliste für den nächsten Track. Ohne Play (nur Vorschau angesehen)
    ist alles wie zuvor verworfen.
 8. **App geschlossen und wieder geöffnet** (während einer Wanderung):
    „Wollen Sie die Wanderung {Name} fortsetzen?“ → **Ja**: Karte mit allen
    Daten, pausiert (Play startet das GPS); **Nein**: Wanderung verworfen.
+9. **Track aufzeichnen** (seit 2.0.0): Die Zeile startet die Aufzeichnung
+   sofort und öffnet die Aufzeichnungsseite — groß Uhrzeit, gegangene
+   Strecke, vergangene Zeit (ohne Pausen) und Höhe, rechts oben klein SAT
+   und Puls, unten klein **Play/Pause** und **Stop**. Der Zurück-Pfeil
+   pausiert und führt zur Liste (Stop-Button und Pfeil zurück, der Name
+   der Aufzeichnung darunter). **Stop** → „Wollen Sie die Aufzeichnung nun
+   beenden?“ → **Nein**: bleibt auf der Seite; **Ja**: der Weg wird als
+   `<jjjj-MM-tt_hhmmss>.gpx` in den Track-Ordner geschrieben, die
+   Zusammenfassung „Aufzeichnung beendet“ erscheint → **OK** → Liste (der
+   neue Track steht darin). Beim nächsten Start mit unbeendeter
+   Aufzeichnung: „Wollen Sie die Aufzeichnung {Name} fortsetzen?“.
+   Während einer Aufzeichnung muss sie erst beendet werden, bevor ein
+   Track geladen wird (und umgekehrt).
+10. **Einstellungen mit asteroid-fitbase** (seit 2.0.0): Ist fitbase
+    installiert, zeigt die Einstellungsseite Geschlecht, Alter und
+    Körpergewicht **nur lesend** aus fitbase (Pflege dort, einmal für alle
+    Sport-Apps) und bietet zusätzlich das **„Rucksackgewicht /
+    Ausrüstung“** (Standard 10 kg) an, das intern zum Körpergewicht
+    addiert wird. Beendete Wanderungen und Aufzeichnungen landen
+    zusätzlich als Workout (`hike`) in `~/.asteroid-workouts/`.
 
 ## Logik-Tests (ohne Uhr)
 
@@ -393,9 +696,50 @@ Projektions-Fortschritt, `pointAhead`, `pointTriangleDist`, `clipSegment`,
 `fixevidence.js`), den Kurs über Grund (`heading.js`: Empfängerkurs,
 Positions-Fallback) und die Wanderung mit Datensatz (`hike.js`: Beginnen,
 Datensatz inkl. laufender Spielzeit, Einlesen/Prüfung mit JSON-typischem
-`null` statt `NaN`, Dauer der Zusammenfassung) und die Einstellungen
-(`prefs.js`: Defaults, Validieren/Clampen, JSON-Roundtrip, Draft-Vergleich)
-mit dem Host-Qt aus dem SDK (233 Checks, läuft headless):
+`null` statt `NaN`, Dauer der Zusammenfassung), die Einstellungen
+(`prefs.js`: Defaults, Validieren/Clampen, JSON-Roundtrip, Draft-Vergleich;
+seit 1.7.0 HFmax = 208 − 0,7 × Alter und die Zonen an den Prozentgrenzen
+für zwei Alter) und den Herzfrequenz-Verlauf (`hr.js`: kontinuierlich =
+Mittelwert der Minute, einmal pro Minute = Direktmessung, Werte ohne
+Messwert und Artefakte zählen nie, Flush bei Pause/Speichern mit
+gewichteter Zusammenführung, wenn in derselben Minute weitergemessen wird,
+Minuten ohne Wert entfallen, Umschalten der Messrate, JSON-Restaurierung
+mit Prüfung/Sortierung, Aktualität; Verlauf im Wanderungs-Datensatz inkl.
+alter Datensätze ohne Verlauf; seit 1.8.0 gewichteter Mittelwert und
+Kalorien nach Keytel ohne VO2max — Koeffizienten, Vorzeichen, Grenzen),
+seit 1.8.0 außerdem die `<ele>`-Werte der GPX-Punkte (`gpx.js`:
+Parsing inkl. selbstschließender Punkte und `<rtept>`, Müll → NaN),
+Höhenprofil, interpolierte Höhe und Höhenmeter (`elevationFrom`:
+Schwellenverfahren 10 m, Rauschen auf flachem Boden, Lücken zwischen
+Segmenten, clampen, Abschnitte ohne Daten, Nettodifferenz am Ende) sowie
+Ø Tempo, Bis-Ziel-vor-Start (`remainingOrTotal`) und die neuen
+Formatierungen (`stats.js`), seit 1.9.0 den **Kilometerzähler über die GPS-Positionen**
+(`stats.js`: Anker-Schritt 8 m bzw. 2,5 × Genauigkeit bis 30 m, Steh-Drift
+unter 0,3 m/s und Sprünge über 7 m/s zählen nicht, Neustart nach Pause und
+ohne Evidenz), die **absolvierten Höhenmeter** (`stats.js`: Schwellenverfahren
+10 m über die Höhenwerte an der projizierten Position, Rest am Ende, Sprung-
+und NaN-Behandlung, Datensatz inkl. Alt-Datensätze ohne Hm), die **Einheiten**
+(`units.js`: metrische Strings unverändert, Fuß/Meilen in allen Varianten, Zoom-
+stufen) und die **Abzweig-Erkennung** (`turnalert.js`: L-Form, Zickzack-Pfad,
+sanfte Kurve, 60°-Knick, Spitzkehre, zwei Abzweigungen 60 m bzw. Ecken 15 m
+auseinander, Randzonen, sparsamer Track; Warnregel: 12-m-Fenster (seit 2.2.0,
+5 m zuvor), einmal pro
+Abzweigung, Scharfstellen nach 40 m, Rückweg, Sprung, off track, Creepen,
+Display-aus-Takt; seit 2.2.0 die **Anzeige des nächsten Abzweigs**:
+`nextTurn`/`distanceAhead` vorwärts und rückwärts, 0 m bis 5 m hinter einem
+Abzweigpunkt, nichts hinter dem letzten / ohne Abzweige, `kindOf` an den
+Klassengrenzen (67,5°/135°), `fmtAhead` metrisch und imperial; seit 2.3.0 die
+**Zielflagge** `FINISH`/`goalAhead` (vorwärts, rückwärts, am Ziel und darüber
+hinaus, NaN), ein **umgedrehter Track** (`reverseTrack`: Abzweigpunkte bei
+Länge − 120 m / Länge − 60 m, Seite gespiegelt, nächster Abzweig und Ziel aus
+der Gegenrichtung) und die **Stale-Regel** `fixstamp.js`: fremder Zeitstempel
+(> 2 min vor der Systemuhr), erster Fix auch 1 h voraus angenommen, „old“,
+„older“ am selben Takt, „repeat“ in derselben Sekunde, neue Position in
+derselben Sekunde, der Uhrwechsel in beide Richtungen)
+mit dem Host-Qt aus dem SDK (426 Checks, läuft headless; seit 2.0.0 auch
+`reverseTrack`, das reverse-Flag der Wanderung, Rucksackgewicht/totalWeight,
+TRIMP/hrCourse und `record.js`: Dateiname, Punktregeln, GPX-Schreiber inkl.
+Escaping und erneutes Parsen, Datensatz-Roundtrip, Validierung):
 
 ```bash
 SDK=/usr/local/oecore-x86_64/sysroots/x86_64-oesdk-linux
@@ -414,7 +758,8 @@ Erzeugung siehe Kopf von `tests/gpxtest.qml`.)
 `tests/host/run.sh` lädt das **echte** QML (`main.qml`, `NavPage.qml`,
 `StatsPage.qml`, `TrackCanvas.qml`) mit dem SDK-`qml` gegen Stub-Module
 (`org.asteroid.controls`, `org.asteroid.utils`, `Nemo.Mce`, `Nemo.Ngf`,
-`QtPositioning`) und fährt eine komplette Session durch: Track wählen →
+`QtPositioning`, seit 1.7.0 `QtSensors` — dort nur noch als Stub für den
+Stand-in der Kontext-Property `gpxHrSensor`) und fährt eine komplette Session durch: Track wählen →
 Zoom-Toggle (500 m / 50 m, Auto-Zoom-Untergrenze) → Start (inkl. simuliertem
 Quellen-Fehler mit Neuaufbau) → verworfener Cache-Fix → On-track-Fix (Alarm
 scharf, Punkt grün, Höhe grün, Statistik startet) → 12 m daneben (gelb) →
@@ -444,11 +789,89 @@ mit grauer Alt-Position bis zum ersten Fix; seit 1.6.0 die Einstellungsseite
 komplett (Zahnrad, Defaults, disabled-Reihen, Draft-Meldung bei jeder
 Änderung, Speichern, „Speichern?“ beim Verlassen, Nein verwirft, Wieder-
 öffnen mit gespeicherten Werten, Neustart-Simulation mit Clamp/Standard;
-Stubs für ListRow, OptionCycler, IntSelector, LabeledSwitch, Switch).
+Stubs für ListRow, OptionCycler, IntSelector, LabeledSwitch, Switch); seit
+1.7.0 die Herzfrequenzmessung (Stand-in für die C++-Kontext-Property
+`gpxHrSensor` = Stub `HrmSensor`, der wie der echte Sensor nur bei
+laufendem Sensor Werte liefert; Minutenraster und Fenster für den
+Test auf 6 s / 5 s verkürzt): HF aus → kein Herz, Sensor bleibt bei Play
+aus → HF während der Navigation eingeschaltet → Fenster sofort offen,
+Sensor an, „--“ grau, Layout (Herz links vom Wert, Zeile über der
+Distanz, rechtsbündig mit ihr) → Messwert 100 = 56 % grau, Fenster zu,
+Sensor aus, Werte kommen nicht mehr an → nächstes Fenster vom
+Minutenraster von selbst → Wert ohne Messwert wird ignoriert, Fenster
+schließt nach der Zeit (Minute entfällt) → kontinuierlich: jeder Wert
+sofort, blau/grün/gelb/rot/grau an den Zonengrenzen, Zonen folgen dem
+Alter (HFmax 159) → 15 s ohne Wert: letzter Wert grau → Pause speichert
+die angefangene Minute (identisch zu einem mit denselben Werten gefütterten
+Referenz-Record) → Play: „--“, neuer Wert → Verlauf im
+Wanderungs-Datensatz → Liste → Chevron: Verlauf zurück → ausgeschaltet:
+sofort aus, Verlauf bleibt → wieder an → Wanderung beendet: Verlauf weg.
+Seit r3 (+3): Herz rot genau während der Sensor misst (zwischen den
+einmal-pro-Minute-Fenstern grau, Wert behält seine Zonenfarbe), Herz und
+Wert in l(6.5), Pause = Zeile bleibt mit letztem Wert in grau und grauem
+Herz, Fortsetzen einer pausierten Wanderung zeigt „--“ mit grauem Herz.
+Seit 1.8.0 (+19): der Testtrack trägt `<ele>` (600/630/700 // 650/620 →
+ganzer Track 100/80 m, ab dem ersten on-track-Punkt 70/80 m) — Profil
+geparst, `trackAlong` folgt den Fixes, Statistikseite mit sieben Zeilen in
+der richtigen Reihenfolge und den richtigen Werten, die 2-km-Regel (ganzer
+Track, wenn weit weg), Track ohne `<ele>` und kein Profil → „--“, Zahnrad
+38,4 px, Zeilen im Flickable zentriert und auf 240 px komplett sichtbar;
+Abschlussseite mit sechs Zeilen (Höhenmeter des zurückgelegten Abschnitts
+aus erneut gelesener GPX, Tempo aus dem Datensatz, „--“ ohne
+Herzfrequenz, Paar-Zeilen ohne Überlappung), für die zweite Wanderung
+Puls-Mittelwert/-Maximum und Kalorien gegen aus dem Datensatz gerechnete
+Werte; Herz 18 px, Wert 16,8 px.
+Seit 1.8.0-r2 (+9): Statistikseite auch einmal **vor Play** (Bis Ziel =
+Gesamtstrecke „0.3 km“, + Hm = ganzer Track, Dauer/Gegangen/Ø Tempo/Restzeit
+„--“), die neue Zeilenreihenfolge, Zahnrad und Pfeil auf einer Mittellinie
+und symmetrisch zu den Rändern, und ein **z-aware Check „kein Button
+abgedeckt“** auf Karten-, Statistik-, Einstellungs- und Abschlussseite (ein
+interaktives Element über einem Vorfahren des Buttons, das seine Mitte
+überdeckt → FAIL; in r1 lag die Zeilenliste über Pfeil und Zahnrad und
+schluckte jede Berührung — die Gegenprobe ohne `z: 1` meldet beide Buttons
+„under statsList z=0“).
+Seit 1.9.0 (+22): die Erwartungen „Gegangen“ folgen dem Kilometerzähler (die Sprünge des Tests
+sind keine gegangene Strecke), die Höhenmeter der Zusammenfassung kommen aus dem
+Datensatz (hin und zurück gezählt); eine zweite Wanderung geht in plausiblen Schritten
+(3 m, dann 6 m pro Fix, 3 m Genauigkeit) den Track entlang: 9/18/30/42/51 m gezählt,
+die Abzweigung des Testtracks (111 m) warnt bei 7,6 m davor genau einmal (Buzz-Zähler
++1, Punkt entscharft, kein zweiter Buzz beim Creepen; bis 1.9.0 warnte sie bei 4,6 m —
+seit 2.2.0 gilt das 12-m-Fenster, 13,6 m davor noch nichts), und die imperialen Einheiten:
+beim Umschalten während der Navigation stehen Höhe „1969 ft“, „± 10 ft“, Abstand „0 ft“ und
+der Maßstab in Fuß auf der Karte, Zoom 1500 ft, die Statistikseite in ft/mph
+(„167 ft“ gegangen), zurück auf metrisch wieder Meter.
 Zusätzlich wird die Geometrie aller Beschriftungen
 der Karten-, Statistik-, Nachfrage- und Zusammenfassungsseite gegen die
-240-px-Kreisscheibe geprüft.
-174 Checks, ~75 s Laufzeit (die Stubs spiegeln das echte Qt: das QML-`coordinate`
+240-px-Kreisscheibe geprüft (die untere Hälfte der Statistikseite seit
+1.8.0 nur noch protokolliert — dort wird auf runden Uhren gescrollt).
+Seit 2.2.0 (+44): die **Anzeige des nächsten Abzweigs** — die sechs Symbole
+isoliert (Abzweiglinie −45/−90/−135° links, 45/90/135° rechts, 20 × 16 px
+bei 16 px Schrift), die Zeile auf der Kartenseite versteckt vor dem Start,
+ohne Fix, 12 m neben dem Track, ohne Evidenz, 1 km daneben, nach Fix-Timeout,
+in Pause und hinter dem letzten Abzweig; on track gezeigt mit Layout (unter
+der Genauigkeit, gleicher rechter Rand, Symbol links vom Text auf
+derselben Mittellinie, gleiche Schriftgröße, innerhalb der Kreisscheibe),
+zählt 56/14/8/5/3 m herunter, „15 ft“/„9 ft“ imperial, „0 m“ an der
+Abzweigung, die Seite zeigt alle sechs Arten + 10-m-Raster und „1.2 km“;
+der Buzz kommt jetzt bei 7,6 m und bei 11,2 m vor der Abzweigung, kein
+zweiter beim Creepen; die Wanderung dafür wird sauber beendet.
+Seit 2.3.0 (+20): die **Zielflagge** als Symbol (`isFlag`, Abzweig 0°, 20 × 16 px),
+die Seiten-Abbildung „finish“ + „2.5 km“, hinter dem letzten Abzweig des Testtracks
+die Flagge mit der Entfernung bis zum Ziel (Länge − Position); die **Reverse-
+Wanderung**: Testtrack mit dem Schalter auf der Detailseite umgedreht, auf dem
+umgedrehten Segment 2 zeigt die Zeile die Abzweigung als **Rechts**-Abzweigung
+(21/16/12 m), hinter dem letzten Abzweig die Flagge mit 22 m bis zum alten Start,
+am Ziel „0 m“; die **Zeitstempel aus der HAL-Uhr**: ein Fix 1 h vor der Systemuhr
+wird angenommen (als fremd markiert, Journal einmalig), danach ein Fix auf der
+Systemuhr wieder angenommen (neu verankert, bis 2.2.0 wäre er als „older“
+gefallen), eine wörtliche Wiederholung und ein älterer Zeitstempel weiterhin
+verworfen. Der Stub liefert jetzt Sekunden-Zeitstempel wie das echte Plugin.
+421 Checks, ~5½ min Laufzeit (seit 2.0.0 auch Titelleiste, reverse, Löschen,
+der ganze Aufzeichnungsablauf, Fortsetzen-Frage, fitbase-Modus der
+Einstellungen, Workout-Export; seit 2.1.0 die Detailseite: Inhalt, Layout
+ohne Überlappung auf 240 px, reverse pro Track, Löschen von dort, Pfeil
+zurück, gesperrter Schalter bei laufender Wanderung, Fortsetzen von der
+Seite; die Stubs spiegeln das echte Qt: das QML-`coordinate`
 hat kein `altitudeValid` — der Test prüft das eigens, seit 1.4.4):
 
 ```bash
@@ -456,6 +879,83 @@ tests/host/run.sh     # erwartet: "SMOKE ALL PASSED"
 ```
 
 ## Design-Hinweise / Grenzen
+
+* **Herzfrequenzmessung (seit 1.7.0):** Sensor ist QtSensors' `QHrmSensor`
+  — dieselbe Sensorart wie in **asteroid-health** und
+  **asteroid-skedaddle** (dort: `import QtSensors` + `HrmSensor {
+  onReadingChanged: reading.bpm }`). **Bei uns wird der Sensor aber in C++
+  erzeugt** (`main.cpp`: `new QHrmSensor`, als Kontext-Property
+  `gpxHrSensor` an QML gegeben) und **absichtlich nie zerstört**; QML
+  schaltet ihn nur (`Binding` auf `active`, `Connections` für die Signale).
+  Grund (am Gerät gemessen, `tests/watch/hrmcheck.cpp`): Das **Zerstören
+  eines einmal gestarteten `QHrmSensor` stürzt ab** — der Destruktor läuft
+  durch, dann SIGSEGV am Ende von `QObject::~QObject` (ob aktiv, gestoppt
+  oder längst gestoppt; nie gestartet = harmlos, nie zerstört = sauberer
+  Exit 0). Ein in QML deklarierter Sensor würde beim Engine-Teardown bei
+  *jedem* App-Ende nach einer Messung zerstört — Signal 11 statt Exit 0,
+  und zwar bevor das `onDestruction` der Wurzel (`persistHike`) liefe.
+  Seit r2 kein `import QtSensors` mehr in QML. Auf der Uhr läuft die
+  Kette: Qt-Bibliothek `libQt6Sensors` (`qtsensors`) → Qt-Backend
+  `libqtsensors_sensorfw.so` (`qtsensors-plugins`) → `sensorfwd`
+  (`sensorfw`) → hybris-hrm (`sensorfw-hybris-hal-plugins`). Alle Pakete
+  sind laut `watch-packages.txt` bereits im Image; das Rezept nennt sie
+  trotzdem als `RDEPENDS`, `DEPENDS += qtsensors` +
+  `find_package(Qt6 Sensors)` sorgen für die Build-Abhängigkeit. Kein
+  ANT+/BLE.
+  * **Steuerung** (`main.qml`): `hrWanted` = Play **und** in den
+    Einstellungen eingeschaltet — die eigentliche Bedingung. `hrSampling`
+    ist das, was der Sensor bekommt (`active: app.hrSampling`): bei
+    kontinuierlicher Messung während der ganzen Play-Phase, bei „ein Mal pro
+    Minute“ nur während des offenen Fensters `hrWindow`. Alle Zustände
+    werden von `applyHrMeasurement()` aus den Startbedingungen neu
+    abgeleitet (Play/Pause, gespeicherte Einstellungen, Fenster zu/auf) —
+    jede Änderung einer Bedingung muss dort hindurch.
+  * **Ein Mal pro Minute:** das Fenster öffnet sich zum Anfang jeder
+    Wanduhrminute (dieselbe Minute-Rasterung wie der Verlauf in `hr.js`),
+    die Verzögerung wird bei jedem Trigger neu zum nächsten Minutenanfang
+    berechnet (kein Driften); nach 30 s ohne gültigen Wert schließt es
+    wieder, die Minute entfällt. (r1 hatte 15 s — zu kurz, gemessen am
+    Gerät: 13,4–16,3 s bis zum ersten Wert.)
+  * **Anzeige-Regeln** (r3, nach dem ersten Handgelenk-Test): Die Zeile ist
+    sichtbar, solange die Messung in den Einstellungen eingeschaltet ist —
+    auch in der Pause. Das Herz ist **rot nur, solange der Sensor gerade
+    misst** (`hrSampling`: kontinuierlich die ganze Play-Phase, einmal pro
+    Minute nur während der Fenster), sonst grau. Der Wert: „--“ bis zum
+    ersten Wert einer Play-Phase (bei Play und beim Einschalten während der
+    Navigation zurückgesetzt), sonst der letzte Wert — farbig nach Zone,
+    solange er aktuell ist (15 s / 150 s) **und** navigiert wird; in der
+    Pause grau wie die Höhe. Beim Verlassen der Kartenseite wird der Wert
+    zurückgesetzt. Herz und Schrift seit r3 in `l(6.5)` (vorher 5.5 / 6).
+  * **Logik** in `hr.js` (rein, getestet): ein Wert pro Minute,
+    kontinuierlich der gerundete Mittelwert; bei Pause/Speichern wird die
+    angefangene Minute festgehalten, weitere Messungen derselben Minute
+    werden **gewichtigt zusammengeführt** (sonst ginge bei einer Pause von
+    wenigen Sekunden der erste Teil der Minute verloren). Werte ohne
+    Messwert und über 250 bpm zählen nie.
+  * **Grenzen / noch zu prüfen:** Am Gerät bestätigt (13.12., Harness
+    `tests/watch/hrmcheck.cpp`): `sensorfw.hrmsensor` wird gefunden,
+    startet fehlerfrei und liefert am Handgelenk 95–100 bpm (Genauigkeit
+    Low → Medium → High). Offen ist der Praxistest der App selbst (Journal:
+    `heart rate sensor on`, `heart rate minute N bpm`). HFmax folgt der
+    Tanaka-Formel (208 − 0,7 × Alter), die Zonen sind in ganzen Prozenten
+    mit Rundung ausgewertet (58–68 % blau usw., lückenlos). Der Verlauf
+    wird seit 1.8.0 auf der Abschlussseite ausgewertet: gewichteter
+    Mittelwert (Minuten nach Zahl der Messungen gewichtet, `HR.avgWeighted`),
+    Maximum und **Kalorien nach Keytel** (`hr.js kcalPerMinute`, Keytel et
+    al. 2005, J Sports Sci 23(3), die Varianten **ohne VO2max**: Männer
+    EE (kJ/min) = −55,0969 + 0,6309·HF + 0,1988·kg + 0,2017·Alter, Frauen
+    EE = −20,4022 + 0,4472·HF − 0,1263·kg + 0,07471·Alter; kcal = kJ/4,184).
+    **Jede gespeicherte Minute des Verlaufs zählt als eine Minute mit ihrem
+    Wert** (kontinuierlich: der Minutenmittelwert; einmal pro Minute: die
+    Messung); Minuten ohne Messwert kosten nichts; eine durch Pause
+    abgebrochene Minute zählt als ganze (höchstens eine pro Pause).
+    Geschlecht, Alter und Gewicht (+ Ausrüstung, wie eingetragen) kommen aus
+    den Einstellungen beim Beenden der Wanderung. Nie negativ (die
+    Männerformel wird unterhalb von etwa 80 bpm bei leichtem Körper
+    negativ), Werte ohne Messwert und Artefakte zählen nie. Beispiel
+    (Logiktest): männlich, 75 kg, 40 Jahre, 120 bpm → 43,59 kJ/min =
+    10,42 kcal/min. War die Messung nur zeitweise an, erfasst der Wert nur
+    diesen Zeitraum.
 
 * **Keep-alive über Display-aus (seit 1.4.12: nur noch der Launcher-Patch):**
   lipstick schließt die oberste App 5 s nach Display-aus
@@ -490,14 +990,17 @@ tests/host/run.sh     # erwartet: "SMOKE ALL PASSED"
   lokalen Socket; eine zweite Instanz bittet sie zum Beenden und wartet
   (3 s, dann SIGTERM), bevor ihr eigenes Fenster entsteht. Die alte Instanz
   schließt dabei sauber (GPS-Stopp); die neue startet an der Trackliste.
-* **GPS-Dienst braucht r9** (seit App 1.4.7): Der MTK-GPS-Stopp der Pike
+* **GPS-Dienst braucht r10** (seit App 2.3.0; r9 genügte seit App 1.4.7): Der MTK-GPS-Stopp der Pike
   konnte die Hauptschleife des Provider-Prozesses blockieren — nach jedem
   Stopp mit vorherigem Fix blieb er als Zombie, und jeder spätere
   GPS-Start lief ins Leere („draußen kein Empfang", 25-s-Hänger der App
   nach einem Trackwechsel). `geoclue-provider-hybris-hal` r9 stoppt auf
   einem Helfer-Thread, beendet nach dem Stopp den Prozess (der nächste
   Start aktiviert ihn frisch per D-Bus) und hat einen Wachhund für die
-  Hauptschleife. Im Dist-Ordner liegen App und Provider passend zusammen.
+  Hauptschleife. r10 ersetzt außerdem unwahrscheinliche Zeitstempel der HAL
+(mehr als 60 s von der Systemuhr entfernt — auf der M600 1 h voraus)
+durch die Systemuhr (Patch `0006`, siehe „Zeitstempel aus der HAL-Uhr“).
+Im Dist-Ordner liegen App und Provider passend zusammen.
 * **Statistik-Definitionen** (`src/qml/stats.js`): Alles beginnt mit dem
   ersten „on track“-Fix der Wanderung (≤ 10 m zum Track). dessen Startpunkt
   ist die **früheste Trackposition innerhalb des 10-m-Radius** (projiziert
@@ -507,7 +1010,10 @@ tests/host/run.sh     # erwartet: "SMOKE ALL PASSED"
   8 m) diejenige mit dem kleinsten Abstand zur letzten Position genommen
   (kein Zurückspringen am Rundungsschluss). *Bis Ziel* und *Restzeit*
   rechnen nur mit der Strecke ab dem Startpunkt, nie mit dem davor
-  liegenden Teil des Tracks. *Gegangen* ist
+  liegenden Teil des Tracks. Vor dem ersten „on track“-Fix (oder ohne
+  Position) zeigt *Bis Ziel* seit 1.8.0-r2 die **Gesamtstrecke** des
+  Tracks (`Stats.remainingOrTotal`) — die Tour liegt dann komplett vor
+  einem; „--“ nur ohne Track. *Gegangen* ist
   ein Odometer über die auf den Track projizierte Position (nächstliegender
   Trackpunkt, Fortschritt entlang des Tracks); GPS-Zappeln unter 20 m wird
   nicht gezählt, Hin- und Rückweg zählen beide. *Bis Ziel* ist die
@@ -516,6 +1022,32 @@ tests/host/run.sh     # erwartet: "SMOKE ALL PASSED"
   Verbindungsstück). *Dauer* ist die Summe der Play-Zeit seit dem ersten
   „on track“ (Pausen zählen nicht). *Restzeit* = Reststrecke /
   Durchschnittstempo, erst ab 50 m gegangen und 60 s Dauer (sonst „--“).
+  *Ø Tempo* (seit 1.8.0) = gegangene Meter × 3600 / Spielzeit in ms
+  (`Stats.speedKmh`, Pausen ausgeschlossen), „x,x km/h“, „--“ vor dem
+  Statistikstart. *„+ Hm ↑/↓“* (seit 1.8.0) = die **noch zu
+  absolvierenden Höhenmeter** ab der projizierten Trackposition bis zum
+  Ziel, aus den `<ele>`-Werten der GPX-Punkte (`gpx.js elevationProfile/
+  elevationAt/elevationFrom`): Änderungen zwischen Trackpunkten zählen erst,
+  wenn sie die **Schwelle von 10 m** (`GPXJS.ELE_THRESHOLD_M`, Wunsch des
+  Nutzers) vom letzten gezählten Niveau überschreiten — das wird dann das
+  neue Bezugsniveau (GPS-Aufzeichnungen wackeln pro Punkt um einige Meter,
+  eine einfache Summe bläht die Zahl um ein Vielfaches auf; Logiktest: ±3 m
+  Rauschen auf flachem Boden → 0 m mit, 12 m ohne Schwelle). Der Rest am
+  Ende (unter der Schwelle) wird ebenfalls angerechnet, damit **↑ − ↓ immer
+  die Nettodifferenz** des Abschnitts ist (Starthöhe + ↑ − ↓ = Zielhöhe).
+  Lücken zwischen `<trkseg>`-Segmenten zählen wie bei `trackLengths` als
+  Verbindungsstück. **Basis ist die nächstliegende Tangente auf dem Track**
+  wie bei den anderen Werten (`main.qml trackAlong`: die Trackposition
+  jedes Fixes mit Evidenz, auch vor dem Statistikstart, beim Fortsetzen aus
+  dem Datensatz); ist der Track **mehr als 2 km entfernt** (oder gibt es
+  keine Position), wird der **ganze Track (Start – Ziel)** gerechnet
+  (Regel des Nutzers). **Aktualisiert wird nur beim Öffnen der
+  Statistikseite** (`refreshElevation` in `onStatsRequested`), nicht mit
+  jedem Fix. Ein Track ohne `<ele>`-Werte zeigt „--“. Die **Abschlussseite**
+  rechnet denselben Weg für den **zurückgelegten Abschnitt** (von der
+  Startposition der Wanderung bis zur Endposition auf dem Track;
+  Nutzerentscheidung), die GPX wird dafür erneut gelesen, wenn der Track
+  nicht mehr geladen ist (Beenden von der Trackliste).
   Die Statistik ist Teil des Wanderungs-Datensatzes (seit 1.5.0, Schlüssel
   `hike` in den QSettings): alle 5 Minuten, bei Display-aus, Pause, beim
   Verlassen der Kartenseite und beim Beenden der App gesichert; beim

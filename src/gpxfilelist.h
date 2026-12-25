@@ -70,6 +70,22 @@ public:
     /*! Reads a file as UTF-8 text. Returns a null string on error. */
     Q_INVOKABLE QString readTextFile(const QString &path) const;
 
+    /*! Deletes a track file (2.0.0: the trash icon of the track list, after
+     *  the question). Only regular files named *.gpx/*.GPX that lie
+     *  DIRECTLY inside one of the search directories are removed --
+     *  anything else (other folder, other extension) is refused. The list
+     *  is rescanned. Returns whether the file was removed. */
+    Q_INVOKABLE bool deleteTrack(const QString &path);
+
+    /*! Writes a text file atomically (QSaveFile; 2.0.0: the GPX of a
+     *  recorded track). Returns false when it could not be written. */
+    Q_INVOKABLE bool writeTextFile(const QString &path, const QString &text) const;
+
+    /*! The folder a recorded track is saved to (2.0.0): the first of the
+     *  search directories that exists, otherwise $HOME/gpx (created on
+     *  demand); empty without a candidate. */
+    Q_INVOKABLE QString recordDir() const;
+
     /*! Small persisted values (QSettings) for the QML side, e.g. the hike
      *  statistics that must survive the app being closed by lipstick
      *  (stock launcher without the keep-resident patch) or a crash. */

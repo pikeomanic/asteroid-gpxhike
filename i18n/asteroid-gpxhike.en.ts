@@ -127,5 +127,89 @@
         <source>Save the changes?</source>
         <translation>Save the changes?</translation>
     </message>
+    <message id="id-stat-ascent">
+        <source>Ascent</source>
+        <translation>Ascent</translation>
+    </message>
+    <message id="id-stat-descent">
+        <source>Descent</source>
+        <translation>Descent</translation>
+    </message>
+    <message id="id-stat-avgspeed">
+        <source>Avg speed</source>
+        <translation>Avg speed</translation>
+    </message>
+    <message id="id-stat-avghr">
+        <source>Avg HR</source>
+        <translation>Avg HR</translation>
+    </message>
+    <message id="id-stat-maxhr">
+        <source>Max HR</source>
+        <translation>Max HR</translation>
+    </message>
+    <message id="id-stat-calories">
+        <source>Calories</source>
+        <translation>Calories</translation>
+    </message>
+    <message id="id-title-app">
+        <source>GPXHike</source>
+        <translation>GPXHike</translation>
+    </message>
+    <message id="id-title-select">
+        <source>Track selection</source>
+        <translation>Track selection</translation>
+    </message>
+    <message id="id-reverse">
+        <source>reverse</source>
+        <translation>reverse</translation>
+    </message>
+    <message id="id-record-track">
+        <source>Record track</source>
+        <translation>Record track</translation>
+    </message>
+    <message id="id-delete-track-question">
+        <source>Delete track %1 from the watch?</source>
+        <translation>Delete track %1 from the watch?</translation>
+    </message>
+    <message id="id-delete-hike-track">
+        <source>This track belongs to the running hike - end the hike first</source>
+        <translation>This track belongs to the running hike - end the hike first</translation>
+    </message>
+    <message id="id-end-record-question">
+        <source>Do you want to end the recording now?</source>
+        <translation>Do you want to end the recording now?</translation>
+    </message>
+    <message id="id-resume-record-question">
+        <source>Do you want to continue the recording %1?</source>
+        <translation>Do you want to continue the recording %1?</translation>
+    </message>
+    <message id="id-record-summary">
+        <source>Recording finished</source>
+        <translation>Recording finished</translation>
+    </message>
+    <message id="id-record-save-error">
+        <source>The recording could not be saved</source>
+        <translation>The recording could not be saved</translation>
+    </message>
+    <message id="id-settings-pack">
+        <source>Backpack / gear weight</source>
+        <translation>Backpack / gear weight</translation>
+    </message>
+    <message id="id-settings-from-fitbase">
+        <source>Personal data from asteroid-fitbase</source>
+        <translation>Personal data from asteroid-fitbase</translation>
+    </message>
+    <message id="id-settings-body-weight">
+        <source>Body weight</source>
+        <translation>Body weight</translation>
+    </message>
+    <message id="id-start-tour">
+        <source>Start tour</source>
+        <translation>Start tour</translation>
+    </message>
+    <message id="id-detail-distance">
+        <source>Total distance</source>
+        <translation>Total distance</translation>
+    </message>
 </context>
 </TS>

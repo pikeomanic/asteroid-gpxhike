@@ -33,13 +33,25 @@ Item {
         return page
     }
 
-    function popLayer() {
+    // The real LayerStack's pop(layer): removes exactly this layer without
+    // an animation (2.1.0: the detail page makes room for the navigation
+    // page). Without an argument: the top one.
+    function pop(layer) {
         if (layers.length === 0)
             return null
-        var page = layers.pop()
+        if (layer === undefined || layer === null)
+            layer = layers[layers.length - 1]
+        var idx = layers.indexOf(layer)
+        if (idx < 0)
+            return null
+        layers.splice(idx, 1)
         layers = layers
         currentLayer = layers.length > 0 ? layers[layers.length - 1] : null
-        page.destroy()
-        return page
+        layer.destroy()
+        return layer
+    }
+
+    function popLayer() {
+        return pop(layers.length > 0 ? layers[layers.length - 1] : null)
     }
 }

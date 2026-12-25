@@ -1,10 +1,207 @@
 # Projektstatus asteroid-gpxhike
 
+> Stand: 25.12.2026, 18:25 — **2.3.0-r1 + Provider r10 AUF DER UHR INSTALLIERT** (Uhr 1, adb 75675600C31D621E,
+> 18:19; App `asteroid-gpxhike_2.3.0-r1_armv7vehf-neon.ipk` 419 378 B, md5 4ac3a0bf…, `/usr/lib/asteroid-gpxhike.so`
+> 1 443 592 B md5 da77f9fd… = IPK; Provider `geoclue-provider-hybris-hal_+git0+6d13f89535-r10_armv7vehf-neon.ipk`
+> 82 396 B, md5 1b2cec5c…, `/usr/libexec/geoclue-hybris` md5 18b00a27… = IPK; `opkg install` beider als Upgrade
+> 1:2.2.0-r1 → **1:2.3.0-r1** und r9 → **r10**; Nutzer-Konfiguration unverändert md5 70d93297…, kein Resume-Flag;
+> Dist `~/asteroidos/gpxhike-dist/` + `C:\Users\Heino\gpxhike-dist` (2.2.0-r1 und r9 dort ersetzt), verify.sh ok;
+> Builds: Provider 2862 Tasks, App 3227 Tasks (clean), beide 0 Warnungen; **Tests: Logik 426/426 (+12), Smoke
+> 421/421 (+20)** — Abschnitt „25.12.2026 — 2.3.0“ unten). **GPX `Runde-Weissquelle_97930.gpx` (deine-berge.de,
+> 210 Punkte, 1 Segment) liegt auf der Uhr** `/home/ceres/gpx/` (md5 4a4d4666… = Downloads, ceres:ceres 644).
+> **Headless-Ladetest sauber (18:19:23, PID 20449):** `translations: locale "de_DE" loaded`, `layers = 0 (track list)`,
+> fitbase (HFmax 170, Ruhepuls 48), `started, lastTrack = …Testrunde-GPXHike.gpx`, `settings loaded: unit metric | hr
+> true continuous`, keine QML-Fehler; Testinstanz per `systemctl --user stop` beendet, Provider r10 einmal per
+> `systemctl --user start` gestartet (`uid=1000 … bus connected=1`, sauber) und gestoppt, `ps` leer, `/tmp` leer.
+> Der Nutzer startet die App selbst.
+> **Drei Wünsche vom 25.12. (abend) umgesetzt:** (1) **Reverse-Modus geprüft**: der Track wird beim Laden physisch
+> umgedreht (`gpx.js reverseTrack`), Abzweigpunkte/Seite/Entfernung/Ziel gehören zur Laufrichtung — kein Code nötig;
+> jetzt mit Logiktest (umgedrehter Track) und Smoke-Test (Wanderung auf dem umgedrehten Testtrack: Abzweigung als
+> **Rechts**, Flagge bis zum alten Start). (2) **Zielflagge**: kein Abzweig mehr voraus → siebtes Symbol `finish`
+> (Mast + Winkelhahn, `TurnIcon.qml`) mit der **Entfernung bis zum Ziel** (`turnalert.js goalAhead`, fmtAhead, bis
+> „0 m“ am Ziel); Zeile damit on track während der ganzen Navigation sichtbar. (3) **Zeitstempel der HAL** (aus der
+> GPS-Analyse: `age = -3608 s`): App-seitig neue reine `fixstamp.js` (old/older/repeat; ein Fix auf der Systemuhr
+> wird genommen, auch wenn sein Stempel „älter“ ist als der eines vorausgestempelten — bis 2.2.0 wäre dann alles
+> bis zu einer Stunde gefallen; Journal `fix timestamps ahead of the system clock by N s (HAL clock) -- accepted`)
+> und an der Wurzel **Provider r10** (Patch 0006: Stempel > 60 s von der Systemuhr entfernt → Systemuhr).
+> **Nicht auf der Uhr prüfbar (drinnen):** der Provider-Patch live (kein Fix drinnen; beim nächsten Draußen-Test darf
+> `fix timestamps ahead …` im Journal **nicht mehr** auftauchen, `age = -3608` auch nicht), Buzz 12 m, Symbole auf
+> der Pike. Vorschau der sieben Symbole: `C:\Users\Heino\gpxhike-shots\turnicons-host-2.3.0-flag.png`.
+> **Nächster Schritt:** Nutzer-Test Draußen (Liste „Am Handgelenk zu prüfen (2.3.0-r1)“), danach Journal ziehen
+> (`journalctl … | grep gpxhike`, ohne `--user`). Commit erfolgt in dieser Sitzung (Wunsch des Nutzers).
+>
+> ---
+>
+> Zuvor 25.12.2026, 16:05 — **2.2.0-r1 AUF DER UHR INSTALLIERT** (Uhr 1, adb 75675600C31D621E, 16:03; IPK
+> `asteroid-gpxhike_2.2.0-r1_armv7vehf-neon.ipk`, 415 988 B, md5 3e912e3e…, `.so` auf der Uhr 1ce7ffec… = IPK;
+> `opkg install`-Upgrade von 1:2.1.0-r1, Nutzer-Konfiguration unverändert md5 70d93297… (`lastTrack =
+> Testrunde-GPXHike.gpx`, keine laufende Wanderung); liegt in `~/asteroidos/gpxhike-dist/` und
+> `C:\Users\Heino\gpxhike-dist` (2.1.0-r1 dort ersetzt), verify.sh ok; Build 3227 Tasks grün, 0 Warnungen;
+> **Tests: Logik 414/414 (+15), Smoke 401/401 (+44)** — Abschnitt „25.12.2026 — 2.2.0“ unten).
+> **Headless-Ladetest sauber (16:03:35):** `translations: locale "de_DE" loaded - English fallback loaded`,
+> `layers = 0 (track list)`, fitbase (HFmax 170, Ruhepuls 48), `settings loaded: unit metric | hr true continuous`,
+> `started, lastTrack = /home/ceres/gpx/Testrunde-GPXHike.gpx`; keine QML-Fehler, keine Fortsetzen-Frage;
+> Testinstanz per `systemctl --user stop` beendet, `ps` leer, kein Resume-Flag, IPK aus /tmp entfernt. Der Nutzer
+> startet die App selbst.
+> **Zwei Wünsche vom 25.12. auf Basis der Abzweig-Warnung (1.9.0, vom Nutzer getestet) umgesetzt:**
+> (1) **Vibrationshinweis 12 m vor** der Abzweigung statt 5 m (`turnalert.js AHEAD_M`; Wunsch 10–15 m; bei
+> Display-aus fängt das 12-m-Fenster die Abzweigung meist schon mit dem Fix davor). (2) **Anzeige des nächsten
+> Abzweigs** auf der Kartenseite: klein **unter der Genauigkeit „± N m“**, gleiche Schrift/Größe, rechtsbündig —
+> **Symbol + Entfernung** (ganze Meter bis 100 m, 10-m-Schritte, ab 1 km „1.2 km“; imperial ft/mi). Sechs Symbole
+> (`TurnIcon.qml`, Canvas wie das Bergsymbol): vertikale Linie = Gehrichtung, Abzweiglinie daraus **schräg nach
+> oben (leicht, ~45°), zur Seite (90°) oder schräg nach unten (scharf, > 135°)**, je links/rechts; gewählt nach
+> dem Winkel des Abzweigpunkts (`kindOf`: leicht < 67,5°, normal < 135°, scharf ab 135°), Seite relativ zur
+> Gehrichtung. **Nur „on track“ mit aktuellem Fix** (sonst Pause/off track/> 10 m/kein Fix/Timeout/kein Abzweig
+> → nichts). Hysterese 5 m hinter der Abzweigung („0 m“) gegen Flackern. Keine neuen Texte. Neue Datei
+> `TurnIcon.qml`; `nextTurn/distanceAhead/kindOf` in `turnalert.js`, `fmtAhead` in `units.js`.
+> **Nicht auf der Uhr geprüft** (nur headless geladen; Kartenseite mit der neuen Zeile nur im Host-Smoke-Test
+> mit derselben Qt-Version): Lesbarkeit der Symbole auf der eckigen Pike mit echter Schrift, Buzz-Abstand 12 m
+> draußen, Flackerfreiheit an der Abzweigung.
+> **Nächster Schritt:** Nutzer-Test am Handgelenk/Draußen (Liste „Am Handgelenk zu prüfen (2.2.0-r1)“ unten),
+> danach Journal ziehen (`journalctl … | grep gpxhike`, ohne `--user`): `turn alert: … N m ahead` mit N ≈ 8–12
+> bei Display-an, `track turns` beim Laden.
+>
+> ---
+>
+> Zuvor 23.12.2026, 15:12 — **2.1.0-r1 AUF DER UHR INSTALLIERT** (Uhr 1, adb 75675600C31D621E, 15:09; IPK
+> `asteroid-gpxhike_2.1.0-r1_armv7vehf-neon.ipk`, 404 626 B, md5 33fd916b…, `.so` auf der Uhr 00230fce… = IPK;
+> `opkg install`-Upgrade von 1:2.0.0-r1, Nutzer-Konfiguration unverändert md5 d541f8c6…; liegt in
+> `~/asteroidos/gpxhike-dist/` und `C:\Users\Heino\gpxhike-dist` (2.0.0-r1 dort ersetzt), verify.sh ok;
+> Build 3227 Tasks grün, 0 Warnungen; **Tests: Logik 399/399, Smoke 357/357 (+17)** — Abschnitt „23.12.2026 — 2.1.0“ unten).
+> **Headless-Ladetest sauber (15:09:22):** `translations: locale "de_DE" loaded - English fallback loaded`,
+> `layers = 0 (track list)`, fitbase erkannt (`personal data from asteroid-fitbase | sex male | age 55 | weight 86
+> (body 76 + pack 10) | HFmax 170 | resting HR 46`), `lastTrack = Testtour-Estia.gpx`; keine QML-Fehler,
+> Testinstanz beendet (`ps` leer), IPK aus /tmp entfernt. Der Nutzer startet die App selbst.
+> **Sechster Wunsch (23.12., nach dem 2.0.0-Handgelenkstest) umgesetzt — Detailseite:** Antippen eines Tracks
+> startet ihn nicht mehr, sondern öffnet `TrackDetailPage.qml` eine Ebene rechts: Pfeil zurück oben links (oder
+> Randwisch), Papierkorb oben rechts (48 px, Löschfrage über der Seite, Ja → Datei weg und zurück zur Liste),
+> Dateiname zwei Zeilen, **Gesamtstrecke** (nach dem Einschieben geparst, 300 ms), Schalter **reverse** (jetzt pro
+> Track für die Sitzung, bei laufender Wanderung auf diesem Track gesperrt und auf ihrer Richtung), unten
+> **„Tour starten“** → Detailseite weicht, Karte liegt wie zuvor auf der Liste (Wisch zurück → Liste mit
+> Stop-Button). Liste ohne Schalter und Papierkörbe. 2 neue Texte × 9 Kataloge (52).
+> **Nicht auf der Uhr geprüft** (nur headless geladen): Detailseiten-Geometrie mit echten Katalogtexten auf der
+> eckigen Pike (`hasRoundScreen` = false, Pitfall 18 — im Host-Test nur rund geprüft), Treffflächen von Pfeil/
+> Papierkorb/„Tour starten“ im echten Stil, Pop-then-Push-Übergang beim Start (im echten LayerStack: die Karte
+> schiebt sich über die Liste, nicht über die Detailseite), Parse-Dauer eines langen GPX (meine-wanderung, 251 KB).
+> **Nächster Schritt:** Nutzer-Test am Handgelenk (Liste „Am Handgelenk zu prüfen (2.1.0-r1)“ unten), danach
+> Journal ziehen (`journalctl … | grep gpxhike`, ohne `--user`): `opening the details of`, `details: <Name> total`,
+> `layers = 1 (detail page on top)`, `details closed`, `track deleted`, `reverse on/off`.
+>
+> ---
+> **2.0.0-r1 (13:34 installiert, vom Nutzer getestet):** fünf Wünsche vom 22./23.12. — (1) **Titelleiste** (Launcher-Symbol +
+> „GPXHike“, darunter „Trackauswahl“); (2) **„reverse“** (gehört ab Play zur Wanderung); (3) **Papierkorb je Track**
+> mit Nachfrage (C++ `deleteTrack` nur für `.gpx` direkt im Track-Ordner; Track der laufenden Wanderung verweigert);
+> (4) **„Track aufzeichnen“** → **Aufzeichnungsmodus** mit eigener Seite `RecordPage.qml` (Uhrzeit, Strecke,
+> vergangene Zeit, Höhe; Play/Pause + Stop unten, SAT/Puls rechts oben), `record.js` (Punkte nur mit Evidenz, je 4 m
+> oder einmal pro Minute stehen, neues `<trkseg>` nach Pause/Lücke/Sprung), Ende → GPX `<jjjj-MM-tt_hhmmss>.gpx` +
+> Zusammenfassung + Fortsetzen-Frage; mit Display aus GPS 2 s; eine Sitzung zur Zeit;
+> (5) **asteroid-fitbase**: `FitbaseBridge` — Geschlecht/Alter/Körpergewicht von dort, diese App behält
+> Längeneinheit, Herzfrequenz an/aus + Rate und **„Rucksackgewicht / Ausrüstung“** (Standard 10 kg, addiert — Keytel);
+> beendete Wanderungen und Aufzeichnungen landen als Workout `hike` in `~/.asteroid-workouts/`.
+> Nicht auf der Uhr geprüft: Aufzeichnung mit echtem GPS (4 m bei 2 Hz), GPX in `~/gpx/`, Workout-Datei.
+> **Vorangehend (19.12., 1.9.0):** tatsächlich gegangene Strecke, echte Höhenmeter, Abzweig-Warnung, Fuß/Meilen.
 > ⚠️ **Draußen-Tests: Ich bin dabei NICHT live dabei** (Nutzer, 13.12.: das USB-Kabel ist zu kurz für die
 > ADB-Verbindung). Draußen-Test → danach Uhr ran, **Journal von der Uhr ziehen** (`journalctl … | grep gpxhike`,
 > ohne `--user`, Pitfall 33) und auswerten; nichts per adb streamen. Das gilt für jeden Praxistest.
 >
-> Stand: 13.12.2026, 13:45 — **1.5.2 eingefroren (Tag `v1.5.2`, Release-Ordner `~/asteroidos/releases/
+> Stand: 19.12.2026, 14:05 — **1.9.0-r1 AUF DER UHR INSTALLIERT (IPK 317 860 B, md5 34e3c7c3…, `.so` 87f47a33… = IPK;
+> Haupt-Dist + Windows-Dist = r1, verify.sh ok; Headless-Ladetest sauber: `settings loaded: unit metric | hr true
+> continuous | … age 55 … HFmax 170`, `unfinished hike found: /home/ceres/gpx/meine-wanderung.gpx` — der
+> Nutzer-Datensatz (Statistik nie gestartet) liegt unverändert auf der Uhr → Fortsetzen-Frage beim nächsten Start;
+> keine Nutzer-Instanz lief, Testinstanz beendet, IPK aus /tmp gelöscht — der Nutzer startet die App selbst).**
+> **Drei Wünsche vom 19.12. umgesetzt, alle ohne zusätzlichen Sensor und ohne höheren GPS-Takt (kein messbarer
+> Akku-Effekt):** (1) „Gegangen" ist die **tatsächlich gegangene Strecke** — `stats.js` zählt jetzt einen
+> Kilometerzähler über die GPS-Fixes mit Evidenz (Schritt ab 8 m, mit grobem Fix bis 30 m; Steh-Drift < 0,3 m/s und
+> Sprünge > 7 m/s zählen nicht; nach Pause/ohne Evidenz setzt der nächste Fix nur den Anker), nicht mehr die Strecke
+> entlang der Trackprojektion (Totband 20 m bis 1.8.0); Umwege und Rückweg zählen. Die „+ Hm ↑ | + Hm ↓" der
+> **Abschlussseite sind die tatsächlich absolvierten Höhenmeter**: Schwellenverfahren 10 m über die `<ele>`-Höhe des
+> Tracks an der projizierten Position jedes Fixes (`elevationAt`) — bewusst nicht die GPS-Höhe (rauscht ±5–10 m,
+> würde die Hm aufblähen); der Rückweg zählt; der Rest unter der Schwelle wird am Ende angerechnet (↑ − ↓ =
+> Nettohöhenunterschied); Sprünge der Projektion (> 60 m, Serpentinen) und Strecken ohne Daten starten neu auf dem
+> neuen Niveau; Datensatz-Felder `eleUp/eleDown/eleRef/eleLast`, Alt-Datensätze (≤ 1.8.0) fallen auf den
+> zurückgelegten Abschnitt zurück. Die Statistikseite zeigt weiter die **noch** zu absolvierenden Hm (unverändert).
+> (2) **Abzweig-Warnung** (`turnalert.js`, neu): Die markanten Änderungen der Hauptrichtung werden **einmal pro Track
+> beim Laden** bestimmt — Richtung vor und nach jedem Stützpunkt als Peilung über je 30 m (Sehne): ein gewundener
+> Naturpfad zickzackt ständig, seine Hauptrichtung (Sehne) bleibt aber — eine Abzweigung dreht beide Sehnen um
+> mehr als 45° gegeneinander (Nachhaltigkeit); benachbarte Punkte einer Abzweigung = ein Abzweigpunkt (größter
+> Winkel), Abzweigungen < 25 am Stück = eine Entscheidung, Randzonen 30 m Anfang/Ende entfallen. Pro Fix mit
+> Evidenz und on track (≤ 10 m): Abzweigpunkt ≤ 5 m voraus oder zwischen zwei Fixes passiert → **ein** kurzer
+> `notif_normal`-Buzz (~300 ms auf der Pike); einmal pro Punkt, Scharfstellen erst > 40 m entfernt ohne ihn zu
+> queren (Rückweg warnt wieder); Projektionssprünge, off-track-Phasen und Pause überbrücken nichts. Bei Display-aus
+> (10-s-Fixes ≈ 15 m) kommt der Buzz etwas verspätet — der GPS-Takt wird dafür bewusst nicht erhöht. Journal:
+> `gpxhike: track turns (main direction change > 45 deg, sustained 30 m): 2 111 m/162 deg, 228 m/72 deg` und
+> `gpxhike: turn alert: 162 deg right at 111 m along, 5 m ahead`. (3) **Längeneinheit „ft / mi"** (statt „yd / mi",
+> das keine Anzeige nutzte): alle Längen und Tempi von Karte, Statistikseite und Zusammenfassung über das neue
+> `units.js` (Abstand ganze Fuß, Maßstab 10-ft-Raster bis eine Meile, dann Meilen mit einer Nachkommastelle; Höhe,
+> ± Genauigkeit, Hm ganze Fuß; gegangen/Bis Ziel Fuß unter 1000 ft, dann Meilen mit zwei Nachkommastellen; Tempo
+> mph) — reine Formatierung, gerechnet wird weiter in Metern; **Zoom 150 ft / 1500 ft** statt 50 m / 500 m (≈ 45,7 /
+> 457 m). Neue Dateien `units.js`, `turnalert.js` (qml-Modul); keine neuen Texte, i18n unverändert. Rezept PV 1.9.0,
+> PR r1 (Workspace synchron), Build 3227 Tasks grün, **0 Warnungen**. **Tests: Logik 358/358 (+52), Smoke 267/267
+> (+22)** — der Logiktest fing beim Umschreiben von `stats.js` sofort einen echten Fehler (`onTrack` hatte die
+> „nur einmal starten"-Sperre verloren). **Offen: Praxistest am Handgelenk** (Gegangen/Hm gegen Führer-Angaben —
+> der Kilometerzähler schneidet enge Kurven um wenige Meter ab und kann bei GPS-Ausreißern im 10-s-Takt paarweise
+> falsche Schritte zählen; Buzz an Abzweigungen; ft/mi-Anzeigen; die r2-Kosmetik Zahnrad/Pfeil wird mitgetestet).
+> Zuvor 15.12.2026, 15:20 — **1.8.0-r2 AUF DER UHR INSTALLIERT (IPK 302 754 B, md5 8f024143…, `.so` bd299122… ; Haupt-Dist + Windows-Dist = r2, verify.sh ok; Headless-Ladetest sauber, keine QML-Fehler; keine Nutzer-Instanz lief, Testinstanz beendet, Uhr aufgeräumt).** Nutzer-Feedback zum Handgelenk-Test von r1: „(1) Zahnrad sitzt höher als der Pfeil links → angleichen. (2) ‚walked‘ unterhalb von ‚elapsed time‘; ‚to go‘ mit der Gesamtstrecke füllen, solange die Tour nicht gestartet ist oder keine anderen Informationen vorliegen. (3) Bug: Pfeil nach links und Zahnrad auf der Statistikseite funktionieren nicht, Wisch nach links funktioniert.“ **Ursache des Bugs:** das neue `Flickable` der Zeilen (`anchors.fill`) stand in der Datei NACH den beiden IconButtons und damit in der Stapelung ÜBER ihnen — es schluckte jede Berührung; der Kanten-Wisch kommt vom Kompositor, deshalb ging er. Der Smoke-Test rief `clicked()` direkt am Stub auf und konnte das nicht sehen. Fix: `z: 1` auf beiden Buttons + neuer z-aware Check `checkButtonsOnTop` (interaktives Element über einem Vorfahren des Buttons, das seine Mitte überdeckt → FAIL; auf Karten-, Statistik-, Einstellungs- und Abschlussseite) — **Gegenprobe ohne `z: 1` meldet „backButton under statsList z=0; settingsButton under statsList z=0“**. Zahnrad: gleiche Mittellinie wie der Pfeil und gleich weit vom Rand (`topMargin = cornerMargin + (48 − 38,4)/2`, `rightMargin` ebenso; ein `verticalCenter`-Anker lag im Host 0,2 px daneben — mit gebrochener Höhe, isoliert nachgestellt). Reihenfolge jetzt Dauer · Gegangen · Bis Ziel · + Hm ↑ · + Hm ↓ · Ø Tempo · Restzeit; **Bis Ziel = Gesamtstrecke bis zum Statistikstart** (`Stats.remainingOrTotal`), Dauer ebenfalls „--“ bis dahin (stand „0:00 h“, nie sichtbar zuvor). **Tests: Logik 306/306 (+1), Smoke 245/245 (+9, u. a. Statistikseite einmal vor Play).** Rezept PR r2 (Workspace synchronisiert), Build 0 Warnungen. **Offen: Praxistest r2 am Handgelenk** (v. a. Pfeil/Zahnrad auf der Statistikseite jetzt klickbar, Zahnrad auf Höhe, Bis Ziel vor Start). Zuvor 15.12.2026, 14:50 — **1.8.0-r1 AUF DER UHR INSTALLIERT (IPK 301 604 B, md5 9196547d…, `.so` ed4781ed… = IPK;
+> Haupt-Dist + Windows-Dist = 1.8.0-r1, verify.sh ok; Headless-Ladetest sauber: `translations: locale "en_GB" loaded - English fallback
+> loaded`, `settings loaded … hr true continuous … age 55 … HFmax 170`, `layers = 0 (track list)`, keine QML-Fehler, kein
+> Wanderungs-Datensatz → keine Fortsetzen-Frage; die Wayland-Zeilen „queue … destroyed while proxies still attached“ stehen
+> auch beim r3-Start von 13:26, bekannt und harmlos). Keine Nutzer-Instanz lief (ps leer vor dem Test), Testinstanz beendet,
+> Uhr aufgeräumt — der Nutzer startet die App selbst.** Auftrag (Nutzer, 15.12.): (1) Kosmetik: rotes/graues Herzsymbol etwas
+> größer, die Zahl daneben eine Stufe größer, das Zahnrad auf der Statistikseite etwas kleiner. (2) Statistikseite: noch zu
+> absolvierende Höhenmeter hoch „+ Hm ↑“ und runter „+ Hm ↓“, Basis die nächstliegende Tangente auf dem Track wie bei den
+> anderen Berechnungen, ist der Track mehr als 2 km entfernt der ganze Track (Start–Ziel), Aktualisierung nur beim Wechsel auf
+> die Statistikseite; außerdem die Durchschnittsgeschwindigkeit aus gewanderten Kilometern und Zeit. (3) Abschlussseite: gesamte
+> Höhenmeter auf- und ab, Durchschnittsgeschwindigkeit, durchschnittliche und höchste Herzfrequenz, Kalorienverbrauch in kcal
+> nach Keytel (ohne VO2max). **Rückfragen beantwortet:** Höhenmeter der Abschlussseite = **zurückgelegter Abschnitt** (Startposition
+> → Endposition der Wanderung auf dem Track, nicht der ganze Track); **Schwelle 10 m** gegen GPS-Rauschen. Umgesetzt: `gpx.js`
+> liest jetzt `<ele>` (Punkte `{lat, lon, ele}`) + `elevationProfile/elevationAt/elevationFrom` (Schwellenverfahren, ↑ − ↓ =
+> Nettodifferenz); `main.qml trackAlong` (projizierte Position jedes Fixes mit Evidenz, auch vor dem Statistikstart, beim
+> Fortsetzen aus dem Datensatz), `refreshElevation()` nur in `onStatsRequested`; Statistikseite mit 7 Zeilen (Gegangen, Bis Ziel,
+> + Hm ↑, + Hm ↓, Dauer, Ø Tempo, Restzeit) in einem Flickable (Pike: alles sichtbar, rund: scrollbar), Zahnrad l(16) = 38 px;
+> Abschlussseite mit 6 Zeilen (Dauer, Gegangen, Paar + Hm ↑|↓, Ø Tempo, Paar Ø Puls|Max Puls, Kalorien — `StatsRow` mit
+> `caption2/valueText2` und einstellbaren Größen), Keytel in `hr.js` (`kcalPerMinute/kcal`, je gespeicherte Minute 1 Minute,
+> gewichteter Mittel `avgWeighted`); Herz l(7.5), Wert l(7). 6 neue IDs × 9 Kataloge. Rezept PV 1.8.0, PR r1 (Workspace
+> synchronisiert, Clean-Build wegen i18n, 0 Warnungen). **Tests: Logik 305/305 (+34), Smoke 236/236 (+19)** — der Smoke-Test
+> fand einen echten Layout-Bug (Zeilen im 240-px-Flickable linksbündig, Pitfall 51); zwei Fehlschläge waren Test-Erwartungen
+> (Pitfall 52). **Offen: Praxistest am Handgelenk** (Statistikseite: + Hm-Werte plausibel gegen Führer-Angaben, Zielhöhe =
+> Starthöhe + ↑ − ↓; Abschlussseite: Kalorien grob plausibel; Pfeile ↑↓ und „Ø“ im Font der Uhr — Noto Sans sollte sie haben,
+> im Smoke nicht prüfbar). Nächster Schritt Richtung 2.0 unverändert: Längeneinheit in den Anzeigen.** Zuvor 13.12.2026, 17:30 — **1.7.0-r3 AUF DER UHR INSTALLIERT (IPK 276 724 B, md5 3762401f…, `.so` cc232797… = Build; Haupt-Dist +
+> Windows-Dist = r3, verify.sh ok).** **Erster Handgelenk-Test von r2 (Nutzer, 16:51–17:03): „Großteils funktioniert es, wie es
+> soll.“** Im Journal komplett nachvollziehbar: sauberer Start mit dem C++-Sensor (`settings loaded … HFmax 170`, keine
+> QML-Fehler), Herzfrequenz einmal/min = Wert 10 s nach jedem Fenster (87, 94, 81, 79, 81 bpm), kontinuierlich = ein
+> gespeicherter Wert pro Minute (75–96, später 94–108 bpm). **Zwei Wünsche → r3:** Herz und Schrift eine Stufe größer
+> (`l(6.5)`); Herz **ROT NUR, WÄHREND DER SENSOR MISST** (kontinuierlich: ganze Play-Zeit; einmal/min: nur in den
+> Fenstern), sonst grau — die Zeile bleibt dafür jetzt auch in der Pause sichtbar (letzter Wert grau, wie die Höhe).
+> **GPS-Meldung des Nutzers („komplett den Dienst eingestellt, kein Fix mehr“) war Empfang, nicht die App:** Der Empfänger
+> sah über die ganzen 12 Minuten nur 1–2 Satelliten mit 18–27 dBHz (kein Fix möglich), Provider-Start (`geoclue-hybris`,
+> Chip-Firmware MT6630) identisch zu den Sitzungen mit Fix am selben Tag (12:21–12:57: „5 of 12 in view, strongest 32“),
+> **keine GPS-Zeile der App seit 1.6.0 geändert** (Diff aller Hunks geprüft), Puls 75–96 = Ruhe → Test drinnen am
+> Schreibtisch, Uhr am Handgelenk. Bestätigung draußen (ohne Kabel) offen. Nutzer-Instanz (r2, navigiert weiter, Wanderung
+> „meine-wanderung“ läuft) unberührt → **App neu starten für r3.** Tests r3: Logik 271/271, Smoke 217/217 (+3). Nächster
+> Schritt Richtung 2.0: Längeneinheit in den Anzeigen.** Zuvor 16:25 — **1.7.0-r2 AUF DER UHR INSTALLIERT (IPK md5 aadd3295…, `.so` 13678f7b… = Build; Haupt-Dist und
+> Windows-Dist = r2, verify.sh ok; Sensor-Kette am Gerät verifiziert: `sensorfw.hrmsensor` liefert 95–100 bpm am Handgelenk).**
+> Zwei Mess-Ergebnisse vom Gerät sind eingearbeitet. **(a) r2: Der Sensor wird in C++ erzeugt (Kontext-Property `gpxHrSensor`) und
+> nie zerstört** — das Zerstören eines gestarteten `QHrmSensor` stürzt ab (Destruktor läuft durch, dann SIGSEGV am Ende von
+> `QObject::~QObject`; immer, ob aktiv oder gestoppt; nie gestartet = harmlos, nie zerstört = Exit 0). Ein in QML deklarierter
+> `HrmSensor{}` wäre bei jedem App-Ende nach einer Messung vom Engine-Teardown zerstört worden → Signal 11 statt Exit 0 und
+> `persistHike` im Wurzel-`onDestruction` verloren. **(b) Fenster „ein Mal pro Minute“ jetzt 30 s statt 15 s:** ein kalter Sensor
+> braucht 13,4–16,3 s bis zum ersten brauchbaren Wert (bpm 0 bei +0 s und +10 s, dann alle ~2 s; warm < 1 s). HFmax = 208 − 0,7 ×
+> Alter aus den Einstellungen (neu berechnet bei jedem Speichern und beim Start, `settings.hrMax`; 40 Jahre → 180). Gemessen
+> wird **nur** bei Play **und** in den Einstellungen eingeschalteter Messung (Ausschalten auch während der Wanderung stoppt
+> sofort, Pause stoppt wie GPS): kontinuierlich im Sensor-Takt mit sofortiger Anzeige, einmal pro Minute im 30-s-Fenster zum
+> Minutenanfang. Anzeige auf der Karte rechts über der Distanz: rotes Herz (`ios-heart`) + Schläge/min ohne Einheit, grau als Standard,
+> blau 58–68 % / grün 69–78 % / gelb 79–88 % / rot ab 89 % von HFmax, „--“ bis zum ersten Wert. Verlauf: ein Wert pro
+> Minute (kontinuierlich: Minutenmittel) im Wanderungs-Datensatz (`"hr"`, neues reines `hr.js`) — überlebt App-/Uhr-
+> Neustart, geht beim Fortsetzen weiter. Neu: `hr.js`; QtSensors seit r2 als C++-Bibliothek (`find_package(Qt6 Sensors)`, Link
+> `Qt6::Sensors`, Rezept `RDEPENDS qtsensors qtsensors-plugins sensorfw` — alles auf der Uhr; r1 hatte noch das QML-Modul).
+> Keine neuen Texte. **Tests: Logik 271/271 (+38), Smoke 214/214 (+40, Stub für den Kontext-Property-Stand-in) — der Smoke-Test
+> fand einen echten Bug (Folgefenster schalteten den Sensor nicht ein, Pitfall 44).** Builds r1/r2 sauber (0 Warnungen).
+> **r1 war 15:52–16:19 auf der Uhr** (QML-`HrmSensor`, 15-s-Fenster), seit 16:19 r2. Nutzer-Instanz (1.6.0, PID 9559, Kartenseite,
+> nicht navigierend) läuft unberührt weiter → **App einmal schließen und neu starten, dann ist 1.7.0-r2 aktiv** (Einstellungen dort:
+> HF an, einmal pro Minute, 55 Jahre → HFmax 170: blau ab 99, grün ab 117, gelb ab 134, rot ab 151). **Kein Headless-Ladetest
+> möglich** (Einzelninstanz hätte die Nutzer-App beendet) → ersten Start im Journal prüfen (QML-Fehler, `HrmSensor active = true`,
+> `heart rate minute`), und beim Schließen der App: `sending exit(0) … signal(0)` trotz laufender Messung. Nächster Schritt
+> Richtung 2.0: Längeneinheit in den Anzeigen.** Zuvor 13:45 — **1.5.2 eingefroren (Tag `v1.5.2`, Release-Ordner `~/asteroidos/releases/
 > asteroid-gpxhike-1.5.2/` + Windows-Kopie: Dist, Launcher-IPK, Quellarchiv, SHA256SUMS, BINARIES.md5 mit vier
 > Binärdateien, restore.sh). Darauf 1.6.0 (auf Uhr 1 installiert, Headless-Ladetest sauber): Einstellungsseite
 > hinter dem Zahnrad oben rechts auf der Statistikseite — Längeneinheit m/km | yd/mi; Herzfrequenzmessung /
@@ -122,6 +319,896 @@
 > durchgetestet: Start bei Play, Socket-Verbindung, Self-Exit bei User-Beenden, Relaunch nach lipstick-Kill im
 > Display-aus, Self-Exit ohne App). Vorher 1.4.1-r1 (Feedback-Runde: Track komplett sichtbar, Pfeil zur
 > Statistik, Statistik-Start/Stetigkeit). Logiktests 97/97, UI-Smoke-Test 71/71.**
+
+## ✅ 25.12.2026 (abend) — 2.3.0: Zielflagge, Reverse-Modus geprüft, Zeitstempel der HAL (Provider r10)
+
+### Nutzer
+- „Hast du daran gedacht, dass es auch bei einem Track im reverse Modus funktionieren muss?“
+- „Wenn kein Abbiegeereignis mehr auf der Tour liegt, kann als Symbol auch die kleine Zielflagge angezeigt werden,
+  zusammen mit der Distanz bis zum Ziel.“
+- „Du hattest noch Verbesserungsvorschläge auf Basis der GPS-Analyse – dort kamen Pakete mit einem falschen
+  Zeitstempel, die aber trotzdem aktueller als die vorhandenen waren. Falls du da noch Bedarf zur Optimierung
+  siehst, kannst du das gerne machen.“
+- „Ansonsten würde ich nach dem nächsten Build / install auf der Uhr erst einmal comitten. Kopiere mir bitte gleich
+  noch den GPX-Track Runde-Weissquelle_97930 auf die Uhr.“
+
+### (1) Reverse-Modus — Befund: funktioniert ohne Zusatzcode
+Beim Laden mit eingeschaltetem Schalter dreht `gpx.js reverseTrack` den Track physisch um (Segmente und Punkte);
+`trackLengths`, `turnAlert = TurnAlert.create(segments, lengths)`, `stats.progress` und „Bis Ziel“ rechnen alle auf
+der gedrehten Geometrie. Der Richtungssinn `state.dir` (aus der Fix-Bewegung) und die Seitenspiegelung `t.dir × dir`
+sind nur fürs *Zurücklaufen* auf einem Track nötig. Jetzt auch getestet: Logik (umgedrehter Track: aus „links bei
+120 m“ wird „rechts bei Länge − 120 m“, Ziel = Länge − Position) und Smoke (Fälle 193–205: Testtrack über den
+Schalter auf der Detailseite umgedreht, Wanderung darauf).
+
+### (2) Zielflagge (PV 2.3.0, PR r1)
+- `turnalert.js`: `FINISH = "finish"`, `goalAhead(state, along, totalM)` = Ende des Tracks in Gehrichtung
+  (`totalM − along`, rückwärts `along`), nie negativ, NaN ohne Position/Track.
+- `main.qml updateTurnAhead`: off track/ohne Position → klar; Abzweigpunkt voraus → Symbol + `distanceAhead`
+  (unverändert); sonst `turnKind = FINISH`, `turnAheadM = goalAhead(…, trackLength)`. Sichtbarkeitsregel der Zeile
+  unverändert (`navigating && fixReliable && isFinite`) → on track während der ganzen Navigation zu sehen.
+- `TurnIcon.qml`: `isFlag` (Kind „finish“), `branchDeg` 0; Mast im linken Drittel bis zur Unterkante, dreieckige
+  Fahne oben nach rechts (0,6 em × 0,45 em), Kontur wie die Linien (schwarz +0,8 px/+1,6 px). Vorschau auf dem
+  Host gerendert (`C:\Users\Heino\gpxhike-shots\turnicons-host-2.3.0-flag.png`, 64/32/16 px mit „82 m“/„350 m“):
+  eindeutig eine Flagge. `NavPage.qml` nur Kommentar.
+
+### (3) Zeitstempel der HAL — Ursache und zwei Schichten
+- **Befund aus dem Journal (10.–13.12.):** `ignoring stale fix, age = -3608 s` am Sitzungsanfang; Analyse: der HAL
+  stempelt mit `mktime()` über die UTC-Felder der NMEA-Sätze in der Zone des Provider-Prozesses (als `test_gps` ohne
+  TZ korrekt). Die Stempel waren vermutlich die **ganze Sitzung** 1 h (Sommer 2 h) voraus — negativ gemeldet wurde
+  nur, wenn eine Wiederholung desselben Sekundenstempels fiel. Solange alle Stempel dieselbe Uhr haben, ordnen sie
+  korrekt; riskant war der **Uhrwechsel** (z. B. Stempel wieder auf Systemuhr): `fixMs < lastFixTsMs` → *jeder* Fix
+  bis zu einer Stunde verworfen; westlich von UTC wären alle Stempel Stunden *hinter* der Systemuhr → `age > 2 min`
+  → gar kein Fix je angenommen. Das war der „Bedarf zur Optimierung“.
+- **App (Sicherheitsnetz):** neue reine `fixstamp.js`: `foreign(fixMs, now, maxAge)` = Stempel > maxAge vor der
+  Systemuhr; `reason(fixMs, now, last, lat, lon, maxAge)` → `""` | `"old"` (> 2 min) | `"older"` (älter als der
+  letzte angenommene am selben Takt) | `"repeat"` (gleiche Sekunde, gleiche Position). **Neu:** ist der Fix nach
+  Systemuhr frisch und der letzte angenommene `foreign`, zählt er nicht als „older“ → genommen, Anker wandert.
+  `main.qml`: `lastFix { ts, lat, lon, foreign }` statt dreier Properties; Log `ignoring stale fix (old|older|repeat),
+  age = N s` und einmalig pro Wechsel `fix timestamps ahead of the system clock by N s (HAL clock) -- accepted`
+  bzw. `… in step with the system clock again (were N s ahead)`.
+- **Wurzel — Provider `geoclue-provider-hybris-hal` r10** (bbappend PR r9 → r10, neuer Patch
+  `0006-implausible-fix-timestamps-take-system-clock.patch`, Repo + Workspace-Layer identisch): `setLocation()`
+  ersetzt nach dem GPS-Wochen-Rollover-Workaround einen Stempel, der mehr als `ImplausibleStampMs` = 60 s von
+  `QDateTime::currentMSecsSinceEpoch()` entfernt ist, durch die Systemuhr (plausible bleiben = Messzeitpunkt);
+  Debug-Zeile `Fix timestamp … is … ms from the system clock -- taking the system clock`. Damit stimmen die Stempel
+  für alle Konsumenten (geoclue, Qt-Plugin) mit `Date.now()` überein; die App-Regel schützt bei einem Stock-Provider.
+
+### Tests ✅
+- Logik `tests/gpxtest.qml`: **426/426 (+12)** — `FINISH`/`goalAhead` (vorwärts, rückwärts bei `dir −1`, am Ziel
+  und darüber 0, NaN), umgedrehter Track (`reverseTrack` eines segments-Track-Objekts: Abzweige bei Länge − 120 /
+  Länge − 60, „left“ → „right“, nächster Abzweig + Entfernung, Ziel), `fixstamp.js` (foreign-Grenze, erster Fix auch
+  1 h voraus, „old“ unabhängig vom letzten, „older“/„repeat“/neue Position in derselben Sekunde am Systemtakt,
+  am Fremdtakt, Uhrwechsel in beide Richtungen).
+- Smoke `tests/host/run.sh`: **421/421 (+20)** — `checkTurnSymbols` + Flagge (`isFlag`, Abzweig 0°, 20 × 16 px),
+  Seiten-Abbildung „finish“ + „2.5 km“, Fall 189 jetzt Flagge mit Länge − Position (statt „versteckt“); neu 193–205:
+  Reverse-Wanderung (Schalter auf der Detailseite, Start = altes Ziel; 14,3 m: Abzweigung 36 m als **right** 21 m,
+  20 m → „16 m“, 24 m → „12 m“; hinter dem letzten Abzweig (241,7 m) Flagge „22 m“ bis zum alten Start; am Ziel
+  „0 m“; Wanderung sauber beendet), Zeitstempel: Fix 1 h voraus angenommen (`lastFix.foreign`, Journal „ahead …
+  accepted“), zurück auf Systemuhr angenommen („in step … again“), Wiederholung („(repeat), age = 0 s“) und
+  älterer Stempel („(older), age = 5 s“) verworfen (`staleFixRejects` 1 → 2). **Stub liefert jetzt
+  Sekunden-Zeitstempel** wie das echte Plugin (`fromSecsSinceEpoch`), sonst könnte „repeat“ nur zufällig greifen.
+- Beim Testen gefunden (nur Testfehler, kein App-Fehler): `var` eines `case` ist im nächsten nicht sichtbar
+  (V4-Scope; alte Fälle legen das auf deklarierte `root`-Properties), dynamisch gesetzte Properties auf `root`
+  werden ohne Deklaration ignoriert, Reverse-Koordinaten erst westlich statt östlich des alten Starts
+  (lon 8.0010 = 71,5 m ost), Zählung +25 vor dem Lauf → +20 (Fall 197 hat keinen Check). Fallstricke 70–74.
+
+### Build ✅ / Install ✅
+- Rezept PV 2.3.0 / PR r1 + Kommentar, Workspace-Rezept identisch. Provider: bbappend `PR = "r10"` + Patch 0006
+  (Repo `yocto/appends/geoclue-provider-hybris-hal/` = Workspace-Layer), `bitbake geoclue-provider-hybris-hal`:
+  2862 Tasks, 20 neu, 0 Warnungen; IPK `geoclue-provider-hybris-hal_+git0+6d13f89535-r10_armv7vehf-neon.ipk`
+  82 396 B, md5 1b2cec5c405040a71e98f35119b8a4b6, `/usr/libexec/geoclue-hybris` md5 18b00a27…, `strings` enthält
+  „taking the system clock“. App: `bitbake -c clean asteroid-gpxhike && bitbake asteroid-gpxhike` (neue JS-Datei):
+  3227 Tasks, 0 Warnungen; IPK `asteroid-gpxhike_2.3.0-r1_armv7vehf-neon.ipk` 419 378 B, md5
+  4ac3a0bf4d29b26ab7dc0b2541be3bba, `/usr/lib/asteroid-gpxhike.so` 1 443 592 B md5 da77f9fdc0a7… (`fixstamp`
+  drin), 9 `.qm` unverändert. Dist Linux (11 IPKs) + Windows (12, dort liegt zusätzlich ein altes
+  `asteroid-gps-test` von 5.12., nicht angefasst): 2.2.0-r1 und r9 ersetzt, `verify.sh`: „OK“.
+- **Uhr 1 (25.12., 18:19):** vorher 1:2.2.0-r1 / r9 / Plugin r2, kein Prozess, kein Flag, Konfiguration md5
+  70d93297…. Push beider IPKs aus der Windows-Dist (md5 auf der Uhr = Dist) → `opkg install` beider → **1:2.3.0-r1
+  + r10**, md5s auf der Uhr = IPK-Inhalt, 9 `.qm`, Konfiguration unverändert. Headless-Ladetest 18:19:23 sauber
+  (PID 20449, siehe Kopf), Testinstanz gestoppt; Provider r10 per `systemctl --user start` gestartet (`uid=1000
+  euid=1000 bus connected=1`) und gestoppt; `ps` leer, IPKs aus /tmp entfernt, kein Flag. Der Nutzer startet selbst.
+- **GPX:** `Runde-Weissquelle_97930.gpx` (Downloads, 14 724 B, md5 4a4d4666…) → `/home/ceres/gpx/` auf der Uhr,
+  `ceres:ceres 644`, md5 identisch (Push 17:3x über `adb.exe`, Windows-Pfad relativ).
+
+### Am Handgelenk / Draußen zu prüfen (2.3.0-r1 + r10)
+- [ ] **Zielflagge** hinter dem letzten Abzweig (und auf einem Track ohne Abzweige): Fahne + Entfernung bis zum Ziel,
+      zählt herunter, „0 m“ am Ziel; on track sonst durchgehend sichtbar.
+- [ ] **Reverse-Modus draußen**: Abzweig-Warnung und Symbolseite stimmen vom umgedrehten Start aus; Flagge zählt
+      zum alten Start.
+- [ ] **Zeitstempel r10**: Journal (`journalctl … | grep gpxhike`, ohne `--user`) beim Draußen-Test **ohne**
+      `fix timestamps ahead of the system clock` und **ohne** `age = -3608` (Provider-Debug aus: ohne
+      `GEOCLUE_HYBRIS_DEBUG` kommt keine „Fix timestamp …“-Zeile; sichtbar nur über die Abwesenheit).
+- [ ] Weiter offen von 2.2.0: Buzz 12 m vor der Abzweigung (`turn alert: … N m ahead`, N ≈ 8–12 bei Display-an),
+      Lesbarkeit der 20 × 16 px-Symbole auf der Pike, „0 m“ ohne Flackern an der Abzweigung.
+- [ ] Kein Akku-Unterschied zu 2.2.0 zu erwarten (kein Sensor, kein höherer Takt; `nextTurn`/`goalAhead` ein
+      Vergleich pro Fix, Canvas-Painter nur bei Symbolwechsel).
+
+
+## ✅ 25.12.2026 — 2.2.0: Abzweig-Warnung 12 m vorher, Anzeige des nächsten Abzweigs (Nutzerwunsch)
+
+### Nutzer
+„Du hattest folgendes schon sehr gut implementiert (habe ich getestet): Bei einer signifikanten Richtungsänderung
+auf dem Track (mutmaßliches Abbiegen) gibt es einen kurzen Vibrationshinweis. Auf Basis dieser Funktionalität hätte
+ich zwei Wünsche: 1. Den Vibrationshinweis etwas früher kommen lassen, also schon 10 bis 15 Meter vor dem
+eigentlichen Abbiegeereignis. 2. Ein Anzeige implementieren, wie weit es bis zum nächsten Abbiegeereignis ist.
+Diese Anzeige soll klein unter der Genauigkeitsanzeige des Sats stehen, gleiche Schriftart und -größe. Sie soll
+aus einem Symbol bestehen und dahinter die Distanzangabe. Du musst dafür sechs Symbole bereitstellen. Diese
+bestehen grundsätzlich aus einer vertikalen Linie, welche die Gehrichtung symbolisiert. Dann eine weitere Linie,
+welche die Abbiegerichtung grob symbolisiert: scharf nach links (deutlich mehr als 90 Grad), links (ca. 90 Grad),
+leicht links (ca. 45 Grad) und dann das Ganze auch noch für Rechts. Die Anzeige erscheint nur, wenn wir „on track“
+sind. Bei nicht „on track“ und auch bei keinem GPS Fix erscheint die Anzeige gar nicht. Die Uhr hängt dran, du
+kannst direkt installieren.“
+
+### Akku-Bewertung vorab (ohne Rückfrage umgesetzt)
+Wie 1.9.0: kein Sensor, kein höherer GPS-Takt. `nextTurn` ist eine Schleife über die Abzweigpunkte (einige
+Dutzend pro Tour) pro Fix; der Canvas-Painter des Symbols läuft nur, wenn sich Symbol oder Farbe ändern (die
+Farbe bleibt grün, das Symbol wechselt nur an Abzweigen) — kein messbarer Effekt.
+
+### Umsetzung (PV 2.2.0, PR r1)
+- **(1) Buzz 12 m vorher**: `turnalert.js AHEAD_M` 5 → **12** (Mitte des Wunschbereichs 10–15 m; bei Display-an
+  2 Hz landet der Fix bei Gehtempo 11–12 m davor, ±3–5 m GPS-Rauschen bleiben im Bereich). Bei Display-aus
+  (10 s ≈ 12–15 m) fängt das 12-m-Fenster die Abzweigung schon mit dem Fix **davor**: Buzz zwischen 12 m davor
+  und ungünstigstenfalls knapp danach (vorher mit 5 m meist erst nach der Abzweigung). Regel sonst unverändert
+  (einmal pro Punkt, Scharfstellen > 40 m ohne Queren, kein Überbrücken von Sprüngen/off-track/Pause).
+- **(2) Anzeige — Logik in `turnalert.js`**: `nextTurn(state, along, onTrack)` = Abzweigpunkt vor der Position
+  **in Gehrichtung** (`state.dir`, von `onFix` gepflegt; Rückweg → Abzwege Richtung Start, Seite gespiegelt),
+  `distanceAhead(state, along, t)` = Meter (≥ 0), `kindOf(angle, side)` = eines von sechs Symbolen: leicht
+  < `SLIGHT_MAX_DEG` 67,5°, normal < `SHARP_MIN_DEG` 135°, scharf ab 135° („deutlich mehr als 90°“) →
+  `slightLeft | left | sharpLeft | slightRight | right | sharpRight`. **Hysterese `PASSED_M` = 5**: Ein
+  Abzweigpunkt zählt bis 5 m hinter der Position noch als der nächste („0 m“), damit GPS-Zittern an der
+  Abzweigung nicht zwischen „0 m“ und dem übernächsten springt. `armed` (Buzz noch ausstehend?) ist für die
+  Anzeige irrelevant.
+- **`units.js fmtAhead(imperial, m)`**: metrisch ganze Meter bis 100 m, darüber 10-m-Raster („350 m“, ruhiges
+  Bild bei 2 Hz), ab 1 km eine Nachkommastelle („1.2 km“ wie „Bis Ziel“); imperial ganze Fuß bis 300 ft, 10-ft-
+  Raster bis 1000 ft, dann Meilen wie gegangen/Bis Ziel („0.93 mi“ / „12 mi“).
+- **`TurnIcon.qml` (neu, Canvas wie `MountainIcon`)**: vertikale Linie (Gehrichtung, volle Höhe 1 em) +
+  Abzweiglinie aus der Mitte (Länge 0,5 em) bei ±45° (leicht), ±90° (normal), ±135° (scharf; negativ = links);
+  Linien 2 px mit schwarzer Kontur (3,6 px darunter) wie die Statuszeilen; 1,25 em × 1 em (16 px Schrift →
+  20 × 16 px); Properties `kind`, `color`, `fontPx`; `branchDeg`/`stemPx`/`lineWidthPx` für den Test. Auf dem
+  Host gerendert und angesehen (64/32/16 px, `C:\Users\Heino\gpxhike-shots\turnicons-host-2.2.0.png`): Y-förmig (leicht), ⊦ (normal),
+  K-artig (scharf) — eindeutig unterscheidbar, in der Zeile mit „82 m“ auf 16 px gut lesbar.
+- **`NavPage.qml`**: Properties `turnAheadM` (NaN = keiner) und `turnKind`; `Row turnRow` unter `accuracyLabel`
+  (`topMargin l(1)`, rechter Rand `labelCornerMargin` wie der Statusblock) mit `TurnIcon` + `Label turnLabel`
+  (`statusFontSize`, grün `colorGreen`, Outline, Opacity 0,9, Text `Units.fmtAhead`);
+  `visible: navigating && fixReliable && isFinite(turnAheadM)` → versteckt bei Pause, ohne Fix/Timeout, ohne
+  Evidenz, off track (> 10 m), ohne Abzweig. Geometrie auf 240 px rund: Zeile y 119,2..135,2, x 191,2..211,2
+  (Kreisscheibe dort 0,2..239,8) — passt; auf der eckigen Pike identisch (rechtwinklige Ränder).
+- **`main.qml`**: `turnAheadM`/`turnKind`, `updateTurnAhead(along, onTrack)` direkt nach `TurnAlert.onFix` in
+  `onNewPosition`; `clearTurnAhead()` ohne Evidenz, in `selectTrack` und `clearRuntimeState`; Bindung im
+  `navLayer`. `src/CMakeLists.txt`: `qml/TurnIcon.qml` ins qml-Modul. Keine neuen Texte (Einheit aus
+  `units.js`), i18n unverändert (52).
+
+### Tests ✅
+- Logik `tests/gpxtest.qml`: **414/414 (+15)** — Warnregel auf 12 m umgestellt (12,1 m davor nichts, 11,8 m
+  Alert; Rückweg 12,5 m nichts / 4 m Alert; Creepen ab 12,1 m; Display-aus-Takt 68→80→92: Alert bei 92),
+  neu: `nextTurn`/`distanceAhead` vorwärts (Treppe: 60 m rechts, 120 m links; 1 m davor; 0 m bis 5 m dahinter;
+  dahinter der nächste; hinter dem letzten nichts; ohne Abzweige nichts), rückwärts (`dir −1` via `onFix`),
+  `kindOf` an den Grenzen (67,4/67,5/134,9/135/180, beide Seiten; L-Track rechts, rückwärts links; Spitzkehre
+  scharf rechts), `fmtAhead` metrisch/imperial, Konstanten.
+- Smoke `tests/host/run.sh`: **401/401 (+44)** — `checkTurnSymbols` (6 Symbolrichtungen −45/−90/−135/45/90/135,
+  20×16 px, Linie 2, Stiel 8), `checkTurnRow` (Inhalt + Layout: unter der Genauigkeit, gleicher rechter Rand,
+  Symbol links vom Text, gleiche Mittellinie ±0,6 px, gleiche Schriftgröße, Symbolfarbe = Textfarbe, Zeile
+  innerhalb der Kreisscheibe auf ihrer Mittellinie). Versteckt: vor Start, navigierend ohne Fix, 12 m daneben,
+  ohne Evidenz (Zustand geräumt), 1 km daneben, Fix-Timeout, Pause, hinter dem letzten Abzweig. Gezeigt: 56 m
+  (55,6 m) scharf rechts; beim Gang 14/8/5/3 m, imperial 15 ft/9 ft; „0 m“ an der Abzweigung (Projektion am
+  Segmentende geklemmt); Buzz jetzt bei 7,6 m (vorher 4,6) und 11,2 m, kein zweiter beim Creepen; die Seite zeigt
+  alle sechs Arten mit Raster/„1.2 km“ (Bindung bewusst gebrochen und wiederhergestellt — Fallstrick 67).
+  Dritte Wanderung am Ende sauber beendet (Frage → Zusammenfassung → Liste, `layers = 0`).
+- **Beim Testen gefunden**: `kindOf` lieferte „slightleft“ (Großschreibung) und `TurnIcon` suchte case-sensitiv
+  nach „left“ → behoben; Erwartungen `=== 40`/`=== 0` an `distanceAhead` scheiterten am Float-Rauschen der
+  Tracklängen (119,9993 statt 120 → 0,67 mm) → Toleranzen (Pitfall 58). Fallstricke 67–69 (unten).
+
+### Build ✅ / Install ✅
+- Rezept PV 2.2.0 / PR r1 (+ Kommentar), Repo-Rezept → Workspace-Layer kopiert (identisch).
+  `bitbake -c clean asteroid-gpxhike && bitbake asteroid-gpxhike` (neue QML-Datei): 3227 Tasks grün, **0
+  Warnungen** in `log.do_compile/configure/install`. IPK `asteroid-gpxhike_2.2.0-r1_armv7vehf-neon.ipk` (415 988 B,
+  md5 3e912e3eaa16f509567cc00df7f74fc5), Inhalt: `.so` 1 439 496 B (md5 1ce7ffec9e5ebfd940b0d6355c42135c;
+  `strings`: `TurnIcon`, `nextTurn`, `distanceAhead`, `kindOf`, `fmtAhead`, `branchDeg`, `slightLeft`,
+  `sharpRight` drin), 9 `.qm` unverändert, Desktop-Datei. Dist (`~/asteroidos/gpxhike-dist`,
+  `C:\Users\Heino\gpxhike-dist`): 2.1.0-r1 ersetzt, `verify.sh`: „OK: Abhängigkeits-Schließung vollständig“.
+- **Uhr 1 (25.12., 16:03):** vorher 1:2.1.0-r1, kein App-Prozess, kein Resume-Flag, `hike=` leer, Konfiguration
+  md5 70d93297… (Nutzer hat 2.1.0 benutzt: `lastTrack = Testrunde-GPXHike.gpx`, Workouts vom 25.12.).
+  Push aus der Windows-Dist (md5 auf der Uhr = IPK) → `opkg install` Upgrade → **1:2.2.0-r1**, `.so` auf der Uhr
+  1ce7ffec… = IPK, 9 `.qm`, Konfiguration vorher/nachher identisch. Headless-Ladetest 16:03:35 sauber (siehe
+  Kopf: die Booster-Instanz läuft als PID des Warm-Boosters, hier 19178, nicht als Kind der Unit — nur der
+  invoker steht in ihrer Cgroup; Stop der Unit beendet die App trotzdem). Testinstanz per `systemctl --user stop`
+  beendet, `ps` leer, IPK aus /tmp entfernt. Der Nutzer startet selbst.
+
+### Am Handgelenk zu prüfen (2.2.0-r1)
+- [ ] **Buzz 12 m vor** der Abzweigung (vorher 5 m): Journal `turn alert: … N m ahead` mit N ≈ 8–12 bei Display-an;
+      bei Display-aus zwischen 12 m davor und knapp danach (Fix-Takt 10 s).
+- [ ] **Anzeige unter „± N m“**: Symbol + Entfernung in grün, gleiche Schriftgröße wie die Genauigkeit; zählt in
+      ganzen Metern herunter, ab 100 m in 10-m-Schritten („350 m“), ab 1 km „1.2 km“.
+- [ ] **Symbol passt**: leicht/normal/scharf, links/rechts; auf dem Rückweg gespiegelt; Lesbarkeit der 20×16-px-
+      Symbole auf der Pike mit echter Schrift (im Host nur gerendert und geometrisch geprüft).
+- [ ] „0 m“ an der Abzweigung, danach der übernächste; **kein Flackern** beim Stehen an einer Abzweigung.
+- [ ] Verschwindet neben dem Track (> 10 m), ohne Empfang, in Pause, nach dem letzten Abzweig.
+- [ ] Kein Akku-Unterschied zu 2.1.0 zu erwarten.
+
+
+## ✅ 23.12.2026 — 2.1.0: Detailseite des Tracks (Antippen startet nicht mehr)
+
+### Nutzer
+„Wir müssen aber das Startmenü zur Trackauswahl noch etwas bearbeiten: wenn man auf einen Track tippt,
+dann soll dieser nicht sofort starten, sondern nach rechts ein extra Detailbildschirm geöffnet werden.
+Dort ist etwas mehr Platz für die Anzeige des Dateinamens einzuräumen (kann zweizeilig sein). Außerdem
+ist dort die Gesamtdistanz anzuzeigen. Die Möglichkeit zum Löschen des Tracks soll ebenfalls dort vorhanden
+sein. In der Trackauswahl fällt das Löschen hingegen weg. Auch die „Reverse“-Funktion soll auf diesem
+Detailbildschirm zur Tour aktivierbar sein. Unten im Detailbildschirm ist ein Button „Tour starten“,
+welcher bei Betätigen auf den Hauptbildschirm führt. Statt „Tour starten“ kann man per Wisch nach rechts
+oder per Pfeil (einbauen) wieder zur Tourauswahl zurückkehren. Löscht man eine Tour, kommt man logischerweise
+auch wieder zur Tourauswahl zurück.“
+
+### Umsetzung (PV 2.1.0, PR r1)
+- **Neue Seite `TrackDetailPage.qml`** (Ebene 1 über der Liste, `main.qml: detailLayer`, gebunden an
+  `app.detailFile`/`detailDistanceM`/`reverseTracks`): Pfeil zurück oben links (`ios-arrow-back`, wie auf
+  der Aufzeichnungs-/Statistikseite: ruft `page.pop()`), **Papierkorb oben rechts in voller IconButton-
+  Größe (48 px Trefffläche), auf einer Mittellinie mit dem Pfeil**, darunter der **Dateiname als fester
+  Block von zwei Zeilen** (`maximumLineCount: 2`, Wrap + Elide; ein kurzer Name sitzt mittig, der Rest der
+  Seite wandert nicht), **„Gesamtstrecke“** (`id-detail-distance`) mit dem Wert groß (`l(10)`, fett; Format
+  wie „Bis Ziel“: `Units.fmtKm`, 0.3 km im Test, m/km bzw. ft/mi), der **Schalter „reverse“**, unten
+  **„Tour starten“** (`id-start-tour`, TextButton `w(42)`). Dazu eigener Toast (`errorText` ← `loadError`)
+  und eigenes QuestionOverlay (`question` ← `app.question`) — Pitfall 62.
+- **Geometrie auf 240 px (rund)**: Pfeil/Papierkorb 19..67, Nameblock 70..108, Beschriftung 109..123, Wert
+  124..153, Schalter 158..186, Button 197..226 — 10 px Luft zwischen Schalter und Button; auf der Pike
+  (eckig, `cornerMargin` 7 px) rückt alles 12 px nach oben. Prüfbar im Smoke-Test (`checkDetailLayout`).
+- **Gesamtstrecke erst nach dem Einschieben**: `openTrackDetails` schiebt die Seite und startet
+  `detailParseTimer` (300 ms; `detailParseDelayMs` für den Test 50) → `parseDetailTrack` liest und parst
+  die Datei (`GPXJS.parseGpx` + `trackLengths`) — „--“ bis dahin, Toast bei unlesbarer Datei. Ein 250-KB-
+  GPX würde sonst die Schiebe-Animation beim Antippen blockieren.
+- **„Tour starten“ → `startFromDetails`**: `popDetails()` (Detailseite per `layerStack.pop(item)` sofort
+  weg — `detailItem`/`detailFile` vorher null, der Timer stoppt) und **dann** `selectTrack(file, record)`
+  → Kartenseite wird über der Liste eingeschoben, **Tiefe 1 wie bisher**: Der Wisch zurück von der Karte
+  führt weiter zur Liste mit Stop-Button (die ganze Wanderungs-Logik dort bleibt unberührt). Der echte
+  `LayerStack` hat kein „replace“; ein Pop *unter* einer frisch geschobenen Seite würde mit der Push-
+  Animation kollidieren (deren Ziel wird beim Push auf `layers.length*width` festgelegt) — deshalb erst
+  Pop, dann Push. Läuft eine Wanderung auf diesem Track, setzt „Tour starten“ sie fort (pausiert).
+- **reverse gehört jetzt zum Track**: `reverseTrackPath` merkt sich, für welchen Track `reverseTracks`
+  gilt (Sitzung; ein anderer Track startet mit aus, derselbe behält seine Einstellung, bei jedem App-Start
+  aus wie bisher). `selectTrack` nutzt das Flag nur ohne Datensatz (frischer Track); mit Datensatz die
+  Richtung der Wanderung. **Läuft eine Wanderung auf diesem Track, ist der Schalter gesperrt** (`enabled:
+  false`, halbtransparent) und zeigt die Richtung der Wanderung (`hikeReverse`); `onCheckedChanged` meldet
+  nur Nutzereingaben (`checked !== page.reverse`), nicht Bindungswerte.
+- **Löschen von der Detailseite**: `askDeleteTrack(detailFile)` → Nachfrage über der Seite; **Ja** →
+  `deleteTrack()` löscht und ruft `popDetails()` → Liste (Seite des gelöschten Tracks weg); **Nein** bleibt.
+  Track der laufenden Wanderung: Toast jetzt auf der Detailseite. Die Nachfragen „andere Sitzung beenden?“
+  kommen weiterhin schon beim Antippen der Liste (bevor sich etwas öffnet); `startFromDetails` prüft das
+  defensiv noch einmal.
+- **Liste (`SelectPage.qml`)**: Schalter und Papierkörbe raus, Liste beginnt direkt unter der Titelleiste
+  (eine Zeile mehr Platz). `selectRequested(file)` öffnet die Details (außer bei laufender Aufzeichnung /
+  anderer Wanderung → Nachfrage). `layerKind()` kennt „detail page“ (`trackFile`), `onCurrentLayerChanged`
+  räumt `detailItem`/`detailFile` weg, wenn Wisch/Pfeil die Seite selbst poppen, und stellt eine wartende
+  Fortsetzen-Frage (deshalb `askNextStartQuestion` mit `detailItem !== null`-Guard).
+- **i18n**: `id-start-tour` („Tour starten“) und `id-detail-distance` („Gesamtstrecke“) in 9 Katalogen
+  (**52 Texte**). `src/CMakeLists.txt` + `qml/TrackDetailPage.qml`. Stub `LayerStack.pop(layer)` ergänzt.
+
+
+### Tests ✅
+- Logik `tests/gpxtest.qml`: **399/399** (unverändert, reine UI-Sache).
+- Smoke `tests/host/run.sh`: **357/357 (+17)**. Block 118–142 neu (Liste ohne Schalter/Papierkorb →
+  Antippen öffnet die Details: Name, „Total distance“ 0.3 km, Schalter aus, „Tour starten“, Pfeil/Papierkorb;
+  `checkInside` + neues `checkDetailLayout` (Reihenfolge, keine Überlappung, Zweizeiler-Block, Pfeil/
+  Papierkorb waagerecht, Trefffläche ≥ 40 px) + `checkButtonsOnTop`; reverse auf der Seite → geladen
+  gedreht, Seite weg, Karte Tiefe 1; Fortsetzen hält die Richtung; **pro Track gemerkt** (Wiederöffnen zeigt
+  an, Ausschalten wirkt); Löschen: Nachfrage über der Detailseite, Nein behält Seite+Datei, Ja → Datei weg
+  und zurück zur Liste, Objekt weg; Pfeil schließt sofort; Wanderungs-Track: Schalter gesperrt und zeigt die
+  Richtung, Löschen verweigert (Toast auf der Seite), „Tour starten“ setzt fort). Drei alte Tests
+  („Wanderung durch Antippen fortsetzen“, HR, Abzweig) laufen jetzt über `detailPage().startRequested()`.
+  Die Recording-Tests verschoben (Fallstrick 65).
+- **Fallstricke beim Testen (neu, s. u. 64–66)**: `navPage()` ist „erste Ebene“; IconButton-Stubs brauchen
+  `clicked(null)` (MouseArea-Signal mit Argument); der HR-Test traf zufällig das 6-s-Minutenraster.
+- Erster Lauf nach dem Umbau: 17 Fehler — alles Test-Erwartungen (Ebenen-Helfer, Flag pro Track) und genau
+  dieser HR-Zufall; das QML selbst lief fehlerfrei (zwei Lade-/Tippfehler waren sofort sichtbar: doppeltes
+  `signal yes()` in SelectPage, verschobener dritter Schreibblock in TrackDetailPage — Fallstrick 64).
+
+
+### Build ✅ / Install ✅
+- Rezept PV 2.1.0 / PR r1 (+ Kommentar), Repo-Rezept → Workspace-Layer kopiert (identisch).
+  `bitbake -c clean asteroid-gpxhike && bitbake asteroid-gpxhike` (neue QML-Datei + i18n): 3227 Tasks grün,
+  **0 Warnungen** in `log.do_compile`. IPK `asteroid-gpxhike_2.1.0-r1_armv7vehf-neon.ipk` (404 626 B, md5
+  33fd916b21d62ce3eced63a5c78eae2a), Inhalt: `.so` 1 390 344 B (md5 00230fce…, `TrackDetailPage` und beide
+  neuen IDs drin), 9 `.qm` mit den neuen Texten (Achtung: `.qm` speichert UTF-16 **BE** — `strings -e l` findet
+  nur Fragmente; Prüfung per Python-Bytesuche). Dist (`~/asteroidos/gpxhike-dist`,
+  `C:\Users\Heino\gpxhike-dist`): 2.0.0-r1 ersetzt, `verify.sh`: „OK: Abhängigkeits-Schließung vollständig“.
+- **Uhr 1 (23.12., 15:09):** vorher 1:2.0.0-r1, kein App-Prozess, Konfiguration md5 d541f8c6… (Nutzer hat 2.0.0
+  benutzt: `lastTrack = Testtour-Estia.gpx`). Push aus der Windows-Dist (md5 auf der Uhr = IPK) → `opkg install`
+  Upgrade → **1:2.1.0-r1**, `.so` auf der Uhr 00230fce… = IPK, 9 `.qm`, Konfiguration vorher/nachher
+  identisch. Headless-Ladetest 15:09:22 sauber (siehe Kopf), Testinstanz per `systemctl --user stop` beendet,
+  `ps` leer, IPK aus /tmp entfernt (die alte 1.6.0-r1 liegt dort weiter, nicht unsere). Der Nutzer startet selbst.
+
+### Am Handgelenk zu prüfen (2.1.0-r1)
+- [ ] Track antippen → Detailseite schiebt sich ein; **Name zweizeilig** bei `Testtour-Estia-zurück` (nicht
+      abgeschnitten), **Gesamtstrecke** erscheint kurz danach („--“ höchstens einen Wimpernschlag; bei
+      meine-wanderung 251 KB: wie lange?).
+- [ ] **Pfeil zurück** und **Randwisch** → Liste. **Papierkorb** trifft (nicht Zeile/Schalter), Nachfrage über
+      der Seite, **Nein** bleibt, **Ja** → Liste ohne den Track (erst an einer Testtour ausprobieren!).
+- [ ] **reverse** auf der Seite → Flag nur für diesen Track (anderer Track zeigt aus, derselbe beim
+      Wiederöffnen an).
+- [ ] **„Tour starten“** → Karte; Übergang: Detailseite weg, Karte schiebt über die Liste (kein
+      Flackern/Zwischenbild?); **Wisch zurück von der Karte → Liste** mit Stop-Button (wie zuvor).
+- [ ] Wanderung läuft → Track antippen → Schalter gesperrt (halbtransparent) und zeigt die Richtung der
+      Wanderung; Papierkorb → Hinweis-Toast auf der Seite; „Tour starten“ setzt fort (pausiert).
+- [ ] Journal: `opening the details of`, `details: <Name> total <x> km`, `layers = 1 (detail page on top)`,
+      `details closed`, `reverse on/off`, `track deleted`, keine `qml:`-Fehler zu `TrackDetailPage`.
+
+
+## ✅ 23.12.2026 — 2.0.0: Titelleiste + „reverse“, Track löschen, Aufzeichnungsmodus, asteroid-fitbase
+
+### Nutzer
+Fünf Wünsche (22./23.12.): (1) In der Titelleiste der Trackliste das Logo und „GPXHike“ einblenden sowie
+„Trackauswahl“; eine Checkbox „reverse“ (Standard nicht gesetzt), die die Richtung des Tracks umkehrt (die Datei
+bleibt unverändert). (2) Icon mit Papierkorb bei jedem Track; beim Drücken Nachfrage, ob der Track von der Uhr
+gelöscht werden soll. (3) Neuer Button „Track aufzeichnen“ → Aufzeichnungsmodus mit eigenem Screen: groß
+Uhrzeit, gegangene Streckenlänge, vergangene Zeit, aktuelle Höhe; kleiner Start/Pause–Stop-Schalter; rechts oben
+klein Satelliteninfo und Herzfrequenz. Bei Ende: GPX nach Datum/Uhrzeit benannt speichern, Übersichtsseite,
+Workout an asteroid-fitbase exportieren. (4) Einstellungen: Alter/Geschlecht/Gewicht aus fitbase, wenn
+installiert; nur metrisch/imperiales Maß bleibt — präzisiert (23.12.): **Herzfrequenzmessung und Intervall
+bleiben in gpxhike** (App-eigene Einstellungen), zentral in fitbase gepflegt wird nur, was für alle Apps gleich
+ist; neu „Rucksackgewicht/Ausrüstung“ (Standard 10 kg), intern zum Körpergewicht addiert.
+
+### Umsetzung
+* **Titelleiste** (`SelectPage.qml`): `Rectangle` mit PageHeader-ähnlichem Gradienten, Höhe `h(21)`, Zeile aus
+  `Icon ios-navigate-outline` (Launcher-Symbol — ein eigenes Logo gibt es nicht) + `Label` „GPXHike“
+  (`l(7)` fett), darunter „Trackauswahl“ (`l(5.5)`). Darunter `LabeledSwitch` „reverse“ (`l(13)` hoch, Switch
+  `l(11)`), die Liste beginnt bei ~81 px (drei Zeilen statt vier). „Track aufzeichnen“ ist die **letzte Zeile der
+  Liste** (`footer`-ListItem mit `ios-recording`) — kostet keinen dauerhaften Platz; ohne Tracks steht ein
+  `TextButton` unten allein.
+* **reverse**: `gpx.js reverseTrack(track)` — Kopie mit Segmenten in umgekehrter Reihenfolge und Punkten rückwärts
+  (Punktkopien, `ele` erhalten); Start/Ziel, Längen, Höhenprofil, Abzweig-Warnung und Statistik-Start folgen, weil
+  alles aus `segments` gerechnet wird. `main.qml selectTrack`: frischer Track → Schalterstand (`reverseTracks`),
+  eigener Track der Wanderung → `record.reverse`; `track.reversed` merkt es, `Hike.begin(track, now, track.reversed)`
+  → Datensatz-Feld `reverse` (Alt-Datensätze: false). Schalter wird nicht gespeichert (Standard aus bei jedem Start).
+* **Löschen**: `IconButton ios-trash-outline` (`l(12)`, rechter Zeilenrand) als Kind des `ListItem` — über der
+  HighlightBar, nimmt eigene Touchs. `askDeleteTrack(file)` → Frage `id-delete-track-question` (%1 = Name);
+  **Ja** → `gpxFiles.deleteTrack(path)` (C++: nur reguläre `.gpx`/`.GPX` direkt in einem Suchordner, sonst
+  Warnung + false; danach `rescan()`), **Nein** → `pendingDelete = null`. Track der laufenden Wanderung: Toast
+  `id-delete-hike-track`, keine Frage.
+
+* **Aufzeichnungsmodus**: `record.js` (rein): `begin(dir, now)` → Name `yyyy-MM-dd_HHmmss` (lokale Startzeit),
+  `onFix` (Punkt ab 4 m vom letzten, oder nach 60 s ohne Bewegung; > 7 m/s = Sprung → verworfen + neues Segment;
+  `needSeg` nach Pause/Lücke/Sprung), `lostFix`, `pointCount`, `lastPointMs`, `toGpx` (GPX 1.1, 6 Dezimalen,
+  `<ele>` nur mit Höhe, `<time>` ISO mit ms — Fixes kommen mit 2 Hz), `fmtClock`, `record/parse/fromRecord`
+  (Punkte, Statistik-Snapshot, letzte Position/Höhe, Pulsverlauf; Validierung: kaputte Punkte/leere Segmente
+  raus, Name ohne Pfadzeichen, `startedMs` Pflicht). `RecordPage.qml`: Uhrzeit `l(9)`, Strecke `l(13)`, Dauer
+  `l(11)`, Höhe `l(11)` mit Berg, Statuszeile `l(4.5)` („Warte auf GPS“/„Pausiert“/GPS-Fehler), rechts oben
+  SAT + Puls (`l(6.5)`), unten IconButton Play/Pause + StopButton je `l(15)`, eigenes `QuestionOverlay`.
+  `main.qml`: `recording/recordStats/recordHr`, `startRecording()` (sofort laufend, `Stats.onTrack(…,0,…)`),
+  `recordPlay(on)` (wie start/pauseNavigation ohne Track-Teile, `Record.lostFix` beim Weiterlaufen),
+  `leaveRecordPage()` (Pfeil → pausiert, Stop-Button + Chevron auf der Liste), `finishRecording()` (GPX via
+  `gpxFiles.writeTextFile` nach `recordDir()/name.gpx`, Workout via `fitbase.writeWorkout`, Summary mit Titel
+  „Aufzeichnung beendet“, Datensatz weg, Seite gepoppt), `continueRecording()` (Fortsetzen-Frage), Persistenz
+  wie bei der Wanderung (5 min, Pause, Display-aus, Verlassen, Ende; Key `recording`). GPS mit Display aus
+  2 s (`gpsIntervalRecOffMs`) bei offener Aufzeichnungsseite. **Eine Sitzung zur Zeit:** Trackwahl während der
+  Aufzeichnung → „Aufzeichnung beenden?“; Aufzeichnen während einer Wanderung → „Wanderung beenden?“; beide
+  dürfen pausiert sein — `recordPageOpen` routet Fixes (`onNewPosition`) und Pulsmessungen (`hrTarget()`),
+  `askNextStartQuestion()` fragt nacheinander. „+ Hm“ der Aufzeichnungs-Zusammenfassung bleibt „--“ (kein
+  Track-Profil; GPS-Höhe rauscht zu sehr fürs Schwellenverfahren).
+* **fitbase**: `fitbasebridge.{h,cpp}` (Muster asteroid-workout `WorkoutSupport`): `fitbaseInstalled()`
+  (Desktopeintrag oder `/usr/lib/asteroid-fitbase.so`), `fitbasePersonal()` → `{sex, age, weight}` (QSettings
+  `asteroid/fitbase`, wie fitbase validiert), `restingHrBpm()` (Tabelle `~/.asteroid-fitbase/restinghr.json`),
+  `writeWorkout(startMs, endMs, durationS, distanceM, kcal, trimp, hrAvg, hrMax, hr)` →
+  `~/.asteroid-workouts/<yyyy-MM-dd>-<HHmmss>-hike.json` (Format „asteroid-workout“ v1, app
+  „asteroid-gpxhike“, Typ „hike“). `main.qml loadFitbase()` beim Start und bei Display-an → `fitbaseOn`,
+  `personalSex/personalAge/hrMax/totalWeightKg/restBpm`; Keytel und TRIMP (`hr.js trimp`, Banister wie fitbase;
+  `hrCourse`) verwenden sie; **auch Wanderungen** werden exportiert. `prefs.js`: `packKg` (0–40, Standard 10),
+  `clampAge/clampWeight/totalWeight`. `SettingsPage.qml`: `fitbaseMode/fitbasePersonal`, Hinweis-Zeile
+  `id-settings-from-fitbase`, Geschlecht/Alter/Körpergewicht read-only (Opacity 0,7, „Körpergewicht“ statt
+  „+ Ausrüstung“), neue Zeile „Rucksackgewicht / Ausrüstung“ (IntSelector 0–40). Herzfrequenz an/aus + Messrate
+  bleiben App-eigene Einstellungen (Nutzer, 23.12.).
+* C++ sonst: `GpxFileList::deleteTrack/writeTextFile (QSaveFile)/recordDir`. 13 neue Text-IDs in 9 Katalogen.
+
+### Tests ✅
+Logik **399/399 (+41)**: `reverseTrack` (Reihenfolge, Kopien, Länge, Start = altes Ziel, zweimal umgekehrt =
+Original, `ele`), reverse-Flag der Wanderung (Begin/Datensatz/parse/fromRecord), `packKg` (Default, Clamp,
+copy/applyTo/serialize, differs), `totalWeight`, `clampAge/clampWeight`, TRIMP (fitbase-Formel: 30 min/120/60/180
+→ 25 ♂ / 22 ♀, Clamp, NaN), `hrCourse`, `record.js` (Dateiname, Punktregeln 4 m/60 s/7 m/s, Segmente,
+`lastPointMs/extentM`, GPX-Text inkl. Escaping und erneutes Parsen mit dem eigenen Parser, `fmtClock`,
+Datensatz-Roundtrip mit JSON-`null`, Validierung). Smoke **340/340 (+73)**: Titelleiste/reverse/Papierkorb/
+Aufzeichnen-Zeile + Geometrie, reverse-Track (Marker, Höhenprofil, Datensatz, Fortsetzen), Löschen (Frage, Nein,
+Ja, leere Liste mit Button, Verweigern bei laufender Wanderung), Aufzeichnung (Start sofort, Punkte, Strecke,
+Pause/Resume, Puls im eigenen Verlauf, neues Segment, Verlassen, Stop-Nachfrage auf der Seite, GPX-Text,
+Zusammenfassung, Fortsetzen-Frage Ja/Nein, beide Sitzungen pendelnd), fitbase (`loadFitbase`, Einstellungsseite
+read-only + Rucksackgewicht, Workout-Export mit 81 kg ♀ 55 y, Deinstallation). Stub-`ListRow` bekam
+`actionSlotPadding`; `gpxFiles`-Stub mit `deleteTrack/writeTextFile/recordDir/rescan`, `fitbase`-Stub.
+**Fehler, die der Smoke-Test fand:** (a) `SettingsPage.qml` hatte nach dem fitbase-Umbau die Alter/Gewicht-
+Blöcke doppelt („id is not unique“ — die App lud gar nicht); (b) „Nein“ auf die Löschfrage ließ `pendingDelete`
+stehen; (c) der Statustext der Aufzeichnungsseite war als Box breiter als die Blende (y ≈ 181) — Breite `w(68)`;
+(d) Strecke auf der Aufzeichnungsseite im Maßstabs-Raster (9 m → „10 m“) — jetzt `fmtDistM`.
+
+### Build ✅ / Install ✅
+`bitbake -c clean asteroid-gpxhike && bitbake asteroid-gpxhike` → **3227 Tasks grün, 0 Warnungen**, IPK
+`asteroid-gpxhike_2.0.0-r1_armv7vehf-neon.ipk` (392 026 B, md5 43ccf4d256604cdfad7ed7b427e6695b, Neubau nach den letzten Testfixes); Inhalt
+geprüft: `.so` mit `fitbaseInstalled/writeWorkout/deleteTrack/recordDir` und RecordPage/record.js im qrc,
+9 `.qm` mit je 50 Texten („Trackauswahl“, „Rucksackgewicht / Ausrüstung“ …). Dist (`~/asteroidos/gpxhike-dist`
+und `C:\Users\Heino\gpxhike-dist`) aufgefrischt (1.9.0-r1 ersetzt), `verify.sh` ok. Rezept PV 2.0.0 (Repo +
+Workspace identisch).
+**Uhr 1 (23.12., 13:33, adb 75675600C31D621E):** vorher 1:1.9.0-r1, kein App-Prozess, Datensätze `hike=`/
+`hikeStats=` leer, `lastTrack = meine-wanderung.gpx`, drei Tracks in `~/gpx`; fitbase installiert (Desktopeintrag
++ `.so`), in `~/.asteroid-workouts/` liegen schon fitbase-Autologs. Push aus der Windows-Dist (md5 auf der Uhr =
+IPK) → `opkg install` Upgrade → **1:2.0.0-r1**, `.so` auf der Uhr md5 732c9bb4… = IPK (1 316 616 B), 9 `.qm`;
+Nutzer-Konfiguration `~/.config/asteroid-gpxhike/asteroid-gpxhike.conf` vorher/nachher md5 1ee6833b… (unverändert).
+**Headless-Ladetest** (Pitfall 13, `systemd-run --user --unit=gpxhike-check --collect /usr/bin/asteroid-gpxhike`,
+13:34:39): `translations: locale "de_DE" loaded - English fallback loaded` (die neuen Kataloge laden), `layers = 0
+(track list)`, `resting heart rate from asteroid-fitbase's table: 46 bpm ("2026-12-23")`, **`personal data from
+asteroid-fitbase | sex male | age 55 | weight 86 (body 76 + pack 10) | HFmax 170 | resting HR 46`**, `settings
+loaded: unit metric | hr true continuous | sex male | age 55 | weight 75 | pack 10 | HFmax 170`, `screen 240x240
+round = false machine = pike` (Pitfall 18), GPS-Interval 500 → 1000 → 10000 ms bei Display-aus; keine QML-Fehler
+(nur die bekannten Wayland-`wl_buffer … still attached`-Zeilen). Testinstanz per `systemctl --user stop` beendet,
+`ps` leer, IPK aus /tmp entfernt (dort liegt noch eine alte `asteroid-gpxhike_1.6.0-r1`-IPK von früher, nicht
+unsere). Der Nutzer startet die App selbst.
+
+### Am Handgelenk zu prüfen (2.0.0-r1)
+* Titelleiste: „GPXHike“/„Trackauswahl“ mit Katalogtexten innerhalb der Blende; Liste mit drei Zeilen.
+* „reverse“: Track laden → Start/Ziel getauscht; Wanderung pausieren/fortsetzen → Richtung bleibt.
+* Papierkorb: Trefffläche im echten `ListItem` (HighlightBar darunter) — Touch muss den Papierkorb treffen,
+  Zeile sonst öffnen; Löschen einer echten Datei in `~/gpx`; Track der laufenden Wanderung → Hinweis.
+* Aufzeichnung: Punkte mit echtem GPS (2 Hz, 4 m), `~/gpx/<jjjj-MM-tt_hhmmss>.gpx` nach Stop → Ja,
+  Zusammenfassung, Fortsetzen-Frage nach App-Neustart; GPX am PC ansehen; Display-aus-Rate 2 s im Journal
+  (`GPS interval = 2000 ms`).
+* fitbase: Journal `personal data from asteroid-fitbase` (falls installiert), Einstellungsseite read-only +
+  Rucksackgewicht, `~/.asteroid-workouts/*-hike.json` nach beendeter Wanderung/Aufzeichnung; Keytel mit
+  Körpergewicht + Rucksack.
+
+## ✅ 19.12.2026 — 1.9.0: tatsächlich gegangene Strecke und absolvierte Hm, Abzweig-Warnung, Fuß/Meilen
+
+### Nutzer
+- „Folgende Verbesserungen wir überlegen und ggf. umsetzen. Melde dich, wenn du etwas nicht verstehst oder wenn du
+  der Meinung bist, eine Implementierung brächte spürbare Nachteile – insbesondere beim Akkuverbrauch – mit sich.
+  (1) Für die verschiedenen Statistiken / Übersichten: Die tatsächlich gewanderte Strecke ermitteln und nicht die
+  theoretische Strecke gemäß GPX-Track. Dies auch für die absolvierten Hm. (2) Kurze Vibration, wenn Wanderer
+  ‚on Track' und in ca. 5 Metern eine markante Änderung der Hauptrichtung um mehr als 45 Grad erfolgt (Mutmaßlich
+  eine Abzweigung). Eine markante Hauptrichtungsänderung muss eine gewisse Nachhaltigkeit haben (Unterscheidung von
+  einem schmalen, gewundenen Naturpfad, der quasi ständig Richtungsänderungen aufweist). (3) Die Option für
+  Längenmessung im englischsprachigen Raum: Ich denke, die gängigen Maße sind feet und miles, abkürzung in den
+  Optionen dann entsprechend. Ja, dann eben auch alles für diese Option passend vorbereiten. Die
+  Standard-zoomeinstellungen sind dann auf schöne runde Werte zu legen, müssen nur sehr groß den metrischen
+  Einstellungen entsprechen."
+- **Akku-Bewertung vorab (alle drei ohne messbaren Mehrverbrauch, deshalb ohne Rückfrage umgesetzt):** keiner der
+  drei Punkte braucht einen zusätzlichen Sensor oder einen höheren GPS-Takt. (1) ist O(1) pro Fix plus eine
+  Binärsuche im Höhenprofil (gegen `nearestOnTrack`, das ohnehin O(n) über den Track läuft, nichts), (2) wird
+  einmal pro Track berechnet und ist pro Fix ein paar Vergleiche, (3) ist reine Formatierung. Der Buzz (2) kostet
+  nur an der Abzweigung selbst (~300 ms Motor). Einziger bewusster Kompromiss: bei Display-aus kommen Fixes nur
+  alle 10 s (≈ 15 m) — die Vibration erfolgt dann erst am nächsten Fix nach der Abzweigung statt 5 m davor; den
+  GPS-Takt dafür anzuheben würde den Akku spürbar belasten und wurde bewusst unterlassen.
+
+### Umsetzung
+- **Fund: „Gegangen" war die theoretische Strecke.** `stats.js` zählte bis 1.8.0 ein Odometer über die
+  **projizierte Trackposition** (Totband 20 m) — ein Umweg neben dem Track oder ein Stück zurück zählten nur, soweit
+  sich die Projektion bewegte. Jetzt **Kilometerzähler über die GPS-Fixes mit Evidenz** (`Stats.onPosition`):
+  Anker-Verfahren wie der Positions-Fallback in `heading.js` — ein Schritt zählt, wenn die Position mindestens
+  `ODOM_MIN_M` = 8 m vom letzten gezählten Punkt entfernt ist (mit grobem Fix bis `ODOM_MAX_M` = 30 m, Faktor 2,5 ×
+  Genauigkeit, `odomStepM`), und nur in plausiblem Tempo: unter `ODOM_MIN_SPEED_MPS` = 0,3 m/s über diesen Weg steht
+  der Wanderer (Drift im Fehlerkreis), über `ODOM_MAX_SPEED_MPS` = 7 m/s (25 km/h) ist es ein GPS-Sprung — beides
+  zählt nicht, der Anker wandert dorthin. Der erste Fix (Statistikstart), der erste Fix nach Pause/Resume
+  (`setPlaying(true)` → `reanchor`), nach einer Phase ohne Evidenz (`lostPosition`, im `!position.reliable`-Zweig
+  von `onNewPosition`) und nach einem Restore setzt nur den Anker: nichts überbrückt die Lücke. Abgeschnitten wird
+  höchstens ein Schritt am Ende eines Wegstücks und in engen Kurven (wenige Meter). `DEADBAND_M`/`refProgress`
+  entfallen; Alt-Datensätze behalten ihr `walkedM` (war in beiden Definitionen „bis hierher gegangen"). Ø Tempo
+  („x.x km/h" / „x.x mph") und Restzeit rechnen mit dieser Strecke; „Bis Ziel" bleibt der Weg entlang des Tracks.
+- **Absolvierte Hm** (`Stats.onProgress(st, along, ele, threshold)` → `eleUp/eleDown/eleRef/eleLast`,
+  `elevationDone`): Schwellenverfahren wie `gpx.js elevationFrom` (10 m), gespeist mit **`GPXJS.elevationAt` des
+  Trackprofils an der projizierten Position jedes Fixes** — nur bis `elevFarM` (2 km) vom Track (das Profil eines
+  weit entfernten Ortes sagt über den Weg nichts), sonst NaN → Bezug fallen lassen, Figuren bleiben. **Bewusst nicht
+  die GPS-Höhe:** die rauscht pro Fix um ±5–10 m (drinnen 279–327 m im Minutentakt, 12.12.), das würde die Hm
+  selbst mit 10-m-Schwelle aufblähen; das Trackprofil ist glatt und an der Stelle des Wanderers. Der Rückweg zählt
+  (101 m bergauf und zurück = ↑101/↓101; die alte Abschnittsmethode min/max(startAlong, progress) gab 0/0).
+  `elevationDone()` rechnet den Rest zwischen letztem gezähltem Niveau und letzter Probe an (↑ − ↓ = Nettohöhen-
+  differenz). Sprung der Projektion (> `ELE_JUMP_M` = 60 m zwischen zwei Fixes: Serpentinen, Kontinuität verloren)
+  → neuer Bezug ohne Zählung (der Rest unter der Schwelle geht dabei verloren — wenige Meter). Track ohne `<ele>`
+  → NaN → „--". Datensatz: vier neue Felder (NaN-sicher, null → NaN); Datensätze ≤ 1.8.0 haben keine → `finishHike`
+  fällt auf den **zurückgelegten Abschnitt** zurück (alter Codepfad bleibt). Die **Statistikseite** zeigt weiter die
+  **noch zu absolvierenden** Hm (unverändert, `refreshElevation` beim Öffnen).
+
+- **Abzweig-Warnung — `turnalert.js` (neu, rein):** `findTurns(segments, lengths)` → `[{along, angle, dir, armed}]`
+  sortiert nach `along`. Richtung vor/nach jedem Stützpunkt = **Peilung über 30 m Track** (`SUSTAIN_M`, Sehne via
+  `_pointAt`, Binärsuche + Interpolation; Lücken zwischen Segmenten wie in `trackLengths` Beine); Differenz > `TURN_DEG`
+  = 45° → Kandidat; benachbarte Kandidaten (≤ 30 m) = ein Cluster → der Punkt mit dem größten Winkel (die Abzweigung
+  selbst, nicht die 15 m davor, wo die Sehne schon dreht); Cluster näher als `MIN_SEP_M` = 25 m = eine Entscheidung;
+  within `SUSTAIN_M` von Anfang/Ende: nichts (nichts zu halten). Zickzack-Pfad (10-m-Schenkel ±45°): Sehnen heben
+  sich auf → kein Turn; sanfte Kurve (5°/10 m, 100° insgesamt): Sehnen-Differenz ≈ 30° → kein Turn; 60°-Knick
+  innerhalb 10 m → ein Turn ~60°; Spitzkehre → ein Turn > 150° am Scheitel; Z-förmiger Jog mit drei Ecken 15 m
+  auseinander → **ein** Turn (~45°). `main.qml selectTrack`: `turnAlert = TurnAlert.create(...)` einmal pro Track
+  + Journal `gpxhike: track turns (main direction change > 45 deg, sustained 30 m): N …` (Testtrack: 2 — 111 m/162°
+  rechts in den Konnektor, 228 m/72° links in Segment 2). **`onFix(state, along, onTrack)`** pro Fix mit Evidenz:
+  erster Fix / nach `reanchor()` (Play, Pause) / nach off-track-Phase nur Referenz; `|Δ| > JUMP_M` (60 m) → nichts
+  überbrücken; Fenster = [min, max] der beiden Positionen + 5 m (`AHEAD_M`) in Gehrichtung (bei Stillstand die
+  letzte Richtung); jeder scharfe Punkt im Fenster → entcharft, der nächste wird zurückgegeben; **Scharfstellen nur
+  > 40 m (`REARM_M`) entfernt und ohne ihn in diesem Schritt zu queren** (sonst hätte das Entfernen selbst den
+  ausgelösten Punkt im Fenster wieder scharf geschaltet — im Logiktest gefunden). Vibration: `turnFeedback`
+  (`NonGraphicalFeedback`, `notif_normal`, **einmal** — derselbe kurze Haptik-Impuls wie der Abweichungs-Alarm,
+  ~300 ms auf der Pike), Journal `gpxhike: turn alert: 162 deg right at 111 m along, 5 m ahead` (links/rechts relativ
+  zur Gehrichtung). `clearRuntimeState` → leeres `create()`; `pauseNavigation`/`startNavigation` → `reanchor`.
+- **Einheiten — `units.js` (neu, rein):** `fmtKm/fmtDist/fmtDistM/fmtEle/fmtAlt/fmtAcc/fmtSpeed(imperial, …)` und
+  `zoomNearM/zoomFarM(imperial)`; metrisch identisch zu den bisherigen Strings (aus `stats.js` und `gpx.js`
+  übernommen, die alten `Stats.fmtKm/fmtKmh/fmtEle` sind weg; `GPXJS.fmtDist*` bleiben für Tests). Imperial: Abstand
+  ganze Fuß (ab 1000 ft im 10-ft-Raster), Maßstab 10-ft-Raster bis eine Meile, dann Meilen mit einer Nachkommastelle
+  (ab 10 mi ganze), Höhe/± Genauigkeit/Hm ganze Fuß, gegangen/Bis Ziel Fuß unter 1000 ft, dann Meilen mit zwei
+  Nachkommastellen (ab 10 mi ganze), Tempo mph. **Zoom 150 ft / 1500 ft** (= 45,72 m / 457,2 m) für `minViewRadius`
+  und den Toggle (`Units.zoomNearM/zoomFarM(imperial)`, metrisch unverändert 50/500). Einstellungsseite: Option
+  **„ft / mi"** (statt „yd / mi"; `prefs.js unitFactor` (Yards) entfernt). `main.qml`: `readonly property bool
+  imperial: settings.unit === Prefs.UNIT_IMPERIAL`; alle Formatierungen laufen darüber (Statistikseite-Bindings,
+  `refreshElevation`, `finishHike`); `NavPage`/`StatsPage` bekommen `imperial` und formatieren Höhe, ± Genauigkeit,
+  Abstand und Maßstab selbst (NavPage importiert dafür `units.js` statt `gpx.js`). Reine Formatierung: gerechnet
+  wird überall in Metern weiter — kein Einfluss auf GPS-Arbeit oder Akku.
+- **Tests:** Logik **358/358 (+52)** — Odometer (erster Fix ankert, Schritt 8/12,5/30 m nach Genauigkeit, 9 m
+  zählen, Steh-Drift zählt nicht und bewegt den Anker, GPS-Sprung, zwei Fixes in derselben ms, 100 m raus und zurück
+  = 200 m, nach Pause/ohne Evidenz nur Anker), Hm gegangen (erste Probe = Bezug 0/0, Wobble < 10 m, +15/−15/−20 mit
+  Rest → 19/35, Sprung → Neustart ohne Zählung, NaN → Bezug weg, +12 danach, 101 m rauf/zurück = 101/101,
+  Datensatz-Roundtrip, null/halbe Datensätze, Alt-Datensatz ohne Hm), Tempo aus dem Kilometerzähler, Einheiten
+  (metrisch unverändert, ft/mi in allen Varianten inkl. Maßstab-Raster und Zoomstufen), Abzweige (L-Form,
+  Zickzack, sanfte Kurve, 60°-Knick, Spitzkehre, zwei Abzweigungen 60 m / drei Ecken 15 m, Randzonen, sparsamer
+  Track, zu kurz; Warnregel: Fenster, einmal, Entschärfen, Scharfstellen nur ohne Queren, Rückweg, `reanchor`,
+  zwischen zwei Fixes passiert, Sprung, off track mit Wiedereinstieg, Creepen, Konstanten). Smoke **267/267 (+22)**:
+  „Gegangen"-Erwartungen folgen dem Kilometerzähler (die Sprünge des Tests sind keine gegangene Strecke), Hm der
+  Zusammenfassung aus dem Datensatz (hin und zurück gezählt, > 100 m statt 0/0), eine zweite Wanderung geht den
+  Testtrack in plausiblen Schritten entlang (3 m, dann 6 m pro Fix, 3 m Genauigkeit): 9/18/30/42/51 m gezählt, die
+  Abzweigung bei 111 m warnt bei 4,6 m davor **genau einmal** (Buzz-Zähler +1, Punkt entscharft, kein zweiter Buzz
+  beim Creepen), imperiale Einheiten während der Navigation umgeschaltet: „1969 ft", „± 10 ft", „0 ft", Maßstab in ft,
+  Zoom 1500 ft, Statistikseite in ft/mph („167 ft" gegangen), zurück auf metrisch wieder Meter.
+- **Vom Logiktest gefundener echter Fehler:** beim Umschreiben von `stats.js` hatte `onTrack` die „nur starten, wenn
+  nicht gestartet"-Sperre verloren (jeder erste on-track-Fix einer Play-Phase hätte die Statistik neu gestartet) —
+  27 FAILs im ersten Lauf, mit der Sperre weg. Der Smoke-Test wäre darauf nicht direkt gestoßen (er ruft `onTrack`
+  nur einmal pro Wanderung).
+
+### Build/Install ✅
+- Rezept PV 1.9.0 / PR r1 (+ Kommentar), Repo-Snapshot → Workspace-Layer kopiert (Diff vorher: nur PV/PR/Kommentar).
+  `bitbake asteroid-gpxhike` ohne Clean (i18n unverändert): 3227 Tasks, alle grün, **0 Warnungen** in
+  `log.do_compile`. IPK `asteroid-gpxhike_1.9.0-r1_armv7vehf-neon.ipk` (317 860 B, md5
+  34e3c7c343ffb5d1c25792b08d7e37fd), Inhalt: `.so` 1 054 280 B (md5 87f47a33fb645baec9de0d59fc701726; `strings`:
+  `findTurns`, `fmtSpeed`, `odomStepM`, `elevationDone`, `zoomFarM` drin — die neuen Module sind im qml-Modul),
+  9 `.qm`, Desktop-Datei; Depends unverändert.
+- Haupt-Dist (`~/asteroidos/gpxhike-dist/`, 1.8.0-r2 entfernt, verify.sh „OK: Abhängigkeits-Schließung vollständig")
+  und Windows-Dist (`C:\Users\Heino\gpxhike-dist\`) = 1.9.0-r1.
+- Uhr 1 (adb 75675600C31D621E, 14:00): keine App-Instanz, **Wanderungs-Datensatz „meine-wanderung" vorhanden**
+  (Statistik nie gestartet, `walkedM 0`, gespeichert 18.12.; Einstellungen des Nutzers: hr an, kontinuierlich,
+  55 Jahre, HFmax 170) → unberührt gelassen. `opkg install` Upgrade 1:1.8.0-r2 → **1:1.9.0-r1**, `.so`-md5 auf der
+  Uhr = IPK, eigene IPK aus /tmp gelöscht (das alte `asteroid-gpxhike_1.6.0-r1…ipk` dort ist ein bekannter Rest,
+  nicht angefasst). Headless-Ladetest (Pitfall 13, `systemd-run --user --unit=gpxhike-check`): Start 14:01:02
+  sauber — `translations: locale "en_GB" loaded - English fallback loaded`, `layers = 0 (track list)`, `settings
+  loaded: unit metric | hr true continuous | sex male | age 55 | weight 75 | HFmax 170`, `unfinished hike found:
+  /home/ceres/gpx/meine-wanderung.gpx` (→ Fortsetzen-Frage beim nächsten Start), `started, lastTrack =
+  …meine-wanderung.gpx`, keine QML-Fehler, nur die bekannten Wayland-Zeilen; Testinstanz per `systemctl --user
+  stop` beendet, `ps` leer, Datensatz unverändert (`savedAtMs` gleich). Der Nutzer startet die App selbst.
+
+### Am Handgelenk zu prüfen (1.9.0-r1)
+- **Gegangen / Hm:** „Gegangen" gegen die Führer-Angabe der Tour (der Kilometerzähler schneidet enge Kurven um
+  wenige Meter ab; bei GPS-Ausreißern im 10-s-Takt mit Display-aus kann ein Ausreißer paarweise falsche Schritte
+  zählen — Journal `hike finished:` zeigt `walked`/`up`/`down`). Abschlussseite: ↑ und ↓ deutlich größer als der
+  Netto-Unterschied, ↑ − ↓ = Zielhöhe − Starthöhe (± wenige Meter, wenn die Projektion gesprungen ist). Track ohne
+  `<ele>` → „--".
+- **Abzweig-Buzz:** beim Laden `gpxhike: track turns (…): N …` im Journal — passt N zu den Abzweigungen der Tour
+  (zu viele bei gewundenen Pfaden → `TURN_DEG`/`SUSTAIN_M` in `turnalert.js`); kommt der Buzz einmal pro Abzweigung,
+  auf dem Rückweg wieder; bei Display-aus etwas verspätet (bis ~15 m). Journal `gpxhike: turn alert: …`.
+- **ft / mi:** alle Anzeigen in Fuß/Meilen (Maßstab „150 ft"/„1500 ft" im Toggle, „mph"), zurück auf „m / km"
+  wieder Meter.
+- **r2-Kosmetik wird mitgetestet:** Pfeil/Zahnrad auf der Statistikseite klickbar, Zahnrad auf Höhe, „Bis Ziel" =
+  Gesamtstrecke vor Start.
+- Akku: kein Unterschied zu 1.8.0 zu erwarten (kein zusätzlicher Sensor/Takt); Buzz nur an Abzweigungen.
+
+## ✅ 15.12.2026 — 1.8.0: Höhenmeter, Ø Tempo, erweiterte Zusammenfassung; Herz größer, Zahnrad kleiner
+
+### Nutzer
+- „Zuerst geht es um ein bisschen Kosmetik: das rote Herzsymbol (und auch das graue, wenn HR nicht aktiv) etwas größer.
+  Auch die Zahl daneben eine Stufe größer. Das Zahnrad auf der Statistikseite bitte etwas kleiner.“
+- „Weitere Statistiken … Bitte stelle Rückfragen, wenn du etwas nicht verstehst. Auf der Statistikseite: Noch zu
+  absolvierende Höhenmeter hoch (Kurzform „+ Hm ↑“), runter („+ Hm ↓“). Ausschlaggebend ist die nächstliegende
+  Tangente auf dem Track (wie schon bei den anderen Berechnungen). Ist der Track mehr als 2 km entfernt, soll der
+  gesamte Track (Start – Ziel) zur Berechnung herangezogen werden. Die Angaben werden nur aktualisiert, wenn man auf
+  die Statistikseite wechselt. Ebenfalls noch auf der Statistikseite: die bisherige Durchschnittsgeschwindigkeit (aus
+  gewanderten Zeit und zurückgelegten Kilometern). Auf der Abschlussseite zusätzlich: gesamte Höhenmeter auf- und
+  ab, Durchschnittsgeschwindigkeit, durchschnittliche Herzfrequenz, höchste zwischendurch erreichte Herzfrequenz,
+  gesamter Kalorienverbrauch in kcal nach den Keytel-Gleichungen (ohne VO2max).“
+- **Rückfragen:** (1) „Gesamte Höhenmeter auf und ab“ auf der Abschlussseite → **nur den zurückgelegten Abschnitt**
+  (Startposition → Endposition der Wanderung auf dem Track). (2) Schwelle gegen GPS-Rauschen → **10 m**.
+
+### Umsetzung
+- **Fund: Die App kannte bisher gar keine Höhen.** `gpx.js _parseTrackPoints` las nur `lat`/`lon`. Jetzt: Regex mit
+  Attribut- und Inhaltsgruppe (`<(trkpt|rtept)\b([^>]*?)(?:\/>|>([\s\S]*?)<\/\1\s*>)`), `<ele>` aus dem Inhalt,
+  Punkte `{lat, lon, ele}`, `ele` NaN ohne brauchbaren Wert (selbstschließende Punkte, Müll); Geometrie und
+  Punktzahl unverändert (Logiktest).
+- **`gpx.js elevationProfile(segments, lengths)`** → `[{along, ele}]` je Vertex (gleiche „along“-Achse wie
+  `nearestOnTrack`/`trackLengths`, Lücken zwischen Segmenten sind Beine), einmal je Track (`main.qml trackElev` in
+  `selectTrack`). **`elevationAt(prof, along)`** interpoliert (Binärsuche), NaN ohne Daten auf dem Bein.
+  **`elevationFrom(prof, fromM, thresholdM, toM)`** → `{up, down}`: Schwellenverfahren — eine Änderung zählt erst,
+  wenn sie ≥ 10 m (`GPXJS.ELE_THRESHOLD_M`) vom letzten gezählten Niveau entfernt ist, das wird das neue
+  Bezugsniveau; was am Ende unter der Schwelle übrig ist, wird angerechnet, damit **up − down = Nettodifferenz**
+  (Starthöhe + ↑ − ↓ = Zielhöhe — am Handgelenk gegen die Höhenanzeige prüfbar). `from`/`to` werden auf den Track
+  geklemmt; Abschnitte ohne Daten → NaN → „--“.
+- **`main.qml`:** `trackAlong` = projizierte Trackposition (m ab Start) jedes Fixes mit Evidenz (`onNewPosition`,
+  auch vor dem Statistikstart; beim Fortsetzen `= stats.progress`), `trackElev` (Profil), `elevFarM = 2000`,
+  `refreshElevation()` → `elevUpText/elevDownText` („N m“ bzw. „--“), aufgerufen **nur in `onStatsRequested`**
+  (vor dem Push): `from = trackAlong`, wenn endlich und `distanceToTrack ≤ 2000`, sonst 0 (ganzer Track).
+- **Statistikseite (`StatsPage.qml`):** 7 Zeilen — Gegangen, Bis Ziel, **+ Hm ↑, + Hm ↓**, Dauer, **Ø Tempo**,
+  Restzeit (`id-stat-ascent/-descent/-avgspeed`). Spalte `h(1)` → `h(0.5)` Abstand, liegt in einem **Flickable**
+  (`statsList`, `clip`, `StopAtBounds`, `contentHeight = max(content.height, height)`): passt es, ist die Spalte
+  zentriert (`y = max(0, (list.height − height)/2 − h(2))`, **und `x = (list.width − width)/2` — Pitfall 51**);
+  auf runden Uhren scrollbar (dort passt 7 × 22,8 px nicht in die Scheibe). Auf der Pike: Uhr 7,6..32,6 px,
+  Zeilen 56..221 px, alles sichtbar. Zahnrad `IconButton` `width: l(16)` (38,4 px statt 48).
+- **Ø Tempo:** `Stats.speedKmh(st, now)` = walkedM × 3600 / elapsed (Pausen ausgeschlossen), NaN vor dem
+  Statistikstart; `Stats.fmtKmh` „x.x km/h“; live im Sekundentakt wie Dauer/Restzeit.
+- **Abschlussseite (`SummaryPage.qml`):** 6 Zeilen — Dauer, Gegangen, Paar **+ Hm ↑ | + Hm ↓**, **Ø Tempo**, Paar
+  **Ø Puls | Max Puls**, **Kalorien** (`id-stat-avghr/-maxhr/-calories`). **`StatsRow`** hat jetzt einstellbare
+  `rowWidth/rowHeight/captionFont/valueFont` und ein zweites Paar `caption2/valueText2` (zwei Hälften mit
+  `pairCaptionFont l(5)`/`pairValueFont l(6.5)`, Lücke `l(2.5)`; das Einzelpaar-Item ist bei Paar-Zeilen
+  `visible: false`). Abschlussseite: Zeilen `l(9)`, Werte `l(7)`, Beschriftungen `l(5.5)`; Titelrand `h(16)` →
+  `h(9)`, OK-Button `h(9)` → `h(4)` (wie „Speichern“); Spalte `verticalCenterOffset h(3.8)`. Host-Layout:
+  Titel 22..42, Name 43..57, Zeilen 62..196, OK 202..230 — alles im 240-px-Kreis (Smoke-Check).
+- **`finishHike()`** rechnet die neuen Werte aus dem Datensatz: Höhenmeter des Abschnitts
+  `min/max(startAlong, progress)` — **die GPX wird neu gelesen**, wenn der Track nicht mehr geladen ist
+  (Normalfall: Beenden von der Trackliste); Ø Tempo aus dem Datensatz (pausiert); `HR.avgWeighted` (Minuten nach
+  Zahl der Messungen gewichtet), `HR.max`, `HR.kcal(hr, sex, weight, age)`; „--“, wenn Daten fehlen. Journal:
+  `hike finished: … | up 70 m down 80 m | speed 3.0 km/h | HR avg 118 max 156 | 1850 kcal (120 minutes)`.
+- **Keytel (`hr.js kcalPerMinute/kcal`, ohne VO2max):** Männer EE = −55,0969 + 0,6309·HF + 0,1988·kg + 0,2017·Alter,
+  Frauen EE = −20,4022 + 0,4472·HF − 0,1263·kg + 0,07471·Alter (kJ/min), kcal = kJ/4,184. **Jede gespeicherte Minute
+  zählt 1 Minute** mit ihrem Wert (kontinuierlich: Minutenmittel; einmal/min: Messung); Minuten ohne Wert kosten
+  nichts; eine durch Pause abgebrochene Minute zählt als ganze (≤ 1 pro Pause). Geschlecht/Alter/Gewicht aus den
+  Einstellungen beim Beenden. Nie negativ (Männerformel < 0 unterhalb ≈ 80 bpm bei leichtem Körper), bpm ≤ 0 und
+  > 250 zählen nie. Zahlen im Logiktest: m/75 kg/40 J/120 bpm → 43,5891 kJ/min = 10,42 kcal/min;
+  w/60 kg/40 J → 28,6722 kJ/min = 6,85 kcal/min; 102 + 150 bpm je 1 min → 22,65 kcal. (Der Abstract der Original-
+  Arbeit enthält die Gleichungen nicht — Koeffizienten aus der verbreiteten Sekundärliteratur, mehrfach konsistent
+  gefunden.)
+- **Übersetzungen:** 6 IDs × 9 Kataloge: de „+ Hm ↑“, „+ Hm ↓“, „Ø Tempo“, „Ø Puls“, „Max Puls“, „Kalorien“;
+  en Ascent/Descent/Avg speed/Avg HR/Max HR/Calories; fr „D+ ↑“/„D- ↓“/„Vitesse moy.“/„FC moy.“/„FC max“/Calories;
+  es „Desn. + ↑“/„Desn. - ↓“/„Vel. media“/„FC media“/„FC máx.“/Calorías; it „Disl. + ↑“/„Disl. - ↓“/Vel. media/
+  FC media/FC max/Calorie; nl Stijgen ↑/Dalen ↓/Gem. tempo/Gem. hart/Max hart/Calorieën; pt Subida ↑/Descida ↓/
+  Vel. média/FC média/FC máx./Calorias; pl Podejście ↑/Zejście ↓/Śr. tempo/Śr. puls/Maks. puls/Kalorie;
+  sv Upp ↑/Ned ↓/Snittfart/Snittpuls/Maxpuls/Kalorier (fr–sv wie üblich ungeprüft). Achtung: in den `.ts` steht
+  `</context>` ohne Einrückung und die Datei hat keinen Newline am Ende.
+- **Kosmetik:** `NavPage.qml` Herz `l(7.5)` (18 px), Wert `l(7)` (16,8 px) — das Icon-Glyph hat mehr Innenabstand
+  als eine Ziffer, darum eine halbe Stufe mehr als der Text.
+
+### Tests ✅
+- **Logik 305/305 (+34):** `<ele>`-Parsing (Whitespace, selbstschließend, Müll, rtept, alter Track ohne ele, Nackt-
+  Fallback), Profil, `elevationAt` (Vertices, interpoliert, geklemmt, NaN), `elevationFrom` (ganzer Track 25/25 mit
+  End-Rest, ab 15 m 5/17,5, Abschnitt 15..35 → 0/6, ohne Daten NaN, ab Punkt ohne Daten, Clamping, leere Section,
+  ±3-m-Rauschen 0/0 gegen 6/6 ohne Schwelle, Segmentlücke 20/15, Default 10), Ø Tempo (NaN vor Start/ohne Zeit,
+  100 m/120 s = 3,0, Pausen ausgeschlossen), fmtKmh/fmtEle, avgWeighted (= avg bei einmal/min, 114 gegen 126
+  kontinuierlich), Keytel (m/w-Zahlen, Richtungen von HF/Gewicht/Alter, nie negativ, Grenzen, Record-Summe 22,65,
+  Konstanten).
+- **Smoke 236/236 (+19), ~2 min:** Testtrack trägt jetzt `<ele>` (600/630/700 // 650/620 → ganzer Track 100/80 m,
+  ab dem ersten on-track-Punkt 70/80 m). Profil geparst (5 Einträge, along 55,6 für Vertex 2), `trackAlong` folgt
+  dem Fix, Statistikseite: Flickable zentriert (x = 24) und alles ≤ 240 px, 7 Zeilen in der Reihenfolge, Werte
+  „70 m“/„80 m“, Ø Tempo = fmtKmh(speedKmh(app.stats)) und „x.x km/h“; 2-km-Regel (`distanceToTrack = 2500` →
+  „100 m“/„80 m“, zurück → „70 m“/„80 m“), Profil ohne ele → „--“, `trackElev = null` → „--“; Zahnrad 38,4 px,
+  Zurück-Pfeil 48 px; Abschlussseite 1: 6 Zeilen, Dauer/km im Gleichen mit den Properties, Ø Tempo aus dem Datensatz,
+  Abschnitt Start = Ende → „0 m“/„0 m“ (GPX neu gelesen), ohne HF „--“, Paar-Zeilen ohne Überlappung, alles im Kreis;
+  Abschlussseite 2 (mit HF): avg/max/kcal gegen aus `app.hrRecord` + Einstellungen gerechnete Werte (129 / 129 /
+  12 kcal — der ganze Lauf liegt in EINER Wanduhrminute, alle Messungen sind zu einer Minute gemergt); Herz 18 px,
+  Wert 16,8 px.
+- **Zwei Fehlschläge waren Test-Erwartungen (Pitfall 52), einer ein echter Bug (Pitfall 51).**
+
+### Build/Install ✅
+- Rezept PV 1.8.0 / PR r1 (+ Kommentar), Repo-Snapshot → Workspace-Layer kopiert (Diff vorher: nur PV/Kommentar),
+  `bitbake -c clean asteroid-gpxhike && bitbake asteroid-gpxhike` wegen i18n: 3227 Tasks, alle grün, **0 Warnungen**
+  in `log.do_compile`. IPK `asteroid-gpxhike_1.8.0-r1_armv7vehf-neon.ipk` (301 604 B, md5 9196547d80d08be1980d1c10d5a69207),
+  Inhalt: `.so` 1 013 320 B (md5 ed4781ed…), 9 `.qm` (de enthält „+ Hm“), Desktop-Datei; Depends unverändert
+  (keine neuen Pakete).
+- Haupt-Dist (`~/asteroidos/gpxhike-dist/`, 1.7.0-r3 entfernt, verify.sh „OK: Abhängigkeits-Schließung vollständig“)
+  und Windows-Dist (`C:\Users\Heino\gpxhike-dist\`) = 1.8.0-r1.
+- Uhr 1 (adb 75675600C31D621E, 14:43): kein App-Prozess, kein Datensatz, 1.7.0-r3 → `opkg install` Upgrade auf
+  **1:1.8.0-r1**, `.so`-md5 auf der Uhr = IPK. Headless-Ladetest (Pitfall 13, `systemd-run --user --unit=gpxhike-check`):
+  Start 14:43:47 sauber (siehe Banner), Testinstanz per `systemctl --user stop` beendet, `ps` leer, Skripte in /tmp
+  gelöscht. Nutzer startet die App selbst.
+
+### r2 (15.12.2026, 15:20) — drei Punkte aus dem Handgelenk-Test von r1 ✅
+- **Nutzer:** Zahnrad höher als der Pfeil → angleichen; „walked“ unter „elapsed time“; „to go“ mit der Gesamtstrecke füllen,
+  solange die Tour nicht gestartet ist/keine Informationen vorliegen; **Bug:** Pfeil links und Zahnrad auf der Statistikseite
+  tot, Wisch nach links geht.
+- **Bug-Ursache:** Das in r1 eingeführte `Flickable` (`statsList`, `anchors.fill: parent`) steht in `StatsPage.qml` nach den
+  beiden IconButtons → in der Stapelung über ihnen → es bekommt alle Berührungen (Flickable ist interaktiv), die Buttons
+  keine. Der Rand-Wisch läuft über den Kompositor (LayerStack), nicht über Items der Seite — deshalb funktionierte er.
+  Der Smoke-Test rief `clicked()` direkt am Stub auf → blind dafür. **Fix:** `z: 1` auf Pfeil und Zahnrad (bewusst über der
+  Liste, Kommentar im QML). **Neuer Check `checkButtonsOnTop(page)`** (`coveredButtons`: für jeden IconButton prüft es
+  alle Geschwister jedes Vorfahren bis zur Seite: interaktiv (`clicked`-Signal oder `interactive`-Property), sichtbar,
+  über dem Vorfahren (`z` größer oder gleiches `z` und später deklariert) und seine Fläche enthält die Button-Mitte →
+  Meldung). Eingebaut auf Karten-, Statistik- (vor Start und nach Pause), Einstellungs- und Abschlussseite (2×).
+  **Gegenprobe:** Kopie des Baums ohne die beiden `z: 1` → „backButton under statsList z=0; settingsButton under
+  statsList z=0“ (2×), Rest grün.
+- **Zahnrad angleichen:** In r1 hatten beide den oberen Rand bei `cornerMargin`, das kleinere Zahnrad (38,4 px) hatte
+  damit seine Mitte 4,8 px höher. Jetzt `topMargin = cornerMargin + (backButton.height − height)/2` und
+  `rightMargin = cornerMargin + (backButton.width − width)/2` → gleiche Mittellinie, gleicher Abstand zur Kante.
+  Nebenbefund: ein `anchors.verticalCenter: backButton.verticalCenter` landete im Host bei y = 24,2 statt 24,0 (Mitte
+  43,4 statt 43,2) — mit gebrochener Höhe (38,4) isoliert nachgestellt (`/tmp/anchortest`), Qt-Anker rundet hier;
+  deshalb der explizite `topMargin`.
+- **Reihenfolge:** Dauer · Gegangen · Bis Ziel · + Hm ↑ · + Hm ↓ · Ø Tempo · Restzeit (nur Dauer nach oben; die Gruppe
+  Dauer/Gegangen/Bis Ziel bleibt zusammen wie auf der Abschlussseite).
+- **Bis Ziel vor Start = Gesamtstrecke:** `Stats.remainingOrTotal(st, totalM)` = `remaining()`, sonst `totalM` (NaN nur ohne
+  Track); Binding in `main.qml`. Nebenbei: **Dauer** zeigte vor dem Start „0:00 h“ (seit 1.4.0 so, aber nie sichtbar, weil
+  die Seite vor dem Start nichts zeigte) → jetzt „--“ bis zum Statistikstart wie Gegangen/Ø Tempo/Restzeit.
+- **Tests:** Logik 306/306 (+1 remainingOrTotal), Smoke 245/245 (+9: Seitenbesuch vor Play per `TestProbe.swipeLeft()`
+  in case 4 → Dauer/Gegangen/Ø Tempo/Restzeit „--“, Bis Ziel „0.3 km“, + Hm 100/80; `checkButtonsOnTop` 5×; Zahnrad/Pfeil-
+  Mittellinie und Symmetrie; neue Reihenfolge). Laufzeit ~2 min.
+- **Build/Install:** Rezept PR r2 (+ Kommentar), Workspace synchronisiert; `bitbake asteroid-gpxhike` (kein Clean nötig, i18n
+  unverändert): 3227 Tasks grün, 0 Warnungen. IPK `asteroid-gpxhike_1.8.0-r2_armv7vehf-neon.ipk` (302 754 B, md5
+  8f024143510a4774b7b8ffb678b00432), `.so` md5 bd299122… auf der Uhr = IPK. Haupt-Dist (r1 entfernt, verify.sh ok) und
+  Windows-Dist = r2. Uhr 1: kein Prozess, kein Datensatz → Upgrade r1 → r2, Headless-Ladetest 15:18:33 sauber
+  (`translations … en_GB loaded`, `layers = 0`, `settings loaded … hr true continuous … 55`), nur die zwei bekannten
+  Umgebungszeilen (sailjaild, oom_score_adj), Testinstanz gestoppt, Skripte gelöscht.
+
+## ✅ 13.12.2026 — 1.7.0: Herzfrequenzmessung (Sensor, HFmax-Zonen, Verlauf im Wanderungs-Datensatz)
+
+### Nutzer
+- „Implementieren wir als nächstes die Herzfrequenzmessung. Schau dir Asteroid-health und Asteroid-skedaddle an, da
+  wird diese Funktion benutzt.“ Vorgaben: (1) HFmax = 208 − 0,7 × Alter aus den Einstellungen, berechnet bei jeder
+  Änderung der Einstellungen und beim Start; (2) Messung über den Sensor der Uhr, nur wenn in den Einstellungen
+  eingeschaltet — Ausschalten (auch während der Wanderung) stoppt grundsätzlich, wieder Einschalten startet; läuft
+  im Play-Modus, Pause stoppt (wie GPS, Akku); (3) Anzeige auf der Kartenseite: kleines rotes Herz rechts, etwas über
+  der Distanzangabe, rechts daneben Schläge pro Minute ohne Einheit; Schrift grau als Standard, blau 58–68 % von
+  HFmax, grün 69–78 %, gelb 79–88 %, rot ab 89 %; (4) kontinuierliche Messung im Rhythmus des Sensors, „ein Mal pro
+  Minute“ nur einmal pro Minute; (5) Verlauf über die Wanderung speichern wie die gegangene Strecke (laden bei
+  Neustart/Fortsetzen), Granularität 1 Minute — kontinuierlich: Durchschnitt der vergangenen Minute, sonst die Messung.
+
+### Umsetzung
+- **Referenzen geprüft:** asteroid-health (`HeartrateDetailPage.qml`) und asteroid-skedaddle (`main.qml`) binden den
+  Sensor identisch: `import QtSensors` + `HrmSensor { active: true; onReadingChanged: … = reading.bpm }`. Keine
+  Zonen-/Mittelwert-Logik dort (skedaddle schreibt den Momentanwert in jeden GPX-Punkt). Auf der Uhr (Paketliste
+  `watch-packages.txt`): `qtsensors`, `qtsensors-plugins` (enthält `libqtsensors_sensorfw.so` mit HRM-Backend),
+  `qtsensors-qmlplugins`, `sensorfw`, `sensorfw-hybris-hal-plugins` — Kette Qt → sensorfw → hybris-hrm vorhanden.
+- **HFmax** (`prefs.js`): `hrMaxFor(age) = round(208 − 0,7 × age)`; `sanitize()` setzt `hrMax` bei jedem Laden
+  (`loadSettings` beim Start) und jedem Speichern (`saveSettings`) → folgt immer dem Alter, auch bei alten
+  Datensätzen ohne `hrMax`. Mit im JSON gespeichert (`settings.hrMax`), im Journal `settings loaded/saved: … | HFmax N`.
+- **Zonen** (`Prefs.zone`): Anteil in ganzen Prozent (gerundet) → 58–68 blau, 69–78 grün, 79–88 gelb, ≥ 89 rot,
+  darunter grau. Rundung statt Bereichsvergleich, damit zwischen den Zonen keine Lücke entsteht (68,5 % → 69).
+- **Sensor-Steuerung** (`main.qml`): `hrWanted = navigating && settings.hr`; `hrSampling` = das, was der Sensor
+  bekommt (seit r2 `Binding { target: gpxHrSensor; property: "active" }`, r1: `HrmSensor.active: app.hrSampling`).
+  Kontinuierlich: während der ganzen Play-Phase. Ein Mal pro Minute:
+  Fenster (`hrWindow`, r2: 30 s, r1: 15 s) zum Anfang jeder Wanduhrminute (gleiche Rasterung wie der Verlauf; Verzögerung je Trigger
+  neu zum nächsten Minutenanfang berechnet → kein Driften), erster gültiger Wert schließt das Fenster, ohne Wert
+  schließt das Timeout es (Minute entfällt). `applyHrMeasurement()` leitet Sensor/Timer/Fenster aus den
+  Startbedingungen her — aufgerufen bei Play (`startHrMeasurement`), Pause/Verlassen/Beenden (`stopHrMeasurement`),
+  Speichern der Einstellungen, Fenster zu/auf. Bei Play und beim Einschalten während der Navigation wird der
+  angezeigte Wert zurückgesetzt („--“ bis zum ersten Wert der Phase). Spät eintreffende Werte bei ausgeschaltetem
+  Sensor zählen nicht (`if (!hrSampling) return`; einmal pro Minute zusätzlich nur im offenen Fenster).
+
+- **Anzeige** (`NavPage.qml`): `Row` mit `Icon ios-heart` (immer `#ff5a4f`, Dims.l(5.5)) + `Label` (l(6) fett,
+  Outline) rechts über der Distanzangabe (gleicher rechter Rand, `bottomMargin Dims.l(2)`), sichtbar nur bei
+  `hrWanted` → in der Pause weg wie SAT. `hrText`: „--“ bis zum ersten Wert, dann der letzte Wert; `hrColor`: grau
+  ohne aktuellen Wert (kontinuierlich 15 s, einmal/min 150 s; 5-s-Tick-Timer nur bei laufender Messung und Display
+  an, `triggeredOnStart`), sonst Zonenfarbe. Farben als Konstanten (`hrColorGrey/Blue/Green/Yellow/Red`).
+- **Verlauf** (`hr.js`, neu, rein): `samples: [{t, bpm, n}]` je Minute. Kontinuierlich: Akkumulator je Wanduhrminute,
+  gespeichert wird der gerundete Mittelwert mit dem ersten Wert der nächsten Minute (Rückgabewert = gespeicherter
+  Wert → Journalzeile „heart rate minute N bpm ( k minutes)“ genau einmal je Minute). Ein Mal pro Minute:
+  `storeSample` direkt. `flush` bei Pause/Verlassen und in `serialize()` (alle 5 min, Display-aus): die angefangene
+  Minute wird festgehalten; **weitere Messungen derselben Minute werden mit der gespeicherten gewichtet gemergt**
+  (push nach n) — sonst ginge bei kurzen Pausen oder dem 5-min-Speichern der erste Teil der Minute verloren. Werte
+  ≤ 0 (nicht getragen) und > 250 bpm (Artefakt) zählen nie. `restore` prüft/rundet/snappt auf Minutenanfänge,
+  merget Duplikate, sortiert; Datensätze ohne `"hr"` (≤ 1.6.0) → leerer Verlauf.
+- **Datensatz:** `Hike.record(…, HR.serialize(hrRecord))` hängt `"hr"` an; `selectTrack` stellt ihn beim Fortsetzen
+  wieder her (`HR.restore(record.hr)`, Journal „heart rate course continued: k minutes, <mode>“); frische
+  Wanderung (`beginHike`) und beendete (`endHike`) beginnen mit leerem Verlauf.
+- **Am Gerät verifiziert (13.12. 15:53–16:10, cross-kompilierter Harness `tests/watch/hrmcheck.cpp`, QtSensors
+  `QHrmSensor` in ceres' Sitzung per `systemd-run --user`)**: `QSensor::sensorsForType("QHrmSensor")` =
+  `sensorfw.hrmsensor` (auch der Default), `start()` mit error 0, am Handgelenk **95–100 bpm**, Status
+  Unreliable → NoContact → AccuracyLow → Medium → High. Die Kette funktioniert also — die App-Logik kann auf
+  echte Werte bauen.
+- **Fund 1 — Zerstören eines gestarteten Sensors stürzt ab → r2:** Varianten (alle mit `deleteLater` in der
+  laufenden Eventloop): im aktiven Zustand zerstört / stop, sofort zerstört / stop, 2 s später zerstört → **immer
+  Exit 139 (SIGSEGV)**, und zwar *nachdem* der Destruktor durchgelaufen ist (`destroyed` kam noch). Backtrace per
+  Signal-Handler (`backtrace()` + `dladdr`, gegen die ungestrippte `libQt6Core` des Build-Baums mit `addr2line`):
+  `QObject::~QObject() qobject.cpp:1187` = das abschließende `delete d`. Nie gestartet + zerstört → Exit 0; nie
+  zerstört (gestoppt oder noch aktiv mit Live-Daten) → Exit 0. `QSensor::disconnectFromBackend()` gibt es in
+  Qt 6.11 nicht mehr („erst trennen, dann zerstören“ entfällt). Folgen für die App: `HrmSensor {}` in QML wird vom
+  Engine-Teardown bei jedem App-Ende zerstört — lipstick schließt Apps *graceful* (`Daemon: sending exit(0) to
+  invoker`), d. h. nach jeder Sitzung mit Messung: Signal 11 statt Exit 0, und weil QML die Kinder vor der Wurzel
+  abbaut, zusätzlich `persistHike` im Wurzel-`onDestruction` verloren. **Fix r2:** `main.cpp` erzeugt den Sensor
+  (`new QHrmSensor`, ohne Eltern, ohne Smart-Pointer — bewusst geleakt) und gibt ihn als Kontext-Property
+  `gpxHrSensor` an QML (CppOwnership, der Engine gehört er nicht); QML hat nur `Binding` (active) + `Connections`
+  (readingChanged/activeChanged/errorChanged: `gpxHrSensor.reading.bpm`). Kein `import QtSensors` mehr in QML →
+  CMake `find_package(Qt6 COMPONENTS … Sensors)` + `Qt6::Sensors` statt `ecm_find_qmlmodule(QtSensors)`, Rezept
+  `RDEPENDS qtsensors` statt `qtsensors-qmlplugins`.
+- **Fund 2 — Einschaltzeit des PPG-Sensors → Fenster 30 s (r1: 15 s):** Kalt: Meldung bpm 0 bei +0 s (Unreliable),
+  bpm 0 bei +10,3–10,6 s (NoContact), **erster brauchbarer Wert bei +13,4 / +14,3 / +14,4 / +16,3 s** (vier Läufe),
+  danach alle ~2 s. Warm (wenige Sekunden nach dem vorigen Lauf): erster Wert bei +0,55 s. Mit 15 s Fenster wäre
+  fast jede Minute „window without reading“ geworden.
+
+### Nutzer-Feedback zum ersten Handgelenk-Test (r2, 16:51–17:03, Journal ausgewertet 17:04–17:20)
+- **Nutzer:** „Großteils funktioniert es, wie es soll. Kleine Verbesserung: Das Herzsymbol und die Schrift bitte ein
+  kleines bisschen größer. Und das Herzsymbol nur während der ‚Play' Phase in rot darstellen, sonst grau. Einen Fehler
+  gibt es jedoch auch zu berichten: Die GPS-Funktion hat komplett den Dienst eingestellt. Kein Fix mehr. Schau dir die
+  letzte, gesicherte Version unserer App an, dort funktionierte sie noch einwandfrei. Weitere Tests nur am Handgelenk
+  ohne Kabel.“
+- **Was das Journal zeigt (App 9856, r2):** 16:50:53 Start, `settings loaded: … hr true perMinute … age 55 … HFmax 170`,
+  keine QML-Fehler (Kontext-Property `gpxHrSensor` + `Binding`/`Connections` greifen also auch echt). 16:51:13 Play →
+  `heart rate sensor on (once a minute)`, erste Meldung ohne Wert, **16:51:26 erster Wert 87 bpm**; dann jede Minute ein
+  Fenster um :00 mit Wert um :10 (94, 81, 79, 81 bpm) — der Sensor ist hier „warm“ (sensorlogd pollt parallel alle 10 s
+  „hrm sensor accuracy insufficient. waiting.“), daher 10 s statt der 14–16 s im Harness. 16:55:47 Umschalten auf
+  kontinuierlich → ein gespeicherter Wert pro Minute (85, 87, 96, 92, 92, 75, 82, 80, 86, 89, 81, 86, 92, 98, 100, 102,
+  108, 104, 102, 94, 99 bpm). Kein Pause, kein Seitenwechsel während der Messung; Instanz läuft noch (resident).
+- **Interpretation des Herzwunsches:** Der Nutzer sah den Herztest im einmal/min-Modus — da ist der Sensor ~50 s pro
+  Minute AUS, das Herz war aber durchgehend rot. „Nur während der Play-Phase rot, sonst grau“ = rot genau, solange
+  gemessen wird (`hrSampling`), sonst grau. (Falls er stattdessen „rot während der ganzen App-Play-Phase, grau in
+  Pause“ meinte: eine Zeile — `hrHeartColor: navigating ? rot : grau`.) Die Zeile ist dafür jetzt auch in Pause sichtbar.
+
+### GPS „kein Fix mehr“ — Diagnose: Empfang, nicht die App
+- **Empfänger-Daten der App während des Tests:** `satellites with signal (>= 20) = 0 of 0` (16:51:18), dann 12 Minuten
+  lang nur **1–2 Satelliten in Sicht, stärkstes Signal 18–27 dBHz**, keine Positionsmeldung, kein Fix. Für einen Fix
+  braucht der Motor ≥ 4 Satelliten mit gutem Signal. Seit 16:55 Bild unverändert (drinnen-typisch „eingefroren“,
+  vgl. Pitfall 1.4.8).
+- **Dienst-Kette ok:** `geoclue-hybris` startete 16:51:13 („Android GPS hardware module“, GPS/AGPS/NI/RIL/Xtra
+  initialisiert), `firmwared` lud 16:51:14 die Chip-Firmware (WMT.cfg, mt6630_patch), mnld lief seit Boot (9 h 33).
+  Logcat: dieselben harmlosen Meldungen wie in *jedem* früheren Start („epoll ctl error … Operation not permitted“,
+  „Update EPOHAL.DAT error“, AGPS ohne Netz). EPO.DAT vom 8.12. da, ARC/BEE.BIN vom 13.12. 12:21, mtkgps.dat 12:57.
+- **Vergleich am selben Tag, dieselbe Uhr:** 12:21–12:57 (Headless-Tests, Uhr lag am Schreibtisch) „5 of 12 in view,
+  strongest 32“ und Fixes (ARC/BEE/mtkgps.dat geschrieben). Um 12:25 drinnen „0 with signal of 0 in view“.
+- **Kein Code-Unterschied:** `git diff HEAD -- src/qml/main.qml` = 14 Hunks, alle Herzfrequenz (Import, Datensatz,
+  Einstellungen, HR-Block, Sensor/Timer, Restore, Start/Pause/Verlassen/Beenden-Aufrufe, NavPage-Bindings);
+  TrackCanvas/offtrack/fixevidence/heading/gpx/stats/gpxfilelist/singleinstance und die yocto-Appends unverändert.
+  Auch kein Zusammenhang mit dem PPG: zwischen 16:53:10 und 16:54:00 war der Sensor aus und es waren weiterhin 1–2
+  Satelliten.
+- **Wo fand der Test statt?** Puls 75–96 bpm während der gesamten Messung = Ruhe → am Schreibtisch, Uhr am Handgelenk
+  am Kabel (bei 17:12–17:16 stieg der Puls auf 100–108, dann war die Uhr wieder am PC). Drinnen am Handgelenk sind
+  1–2 schwache Satelliten normal; dass die Uhr beim Liegen auf dem Tisch um 12:22 mehr sah, ist Position/Umgebung.
+- **Offen:** Draußen-Test ohne Kabel. Falls dort kein Fix: Journal ziehen und die Satellitenwerte vergleichen; erst
+  dann wäre ein Side-by-Side mit 1.5.2 (identischer GPS-Code) oder die RF-Strecke (vgl. STATUS Uhr 2) Thema.
+
+### r3 — die zwei Wünsche
+- **Größen:** Herz `Dims.l(6.5)` (vorher 5.5) und Wert `l(6.5)` (vorher 6) wie der Statusblock. Geometrie im
+  Smoke-Test: Wertzeile y=169, bis x=211 — innerhalb der Rundscheibe (Blende ab 225).
+- **Herzfarbe:** `hrHeartColor: hrSampling ? hrColorRed : hrColorGrey` → rot nur, solange der Sensor misst
+  (kontinuierlich: ganze Play-Phase; einmal/min: nur in den Fenstern), sonst grau.
+- **Sichtbarkeit:** `hrVisible: app.settings.hr` (vorher `hrWanted` = Play UND eingeschaltet) → Zeile bleibt in der
+  Pause da: letzter Wert in grau (`hrFresh` verlangt jetzt zusätzlich `navigating`), Herz grau. Beim Verlassen der
+  Kartenseite (`leaveNavPage`) wird der angezeigte Wert zurückgesetzt („--“ beim Fortsetzen einer pausierten Wanderung).
+  Mit ausgeschalteter Messung weiterhin nichts.
+- **Tests:** Logik 271/271 (unverändert), Smoke **217/217** (+3: Herz rot genau während der Messung/grau zwischen den
+  Fenstern, Größen, Pause- und Fortsetzen-Zustände; der Einmal-Wert im Test ist jetzt 124 bpm = grün, damit „Herz grau,
+  Wert farbig“ sichtbar geprüft wird). Build r3 sauber (0 Warnungen).
+- **Build + Install:** r1: `ecm_find_qmlmodule(QtSensors 6.7)`, Rezept r1, IPK 273 426 B md5 44a644f6…, `.so`
+  a4018f15… — **15:52 auf der Uhr installiert** (`Upgrading … (1:1.6.0-r1) to (1.7.0)`, Nutzer-Instanz PID 9559
+  unberührt weiter). r2: `find_package(Qt6 … Sensors)` + `Qt6::Sensors`, Rezept PV 1.7.0 / **r2**, `DEPENDS qtsensors`,
+  `RDEPENDS qtsensors qtsensors-plugins sensorfw` (alle auf der Uhr → opkg installiert nur die App). Build r2: alle
+  Tasks ok, **0 Warnungen**, IPK `asteroid-gpxhike_1.7.0-r2_armv7vehf-neon.ipk` 275 974 B, md5
+  aadd32952e86dcd091127df65683b92e, `.so` md5 13678f7b6b0a984b108c5af6209b6945 (902 728 B, `gpxHrSensor` drin);
+  Depends-Liste geprüft (`qtsensors (>= 6.11.3), qtsensors-plugins, sensorfw`, kein qmlplugins). Haupt-Dist
+  (`~/asteroidos/gpxhike-dist`, `watch-packages.txt` frisch gezogen: 699 Pakete) + Windows-Dist = r2 (r1 dort
+  entfernt), `verify.sh` ok. **16:19 auf der Uhr installiert** (`Upgrading (1:1.7.0-r1) to (1.7.0)`,
+  `1:1.7.0-r2`, `.so`-md5 = Build); Nutzer-Instanz lief weiter. Aufräumen: Harness-Dateien in /tmp der Uhr und der
+  Windows-Temp-Ordner entfernt (alte Reste früherer Sitzungen in /tmp — `asteroid-gpxhike_1.6.0-r1…ipk`,
+  `gpxhike-113*.png`, `gpxhike-dist/` — nicht angefasst). **r3: 17:28 auf der Uhr installiert** (`Upgrading (1:1.7.0-r2)
+  to (1.7.0)`, `1:1.7.0-r3`, `.so` cc232797… = Build), Haupt-Dist + Windows-Dist = r3 (r2 dort entfernt),
+  `verify.sh` ok, Rezept-Snapshot (PV 1.7.0, PR r3) synchron; Nutzer-Instanz (r2, navigierend) lief weiter.
+- **Journal** (nur Zustandsänderungen): `HrmSensor active = true/false`, `heart rate sensor on/off (continuous|once a
+  minute)`, `heart rate minute N bpm ( k minutes)`, `reading without value (not worn?)` und `window without reading`
+  höchstens einmal pro Minute.
+- **Tests:** Logik **271/271** (+38: hr.js — frischer Verlauf, Akkumulieren, Mittelwert beim Minutenwechsel, Werte
+  ohne Messwert/Artefakte, Flush, gewichteter Merge, übersprungene Minuten, einmal pro Minute inkl. zweiter Messung
+  und Rundung, Messratenumschaltung, serialize/restore inkl. Müll/Duplikate/Sortierung, latest/avg/max/min,
+  Aktualität; prefs — HFmax für sechs Alter inkl. Clamp/Default/parse, Zonen an allen Grenzen für HFmax 180 und 159;
+  hike.js — Verlauf im Datensatz, alte Datensätze). Smoke **214/214** (+40; Stub `QtSensors/HrmSensor`, liefert wie
+  echt nur bei laufendem Sensor; Minutenraster/Fenster im Test auf 6 s / 5 s; Ablauf siehe README). Der
+  `applyTo`-Logiktest wurde an `hrMax` angepasst (abgeleitet, kein Formularfeld). Die qt-Warnung
+  `usedbeforedeclared` (lat0/lon0 in den Heading-Tests) ist vorbestehend (tritt mit HEAD ebenso auf).
+- **Vom Smoke-Test gefundener echter Bug** (Pitfall 44): Die Fenster nach dem ersten öffneten sich zwar
+  (`hrWindow = true`), aber der Sensor blieb aus — der Timer-Pfad rief `openHrWindow()` ohne die anschließende
+  Zustandsableitung. Jetzt `onTriggered: { openHrWindow(); applyHrMeasurement() }`.
+
+### Am Handgelenk zu prüfen (offen — die App selbst mit dem Sensor noch nie gestartet: Nutzer-Instanz lief)
+- **Zuerst (nach dem App-Neustart, den r3 aktiv macht): Journal des ersten Starts** — keine QML-Fehler,
+  `settings loaded: … | HFmax 170`. (Für r2 am 16:50:53-Start erledigt: sauber.)
+- **r3 am Handgelenk:** Herz und Schrift eine Stufe größer; Herz **rot nur, solange gemessen wird** — einmal pro
+  Minute also kurz rot (im Fenster), sonst grau; kontinuierlich durchgehend rot; in der Pause grau mit dem letzten
+  Wert in grau. Passt die Interpretation? (Alternativ: rot während der ganzen Play-Phase.)
+- **GPS draußen (ohne Kabel):** Play drücken und `SAT x/y` beobachten — im Freien sollten innerhalb von ~1 Minute
+  8–12 Satelliten in Sicht sein und ein Fix kommen (grüner Punkt). Der Test vom Schreibtisch (1–2 Satelliten) ist
+  keine Aussage über die App. Falls draußen kein Fix: Uhr danach anstecken, Journal ziehen.
+- Play mit eingeschalteter Messung: erscheint das Herz mit „--“, und kommt ein Wert (Journal: `HrmSensor active =
+  true`, `heart rate sensor on (…)`, `heart rate minute N bpm`)? Kontinuierlich: erster Wert nach ~14–16 s (kalt).
+  Einmal pro Minute: kommt im 30-s-Fenster jeder Minute ein Wert (erster brauchbarer nach 13,4–16,3 s — eng genug
+  Abstand zum Fensterrand?), oder greift `window without reading`?
+- Uhr abnehmen: Werte ohne Messwert → Anzeige nach 15 s grau (bzw. 150 s bei einmal/min), kein Absturz, kein
+  Journal-Spam; wieder annehmen → Werte.
+- Farben plausibel zur Belastung (blau/grün/gelb/rot), Zonenwechsel beim Alter-Ändern in den Einstellungen.
+- Ausschalten in den Einstellungen während Play → Herz weg, Sensor aus (`heart rate sensor off`); Pause → weg;
+  Play → „--“; Neustart der App mit laufender Wanderung → Fortsetzen bringt den Verlauf zurück
+  (`heart rate course continued: k minutes`).
+- **App schließen, während die Messung läuft: `Daemon: sending exit(0) to invoker(…)` / `signal(0)`** — nicht
+  `signal(11)` (das wäre der Sensor-Zerstör-Absturz, r2 soll ihn vermeiden). Danach die Wanderung wieder öffnen:
+  letzter Datensatz da (`hike continued: …`).
+- Akku: PPG dauerhaft (kontinuierlich) vs. ~15 s/min + Fenster (einmal pro Minute, 30 s wenn kein Wert kommt).
+
+### Offen (Richtung 2.0)
+- Längeneinheit in allen Distanzangaben (Karte-Maßstab, Abstand, Statistik, Zusammenfassung; yd/mi mit sinnvoller
+  Rundung). Kalorienverbrauch aus dem Verlauf (HF, Alter, Geschlecht, Gewicht) und/oder Zusammenfassung.
 
 ## 🔒 13.12.2026 — Release 1.5.2 eingefroren (`v1.5.2`) + 1.6.0: Einstellungsseite
 
@@ -737,7 +1824,7 @@
 - [ ] 1.4.13 auf Uhr 2 beim nächsten Anstecken (Launcher r2 ist dort drauf; Voraussetzung für Keep-alive).
 - [ ] Kurs direkt vom Empfänger erst, wenn der geoclue-Master Velocity implementiert (Patch in `client.c`/
       master-provider) — nicht angefasst; die Logzeile `receiver course = …` zeigt, wenn es je ankommt.
-- [ ] Alt: Master-Use-after-free-Spam, Provider-Zeitstempel aus der Systemuhr, Geoid im Provider.
+- [ ] Alt: Master-Use-after-free-Spam, Provider-Zeitstempel aus der Systemuhr (✅ 2.3.0: Provider r10 bei unplausiblen Stempeln), Geoid im Provider.
 
 ## ✅ 12.12.2026 — Uhr 2: GPS ohne Fix (EPO ok, Verdacht RF-Strecke) + Launcher-Patch r2 installiert
 
@@ -1046,7 +2133,7 @@ gepatchten Launcher lief das besser")
 - **Installiert 12:55** (`1:1.4.7-r1`, `.so` 9f599883…, Keeper f9d05812…, Provider c136ab57… = Builds).
 - Uhr 13:04 aufgeräumt: keine App, kein Keeper, keine Flags/Sockets, Provider inactive, GPS-Chip aus.
 - **Offen: Praxistest draußen durch den Nutzer** (Empfang nach Trackwechsel/Neustart; keine Doppelinstanz mehr).
-- Später: Master-Use-after-free-Spam; Geoid im Provider; Zeitstempel aus der Systemuhr.
+- Später: Master-Use-after-free-Spam; Geoid im Provider; Zeitstempel aus der Systemuhr (✅ 2.3.0, r10).
 
 ## ✅ 12.12.2026 — 1.4.6: Track bis zum Bildschirmrand, Start-/Zielsymbol, Bergsymbol vor der Höhe
 
@@ -1319,7 +2406,7 @@ gepatchten Launcher lief das besser")
 - [x] README: Bedeutung „in view" korrigiert (GSV-Liste, kein Signalbezug).
 - [x] Höhe anzeigen als MSL — 1.4.4 (Ursache war `coordinate.altitudeValid`).
 - [ ] **Praxistest 1.4.4 (Nutzer):** App selbst starten, draußen Höhe prüfen (Journal `first fix with altitude`).
-- [ ] Provider: nach Idle beenden (statt stop/start im Prozess); Zeitstempel aus der Systemuhr; Geoid-Trennung
+- [ ] Provider: nach Idle beenden (statt stop/start im Prozess); Zeitstempel aus der Systemuhr (✅ 2.3.0, r10); Geoid-Trennung
       aus GGA abziehen.
 - [ ] GNSS-Neustart-Hänger im laufenden Provider-Prozess (10:32–10:40) beobachten.
 
@@ -2126,12 +3213,12 @@ sofort sichtbar (kein closeClient im Journal).
 |---|---|
 | App-Quellcode | `/home/heino/asteroidos/apps/asteroid-gpxhike` (dieses Repo) |
 | Bitbake-Rezept | `~/asteroidos/asteroid-build/build/workspace/recipes/asteroid-gpxhike/asteroid-gpxhike_git.bb` (qt6-cmake + externalsrc, baut direkt aus dem Repo) |
-| Fertiges IPK | `~/asteroidos/asteroid-build/build/tmp/deploy/ipk/armv7vehf-neon/asteroid-gpxhike_<PV>-r<n>_armv7vehf-neon.ipk` (aktuell 1.6.0-r1); offizielle IPKs im Haupt-Dist `~/asteroidos/gpxhike-dist/`, Versuchsstände 1.4.12–1.4.16 archiviert in `…/experimental/` (+ Windows) |
-| GPS-Runtime-IPKs | `~/asteroidos/gpxhike-dist/` — kuratierte Installationsmenge (10 IPKs + install.sh + verify.sh; App dort 1.6.0, `qtpositioning-geoclue` r2 gepatcht) |
+| Fertiges IPK | `~/asteroidos/asteroid-build/build/tmp/deploy/ipk/armv7vehf-neon/asteroid-gpxhike_<PV>-r<n>_armv7vehf-neon.ipk` (aktuell 2.3.0-r1); offizielle IPKs im Haupt-Dist `~/asteroidos/gpxhike-dist/`, Versuchsstände 1.4.12–1.4.16 archiviert in `…/experimental/` (+ Windows) |
+| GPS-Runtime-IPKs | `~/asteroidos/gpxhike-dist/` — kuratierte Installationsmenge (10 IPKs + install.sh + verify.sh; App dort 2.3.0-r1, `geoclue-provider-hybris-hal` r10, `qtpositioning-geoclue` r2 gepatcht) |
 | Launcher-Patch (Keep-alive) | Uhr: `asteroid-launcher` r2 (beide Uhren); Vorlage: Repo `yocto/appends/asteroid-launcher/` = `~/asteroidos/asteroid-build/build/workspace/appends/asteroid-launcher/` |
 | Build-Logs | `/tmp/gpxhike-build*.log` (flüchtig) |
-| Logik-Tests | `tests/gpxtest.qml` (233 Checks, headless via SDK-`qml`, siehe README) |
-| UI-Smoke-Test | `tests/host/run.sh` (echtes QML gegen Stub-Module, 174 Checks, ~75 s) |
+| Logik-Tests | `tests/gpxtest.qml` (426 Checks, headless via SDK-`qml`, siehe README) |
+| UI-Smoke-Test | `tests/host/run.sh` (echtes QML gegen Stub-Module, 421 Checks, ~5½ min) |
 | AsteroidOS-Wissenskorpus | `~/asteroidos/asteroid-rag` (Clone von github.com/moWerk/asteroid-rag, s. unten) |
 | GPS-Rechte-Unit (reboot-stabil) | Uhr: `/etc/systemd/system/geoclue-hybris-gpsperms.service`; Vorlage: `~/asteroidos/asteroid-build/build/workspace/appends/geoclue-provider-hybris-hal/` (Provider-bbappend r7) |
 | EPO (AGPS) | Uhr: `/data/misc/gps/EPO.DAT` + `/usr/bin/mtk-gps-epo` (+ `.service/.timer`); Vorlagen im selben appends-Ordner; Upstream: AsteroidOS/meta-smartwatch PR #382 |
@@ -2191,9 +3278,25 @@ sofort sichtbar (kein closeClient im Journal).
 - [ ] Rückmeldung verarbeiten: erster GPS-Fix dauert ggf. Minuten (drinnen
       teils gar nicht — Fehlerfall zeigt „GPS-Quelle nicht verfügbar").
 - [x] Kompassrotation der Karte → **1.4.13 (13.12., Experiment): course-up aus den GPS-Positionen**
-      (`heading.js`), Urteil des Nutzers am Handgelenk offen. Genauigkeitsanzeige → 1.4.9. Offen: Aufzeichnung
-      des gelaufenen Wegs („verbleibende Distanz bis Ziel" entlang des Tracks ist seit 1.4.0
-      auf der Statistikseite).
+      (`heading.js`), Urteil des Nutzers am Handgelenk offen. Genauigkeitsanzeige → 1.4.9. Die **Länge** des
+      gelaufenen Wegs zählt seit 1.9.0 der Kilometerzähler über die GPS-Fixes (tatsächlich gegangene Strecke,
+      inkl. absolvierter Hm); eine Aufzeichnung des Wegs als Linie (GPX-Export) ist weiterhin offen.
+- [ ] **Praxistest 1.9.0-r1 am Handgelenk (Nutzer):** Gegangen/Hm gegen Führer-Angaben, Abzweig-Buzz
+      (Journal `track turns`/`turn alert`), ft/mi-Anzeigen, Zoom 150/1500 ft; die r2-Kosmetik (Pfeil/Zahnrad
+      klickbar, Zahnrad auf Höhe, Bis Ziel vor Start) wird mitgetestet. Falls die Abzweig-Warnung zu oft/zuselten
+      kommt: `TURN_DEG`/`SUSTAIN_M` in `turnalert.js`; falls der Buzz bei Display-aus zu spät kommt: Option
+      „GPS-Takt kurz vor einer Abzweigung anheben" (Akku-Kompromiss, bisher bewusst nicht).
+- [ ] **Praxistest 2.2.0-r1 am Handgelenk / Draußen (Nutzer):** Buzz jetzt **12 m vor** der Abzweigung (Journal
+      `turn alert: … N m ahead`, N ≈ 8–12 bei Display-an); **Anzeige des nächsten Abzweigs** unter „± N m“
+      (Symbol + Entfernung, sechs Symbole: leicht/normal/scharf × links/rechts, Seite relativ zur Gehrichtung;
+      ganze Meter bis 100 m, 10-m-Schritte, „1.2 km“ ab 1 km); nur on track mit Fix (Pause/off track/kein
+      Empfang/letzter Abzweig vorbei → weg); „0 m“ an der Abzweigung ohne Flackern. Liste „Am Handgelenk zu
+      prüfen (2.2.0-r1)“ im Abschnitt 25.12.2026. Danach Journal ziehen (ohne `--user`, nach `_PID=`).
+- [ ] **Praxistest 2.3.0-r1 + Provider r10 Draußen (Nutzer):** **Zielflagge** hinter dem letzten Abzweig / ohne
+      Abzweige (Fahne + Entfernung bis zum Ziel, „0 m“ am Ziel); **Reverse-Modus** draußen (Symbolseite, Warnung,
+      Flagge zum alten Start); **Zeitstempel r10**: Journal ohne `fix timestamps ahead …` und ohne `age = -3608`.
+      Liste „Am Handgelenk / Draußen zu prüfen (2.3.0-r1 + r10)“ im Abschnitt 25.12.2026 (abend). Der Commit
+      `2.3.0` ist erfolgt (Wunsch: nach Build/Install); **Tag** erst nach grünem Praxistest.
 
 ## Installations-Menge (Stand 05.12.2026, Schließung per verify.sh gegen die echte Uhren-Liste geprüft)
 
@@ -2372,6 +3475,164 @@ Neu bauen bei Bedarf:
     nur den Draft; die App reagiert auf das Verschwinden der Seite in `onCurrentLayerChanged`).
 43. Build-Log auf Warnungen prüfen: `grep -i warning log.do_compile` matcht die `-Wformat…`-Compiler-Flags
     der Kommandozeilen → `grep -c 'warning:'`.
+
+### Pitfalls (1.7.0)
+44. **Aus Bedingungen abgeleiteter Zustand muss über EINEN Weg laufen:** der Sensor der Herzfrequenz wird aus
+    Play/Einstellung/Fenster abgeleitet (`applyHrMeasurement()`); das erste Fenster öffnete der Ableitungsweg, die
+    Folgefenster aber der Minuten-Timer — sie öffneten, ohne den Sensor einzuschalten (Smoke-Test: Sensor-Stub
+    blieb `active === false`, Werte kamen nicht an). Jeder Auslöser (auch ein Timer) muss die Ableitung nach sich
+    ziehen; kein zweiter impliziter Weg (`onHrWindowChanged` war zuvor der eine und verschwand beim Aufräumen).
+45. **QML: `color === "#rrggbb"` ist `false`** (strenger Vergleich Werttyp gegen String; `color === color` geht).
+    Im Smoke-Test Farben mit `Qt.colorEqual(c, "#…")` oder gegen eine `color`-Property vergleichen.
+46. **Smoke-Test mit Sensor-Stubs:** ein Stub, der wie das Original nur bei `active` liefert, macht Sequenzfehler
+    sichtbar („Wert kommt nicht an“); den Messwert aber einen Testschritt nach dem Einschalten injizieren, statt
+    synchrones Binding-Nachziehen vorauszusetzen. Und bei `switch (step++)`: ein Fall, der sich selbst wiederholen
+    soll, muss `step` zurücksetzen (sonst läuft der zweite Teil des Falls nie). Timing-abhängige Zahlen (ob Pause
+    und vorherige Messung in dieselbe Wanduhrminute fallen) nicht festschreiben — Record gegen ein mit denselben
+    Werten gefüttertes Referenz-Record vergleichen.
+47. **QtSensors auf der Uhr (Qt 6.11.3 + sensorfw): Ein einmal gestarteter `QHrmSensor` darf nie zerstört werden** —
+    `~QObject` stürzt am Ende ab (SIGSEGV beim `delete d`), ob aktiv, gestoppt oder später zerstört; nie gestartet ist
+    harmlos, nie zerstört = Exit 0. `QSensor::disconnectFromBackend()` gibt es in 6.11 nicht mehr. QML-`Sensor {}`-
+    Objekte sterben mit dem Engine-Teardown → Objekt in C++ erzeugen und als Kontext-Property (CppOwnership) geben.
+    Betrifft vermutlich jeden Sensor dieses Backends (nur HRM gemessen).
+48. **PPG-Einschaltzeit (Polar M600):** kalt 13,4–16,3 s bis zum ersten brauchbaren Wert (zuerst bpm 0), dann ~2 s;
+    warm < 1 s. Zeitfenster für Einzelmessungen entsprechend lang wählen (≥ 30 s).
+49. **Absturzanalyse ohne Debugger auf der Uhr:** SIGSEGV-Handler mit `backtrace()`/`dladdr` (Modul+Offset) im
+    Testprogramm; Abbruchstelle per `addr2line` gegen die **ungestrippte** Bibliothek aus dem Build-Baum auflösen
+    (`…/qtbase/6.11.3/image/usr/lib/libQt6Core.so.6.11.3`; der SDK-`addr2line` kann ARM). Die Frame-Pointer-Kette
+    reißt in Qt nach 1–2 Frames ab. adb.exe aus WSL: Push nur mit Windows-Pfaden (Binary nach `/mnt/c/…` kopieren,
+    relativ pushen); BusyBox-`head` kennt kein `-N`.
+50. **„Feature X ist kaputt seit Version Y“ erst am Gerät messen, dann im Code suchen:** Beim GPS nach 1.7.0 zeigte das
+    Journal 1–2 Satelliten mit 18–27 dBHz über die ganze Zeit (drinnen), Provider-Start und Logcat identisch zu den
+    Sitzungen mit Fix, Diff ohne GPS-Änderung — der Nutzers Eindruck „App kaputt“ war Empfang. Helfende Indikatoren:
+    Satelliten-/Signalwerte der App im Journal, logcat (gps_mtk/mnld), und bei getragenem Puls-Sensor die
+    Herzfrequenz als Bewegungs-/Ruhe-Indikator (75–96 = Ruhe → drinnen am Tisch). Für den Nutzer klar trennen:
+    „kein Fix möglich, weil nur 1–2 Satelliten“ vs. „Dienst startet nicht“.
+
+### Pitfalls (1.8.0)
+51. **Spalte in einem Flickable:** `Column { width: list.width }` macht die schmaleren Kinder (StatsRow 192 px in einer
+    240-px-Spalte) linksbündig — vorher war die Spalte über `anchors.centerIn` selbst nur 192 px breit. Lösung: die Spalte
+    ihre eigene (implizite) Breite behalten lassen und `x: (list.width - width) / 2` setzen; `contentHeight` nur
+    größer als die Seite, wenn der Inhalt wirklich nicht passt (sonst zentrieren statt scrollen). Der Smoke-Test
+    fand es (Beschriftungen bei x = 0 statt 24, Kreis-Check rot).
+52. **Smoke-Test-Erwartungen aus dem richtigen Zustand:** nach `navPage().pop()` ist `app.stats` frisch (`leaveNavPage`
+    setzt `Stats.create()`), die Zusammenfassung wird aber aus dem **Datensatz** gebaut → erwartete Werte aus
+    `JSON.parse(gpxFiles.settings["hike"])` + `Stats.restore` rechnen. Und: der ganze Smoke-Lauf (~2 min) fällt in
+    EINE Wanduhrminute — der HF-Verlauf der zweiten Wanderung hat am Ende genau eine (gemergte) Minute; keine
+    Mindestzahl von Minuten erwarten, sondern gegen `HR.*` aus demselben Record vergleichen.
+53. **`i18n/*.ts` per Editor:** `</context>` steht ohne Einrückung, hinter `</TS>` kein Newline — ein `old_text` mit
+    eingerücktem `    </context>` findet nichts.
+54. **Ein interaktives Item (Flickable/MouseArea) mit `anchors.fill`, das NACH Buttons deklariert wird, liegt über ihnen
+    und schluckt jede Berührung** (1.8.0-r1: Pfeil und Zahnrad auf der Statistikseite tot, nur der Kompositor-Wisch ging).
+    Der Smoke-Test sieht das nicht, wenn er `clicked()` direkt aufruft → `checkButtonsOnTop(page)` (z-aware, über alle
+    Vorfahren) jetzt auf jeder Seite mit Buttons; Gegenprobe ohne `z: 1` meldet beide Buttons. Buttons über einer Fläche
+    explizit `z: 1` geben (oder die Fläche zuerst deklarieren).
+55. **`anchors.verticalCenter: other.verticalCenter` mit gebrochener Höhe landet 0,2 px daneben** (Host: Item 38,4 px hoch
+    → y 24,2 statt 24,0; isoliert nachgestellt). Für pixelgenaue Ausrichtung `top: parent.top; topMargin: margin +
+    (other.height − height)/2` rechnen und im Test mit `< 0.01` prüfen.
+
+### Pitfalls (1.9.0)
+56. **Beim Neu schreiben einer Funktion alle Guards mitnehmen:** `stats.js onTrack` verlor bei der Umstellung auf den
+    Kilometerzähler die „nur starten, wenn nicht gestartet"-Sperre — 27 FAILs im Logiktest (jeder erste on-track-Fix
+    einer Play-Phase hätte die Statistik neu gestartet); der Smoke-Test ruft `onTrack` nur einmal pro Wanderung und
+    hätte es nicht gesehen. Reihenfolge: Logiktest laufen lassen, bevor der Smoke-Test erweitert wird.
+57. **Smoke-Test-Helfer `navPage()` = `layers[0]`:** eine liegen gebliebene Seite (1.9.0: die Zusammenfassung der
+    Herzfrequenz-Wanderung) schiebt sich vor die Karte — `findLabel(navPage(), …)` findet nichts, `byName(...).text`
+    wirft `TypeError: Cannot read property 'text' of null` und beendet den Fall **vor** `runner.stop()`/`Qt.quit()`
+    → der Test hängt wirkungslos. Vor einer zweiten Wanderung die Zusammenfassung per OK schließen (im Test
+    geprüft: `layers.length === 0`), und Detail-Ausdrücke von `check()` null-sicher bauen (sie werden immer
+    ausgewertet, auch wenn die Bedingung schon falsch ist). Außerdem: die Ausgabe des SDK-`qml` in eine Pipe/Datei ist
+    **gepuffert** (4096-Byte-Blöcke) — ein „hängender" Test kann nur gepufferte Ausgabe haben; zum Sehen des Endes
+    mit `timeout 240 stdbuf -o0 -e0 … qml uitest.qml > log 2>&1` laufen lassen.
+58. **Test-Zahlen mit Fließkomma:** `walkedM === 9` scheitert an 8,99999999996 (equirectangular über cos) → Toleranzen
+    (`< 1e-6`); exakte 10-m-Stufen im Schwellenverfahren fallen durch Float-Rauschen mal unter die Schwelle (100 m in
+    5-m-Schritten ergaben 89,98/89,98) → Probenschritte klar über der Schwelle wählen (5,05 m → 101/101). Und die
+    Genauigkeit skaliert den Odometer-Schritt: Fixes mit 5 m Genauigkeit brauchen 12,5 m, nicht 8 m (Tests mit 3 m).
+
+### Pitfalls (2.0.0)
+59. **QML-Datei in Teilen umbauen: Platzhalter wieder aufräumen.** Der fitbase-Umbau der `SettingsPage.qml`
+    lief über Zwischenschritte mit Platzhaltern — am Ende standen die Alter/Gewicht-Blöcke **doppelt** (die
+    alten waren nie entfernt worden): `id is not unique` → `Type SettingsPage unavailable` → die **App lud
+    gar nicht** (der Smoke-Test meldete nur `app loaded` FAIL und `null`-TypeErrors). Nach solchen Umbauten:
+    `grep -n 'id: ' Datei | sort | uniq -d` und ein Ladetest; und beim Ausräumen per `sed 'a,bd'` die
+    schließenden Klammern der umgebenden Blöcke mitzählen (eine Zeile zu viel gelöscht = Flickable/Column offen).
+60. **Der Smoke-Test hat keinen Katalog: Texte sind die rohen IDs** — und `id-title-app` (12 Zeichen) ist
+    breiter als das echte „GPXHike“ (7): die Geometrieprüfung der Titelleiste schlug fehl, obwohl es auf der Uhr
+    passt. Abhilfe: der Test setzt am Anfang den echten Text (`brandLabel.text = "GPXHike"`, Bindung bricht —
+    egal). `.arg()` auf eine rohe ID ohne `%1` liefert die ID unverändert (QString-Warnung „Argument missing“)
+    → `%1`-Ersetzungen im Test nicht über `indexOf` prüfen, sondern `pendingDelete`/`pendingRecordRecord`.
+    `Icon`-Stub hat `name`, nicht `iconName`; `ListItem`-Stub hat `title`, nicht `text`.
+61. **Odometer im Test: 9 m pro Schritt brauchen 2 s Schrittweite.** Der Kilometerzähler verwirft > 7 m/s als
+    GPS-Sprung — bei 1 s Testrhythmus zählte kein Schritt (`walked=0.00`), `record.js` nahm den Punkt nicht.
+    Ab Schritt 136 `runner.interval = 2000` (4,5 m/s). Zudem: 6 m nach dem letzten Zählpunkt sind unter dem
+    8-m-Schritt → Strecke bleibt 18 m, obwohl 24 m weit gelaufen (Test entsprechend).
+62. **Frage-Overlays liegen auf der Seite, die oben liegt.** Der Stop-Button der Aufzeichnungsseite kann nicht
+    die Nachfrage der Trackliste benutzen (unsichtbar darunter) → `RecordPage` hat ein eigenes
+    `QuestionOverlay`, und „Nein“ auf `questionEndRecord` öffnet die Seite nur neu, wenn die Frage von der
+    **Liste** kam (`recordItem === null`) — sonst stapeln sich zwei Aufzeichnungsseiten.
+63. **Zwei laufende Sitzungen (pausierte Wanderung + unterbrochene Aufzeichnung) trennt die offene Seite:**
+    `recording.ongoing` allein ist falsch (dann liefen Wanderungs-Fixes in die Aufzeichnung und der Puls in den
+    falschen Verlauf) — `recordPageOpen` routet `onNewPosition` und `hrTarget()`; die Startfragen kommen
+    nacheinander (`askNextStartQuestion`, die nächste beim Verlassen der geöffneten Seite). `answerNo` muss
+    `pendingDelete` löschen, sonst hängt ein Löschkandidat ab der ersten „Nein“-Antwort in der App.
+64. **QML-Dateien in mehreren Editor-Aufrufen schreiben geht schief** (23.12., TrackDetailPage.qml): der
+    dritte Block wurde mit `insert_line` an einer Zeilennummer eingesetzt, die vor dem zweiten Block noch
+    das Dateiende war — er landete mitten im Start-Button („Cannot assign to non-existent property
+    onClicked“). Außerdem fiel beim Umschreiben der SelectPage ein doppeltes `signal yes()` dahinter.
+    Immer die ganze Datei in einem Stück schreiben oder danach `read_files` über die volle Länge; der
+    Smoke-Test meldet beides als „Type … unavailable“.
+65. **`navPage()` im Smoke-Test heißt „erste Ebene“** (`layers[0]`), nicht „Kartenseite“: seit der
+    Detailseite (2.1.0) ist die erste Ebene beim Antippen die Detailseite — Prüfungen auf „keine Karte“
+    müssen `app.navPageOpen === false && app.track === null` nutzen; für die neue Seite gibt es
+    `detailPage()` (Layer mit `trackFile`). Ein per `pop()` zerstörtes Objekt wird erst beim nächsten
+    Eventloop-Durchlauf entfernt — im selben Schritt nur `app.detailItem === null` prüfen.
+66. **IconButton-Stubs sind MouseAreas: `clicked(null)`**, nicht `clicked()` („Error: Insufficient
+    arguments“ — das Signal trägt ein MouseEvent). Und der HR-Test „Sensor bis zur nächsten Minute aus“
+    kann zufällig scheitern, wenn die Lesung weniger als 300 ms vor der nächsten 6-s-Rastergrenze liegt
+    (das Raster öffnet dann das nächste Fenster): seit 2.1.0 wartet Fall 76 in dem Fall über die Grenze.
+
+### Pitfalls (2.2.0)
+67. **Der Konnektor zwischen zwei `trkseg` ist für `nearestOnTrack` kein Trackstück** (nur für `trackLengths`
+    zählt die Lücke als Bein): ein Fix „auf dem Konnektor“ projiziert auf das Ende des vorderen Segments
+    *davor* (Lot aufs Segment, nicht auf die Ecke) und ist schnell > 10 m daneben. „0 m an der Abzweigung“ im
+    Smoke-Test deshalb nur mit einem Fix knapp **hinter** dem Segmentende (`geo(113, 0)`), und der zweite
+    Abzweigpunkt des Testtracks kann on track nie „voraus“ liegen — die Seite wird für alle sechs Symbole direkt
+    geprüft (Bindung an `app` bewusst gebrochen, danach mit `Qt.binding` wiederhergestellt; `navigating` muss
+    dafür wahr sein, sonst ist die Zeile zu Recht versteckt).
+68. **Zustand aus früheren Testfällen hängt am Testtrack**: der reverse-Schalter (pro Track für die Sitzung,
+    2.1.0) war am Ende der 2.1.0-Fälle an → eine „frische“ Wanderung auf `/tmp/test.gpx` lief rückwärts
+    (Abzweige 36/153 m, `along` anders). Vor einer neuen Wanderung am Testende prüfen und über die Detailseite
+    ausschalten (`byName(detailPage(), "reverseRow").clicked()`).
+69. **`kindOf`-Namen und case-sensitives `indexOf`**: `kindOf` gab „slightleft“ (kleines l), `TurnIcon` suchte
+    `kind.indexOf("left")` → „slightLeft“ hätte den rechten Winkel bekommen. Namen einheitlich
+    `slightLeft|left|sharpLeft|…`, im Icon `toLowerCase()` vor dem Suchen — der Logiktest (Strings) und der
+    Smoke-Test (`branchDeg` je Art) fingen beides. Und: `distanceAhead`-Erwartungen mit Toleranz 1e-3 (die
+    Tracklängen des Testtracks weichen um 0,67 mm von den runden Metern ab, `119.9993` statt 120 → „0 m“ ist
+    dort 0,0007, nicht 0).
+
+### Pitfalls (2.3.0)
+70. **`adb.exe push` in der Tool-Shell legte das Terminal lahm**: `timeout 60 adb.exe push …` hing (Grunde unbekannt,
+    vermutlich Interop), und `timeout` wartet nach SIGTERM ewig, wenn der Interop-Stub nicht stirbt → alle folgenden
+    Befehle liefen ins blockierte Terminal (300 s pro Aufruf). Nur der Nutzer konnte Strg+C drücken. Seitdem:
+    adb.exe-Aufrufe abgekoppelt — `cd /mnt/c/… && (timeout -k 5 120 $ADB push x.ipk /tmp/ </dev/null
+    >/tmp/x.log 2>&1 &); sleep 15; cat /tmp/x.log` — oder mindestens `timeout -k 5` und `</dev/null`. Der Push
+    selbst hatte beim ersten Versuch übrigens nie stattgefunden (kein File auf der Uhr).
+71. **`strings` ohne Dateiargument liest stdin** (wenn `$(find …)` leer bleibt) → Terminal blockiert, erneut Strg+C
+    nötig. Jede Pipeline mit `</dev/null` absichern, die eine leere Substitution haben kann; Dateiargument vorher
+    prüfen. BusyBox auf der Uhr: `head -n N` (nicht `head -N`).
+72. **IPK-Layout**: `ar`-Archiv mit `debian-binary`, `control.tar.gz`, **`data.tar.zst`** (nicht `tar -xzf`):
+    `ar x` + `tar --zstd -xf data.tar.zst`. Das App-Binary liegt in **`/usr/lib/asteroid-gpxhike.so`**
+    (1,44 MB); `/usr/bin/asteroid-gpxhike` ist ein 91-Byte-Wrapper (`exec invoker --single-instance …`). Die
+    rcc-Ressourcen sind zstd-komprimiert: `strings` findet JS-Bezeichner nur teilweise (`fixstamp` 2 Treffer,
+    `qml/fixstamp.js` nicht) — Inhalt über die Build-Quellen prüfen, nicht über `strings`.
+73. **V4-Scope im Smoke-Test**: `var x` eines `case` ist im nächsten `case` **nicht** sichtbar (`TypeError:
+    Cannot read property … of undefined`) — die alten Fälle legen Querverweise auf deklarierte `root`-Properties
+    (`property int buzzBefore`). Eine undeklarierte Property dynamisch auf `root` setzen wird dagegen still
+    ignoriert (kein Fehler, Wert `undefined`) → im nächsten Fall die Geometrie neu berechnen (`geo()` ist rein).
+74. **Testzählung aus dem Log übernehmen, nicht vorab rechnen**: +25 vermutet, +20 real (ein Fall hatte keinen
+    Check). Und: Reverse-Koordinaten am umgedrehten Testtrack vom **alten Ziel** (lon 8.0010 = +71,5 m ost) aus
+    rechnen — westlich des alten Starts projiziert auf das Ende von Segment 1 (`along = total`), nicht auf
+    Segment 2; die Fälle schlugen mit `along=263.7` fehl, nicht mit einem App-Fehler.
 
 ## GPS-Kette (Wichtig!)
 

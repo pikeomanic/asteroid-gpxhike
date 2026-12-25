@@ -10,6 +10,8 @@ Item {
     property alias actionArea: actionLoader
     property int labelFontSize: 12
     property int iconSize: 48
+    // Like the real row: the action slot is iconSize + padding on each side
+    property int actionSlotPadding: Dims.l(6)
     default property alias content: label.data
     signal clicked()
     width: parent ? parent.width : 0
@@ -25,6 +27,6 @@ Item {
         }
         wrapMode: Text.Wrap
     }
-    Loader { id: actionLoader; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; width: 60; height: parent.height }
+    Loader { id: actionLoader; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; width: root.iconSize + 2 * root.actionSlotPadding; height: root.iconSize }
     MouseArea { anchors.fill: parent; enabled: root.enabled; onClicked: root.clicked() }
 }

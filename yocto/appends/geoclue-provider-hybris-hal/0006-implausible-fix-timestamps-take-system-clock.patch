@@ -1,0 +1,55 @@
+From: asteroid-gpxhike maintenance <gpxhike@localhost>
+Subject: [PATCH 6/6] Implausible fix timestamps: take the system clock
+
+The HAL stamps a fix with mktime() on the NMEA UTC fields in the process zone
+of the provider: on the Polar M600 (pike) every fix of a session carried a
+timestamp 1 h (2 h in summer) AHEAD of the system clock (geoclue journal
+"age = -3608 s", 10.-13.12.2026); in zones west of UTC it would be hours
+behind it. Consumers judge fixes by the system clock -- their age and their
+order against the cached last position -- so fresh fixes looked old or
+"from the future" and were dropped.
+
+A fix is delivered the moment it is measured: a timestamp further than
+60 s from the system clock is replaced by the system clock, a plausible
+one stays (the real time of measurement). The GPS week rollover
+workaround runs before, unchanged.
+
+Upstream-Status: Inappropriate [workaround for the MTK HAL on pike]
+
+--- a/hybrisprovider.cpp
++++ b/hybrisprovider.cpp
+@@ -60,6 +60,10 @@
+ const HybrisGnssUtcTime GnssWeekRolloverTimestamp = 1554595200000;
+ const HybrisGnssUtcTime GnssWeekRolloverTimestampOffset = 619315200000;
+ 
++// A fix timestamp further away from the system clock than this is not
++// plausible for a fix that is being delivered right now (see setLocation)
++const qint64 ImplausibleStampMs = 60 * 1000;
++
+ namespace
+ {
+ 
+@@ -584,6 +588,23 @@
+         m_currentLocation.setTimestamp(m_currentLocation.timestamp() + GnssWeekRolloverTimestampOffset);
+     }
+ 
++    // The HAL stamps a fix with mktime() on the NMEA's UTC fields in this
++    // process's zone: on the Polar M600 (pike) every fix of a session then
++    // carried a timestamp 1 h (2 h in summer) AHEAD of the system clock, in
++    // zones west of UTC it would be hours behind it. Consumers judge fixes
++    // by the system clock (their age, their order against a cached
++    // position), so fresh fixes looked old or "from the future" and were
++    // dropped. A fix is delivered the moment it is measured: a stamp that
++    // is not plausible against the system clock is replaced by the system
++    // clock, a plausible one stays (it is the real time of measurement).
++    const qint64 stampMs = m_currentLocation.timestamp();
++    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
++    if (stampMs != 0 && qAbs<qint64>(stampMs - nowMs) > ImplausibleStampMs) {
++        qCDebug(lcGeoclueHybris) << "Fix timestamp" << stampMs << "is" << (stampMs - nowMs)
++                                 << "ms from the system clock -- taking the system clock";
++        m_currentLocation.setTimestamp(nowMs);
++    }
++
+     emitLocationChanged();
+ }
+ 

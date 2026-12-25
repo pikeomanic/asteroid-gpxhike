@@ -127,5 +127,89 @@
         <source>Save the changes?</source>
         <translation>Wijzigingen opslaan?</translation>
     </message>
+    <message id="id-stat-ascent">
+        <source>Ascent</source>
+        <translation>Stijgen ↑</translation>
+    </message>
+    <message id="id-stat-descent">
+        <source>Descent</source>
+        <translation>Dalen ↓</translation>
+    </message>
+    <message id="id-stat-avgspeed">
+        <source>Avg speed</source>
+        <translation>Gem. tempo</translation>
+    </message>
+    <message id="id-stat-avghr">
+        <source>Avg HR</source>
+        <translation>Gem. hart</translation>
+    </message>
+    <message id="id-stat-maxhr">
+        <source>Max HR</source>
+        <translation>Max hart</translation>
+    </message>
+    <message id="id-stat-calories">
+        <source>Calories</source>
+        <translation>Calorieën</translation>
+    </message>
+    <message id="id-title-app">
+        <source>GPXHike</source>
+        <translation>GPXHike</translation>
+    </message>
+    <message id="id-title-select">
+        <source>Track selection</source>
+        <translation>Trackkeuze</translation>
+    </message>
+    <message id="id-reverse">
+        <source>reverse</source>
+        <translation>reverse</translation>
+    </message>
+    <message id="id-record-track">
+        <source>Record track</source>
+        <translation>Track opnemen</translation>
+    </message>
+    <message id="id-delete-track-question">
+        <source>Delete track %1 from the watch?</source>
+        <translation>Track %1 van de watch verwijderen?</translation>
+    </message>
+    <message id="id-delete-hike-track">
+        <source>This track belongs to the running hike - end the hike first</source>
+        <translation>Deze track hoort bij de lopende wandeling - beëindig eerst de wandeling</translation>
+    </message>
+    <message id="id-end-record-question">
+        <source>Do you want to end the recording now?</source>
+        <translation>Wilt u de opname nu beëindigen?</translation>
+    </message>
+    <message id="id-resume-record-question">
+        <source>Do you want to continue the recording %1?</source>
+        <translation>Wilt u de opname %1 voortzetten?</translation>
+    </message>
+    <message id="id-record-summary">
+        <source>Recording finished</source>
+        <translation>Opname beëindigd</translation>
+    </message>
+    <message id="id-record-save-error">
+        <source>The recording could not be saved</source>
+        <translation>De opname kon niet worden opgeslagen</translation>
+    </message>
+    <message id="id-settings-pack">
+        <source>Backpack / gear weight</source>
+        <translation>Rugzak-/uitrustingsgewicht</translation>
+    </message>
+    <message id="id-settings-from-fitbase">
+        <source>Personal data from asteroid-fitbase</source>
+        <translation>Persoonlijke gegevens van asteroid-fitbase</translation>
+    </message>
+    <message id="id-settings-body-weight">
+        <source>Body weight</source>
+        <translation>Lichaamsgewicht</translation>
+    </message>
+    <message id="id-start-tour">
+        <source>Start tour</source>
+        <translation>Tocht starten</translation>
+    </message>
+    <message id="id-detail-distance">
+        <source>Total distance</source>
+        <translation>Totale afstand</translation>
+    </message>
 </context>
 </TS>

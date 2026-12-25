@@ -23,9 +23,12 @@
 #include <QScreen>
 #include <QTranslator>
 
+#include <QtSensors/QHrmSensor>
+
 #include <asteroidapp.h>
 
 #include "gpxfilelist.h"
+#include "fitbasebridge.h"
 #include "singleinstance.h"
 
 int main(int argc, char *argv[])
@@ -69,6 +72,37 @@ int main(int argc, char *argv[])
     // Directory listing and small file reading helper for the QML side
     GpxFileList gpxFiles;
     view->rootContext()->setContextProperty("gpxFiles", &gpxFiles);
+
+    // The bridge to asteroid-fitbase (2.0.0): its personal settings (sex,
+    // age, weight -- maintained there once for every sports app), its
+    // resting heart rate, and the export of finished sessions into the
+    // unified workout store (~/.asteroid-workouts).
+    FitbaseBridge fitbase;
+    view->rootContext()->setContextProperty("fitbase", &fitbase);
+
+    // The watch's PPG sensor for the heart rate measurement (1.7.0). It is
+    // created HERE and handed to QML as the context property gpxHrSensor
+    // -- not declared in QML (HrmSensor {}) -- and deliberately NEVER
+    // deleted: no parent, no smart pointer.
+    //
+    // Destroying a QHrmSensor that has been started at least once crashes
+    // on the watch, with every teardown sequence tried (active, stopped,
+    // stopped long ago): the destructor runs through, then SIGSEGV inside
+    // QObject::~QObject (measured 13.12.2026 with the cross-compiled
+    // hrmcheck harness; Qt 6.11 + sensorfw backend; a never started sensor
+    // is harmless). A QML-declared sensor is destroyed by the engine
+    // teardown, i.e. at EVERY app exit after the measurement ran -- before
+    // the root's Component.onDestruction (persistHike) -- so the app would
+    // have died with signal 11 and lost its last save. A context property
+    // object is owned by C++: the engine does not touch it, the process
+    // exit reclaims it, exit code 0 (verified with the harness: leaked
+    // sensor, stopped and still running, both clean).
+    //
+    // The QML side only binds `active` and reacts to its signals
+    // (main.qml: gpxHrSensor).
+    QHrmSensor *hrmSensor = new QHrmSensor;
+    hrmSensor->setObjectName(QStringLiteral("hrSensor"));
+    view->rootContext()->setContextProperty("gpxHrSensor", hrmSensor);
 
     // A newer instance asked us to make room: leave gracefully (the QML
     // side stops its positioning sources on the way out).

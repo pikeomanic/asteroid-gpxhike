@@ -5,6 +5,7 @@ SRC_URI += "file://0001-hal-tolerate-setgroups-failure-on-unprivileged-platforms
             file://0003-drop-euid-before-dbus.patch \
             file://0004-enable-debug-logging.patch \
             file://0005-fresh-process-after-stop-and-watchdog.patch \
+            file://0006-implausible-fix-timestamps-take-system-clock.patch \
             file://99-geoclue-gps.rules \
             file://geoclue-providers-hybris.service \
             file://geoclue-hybris-gpsperms.service \
@@ -21,9 +22,15 @@ SRC_URI += "file://0001-hal-tolerate-setgroups-failure-on-unprivileged-platforms
 #     exit the process when no client is left (fresh process via D-Bus
 #     activation next time), main loop watchdog (12 s), _exit instead of
 #     running the HAL cleanup.
+# r10 (25.12.2026, gpxhike 2.3.0): the HAL stamps fixes with mktime() on the
+#     NMEA UTC fields in the provider's zone -> on the M600 every fix was
+#     1 h (summer 2 h) ahead of the system clock ("age = -3608 s" in the
+#     app's journal); west of UTC it would be hours behind. setLocation()
+#     replaces a timestamp further than 60 s from the system clock by the
+#     system clock (plausible ones stay).
 # Deliberately NO RDEPENDS on "wget": on the watch wget is only a BusyBox
 # symlink and no wget package exists, so the dependency would be unsolvable.
-PR = "r9"
+PR = "r10"
 
 do_install:append() {
     # NOTE: deliberately NO suid bit: Qt/libdbus refuses the session bus

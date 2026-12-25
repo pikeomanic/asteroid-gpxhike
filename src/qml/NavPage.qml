@@ -20,19 +20,28 @@ import Nemo.Mce 1.0
 import org.asteroid.controls
 import org.asteroid.utils
 
-import "gpx.js" as GPXJS
+import "units.js" as Units
 
 // Navigation page: track map centered on the own position (north-up, or
 // course-up once a course over ground is known, see course), distance to the
 // track, start/pause control, zoom toggle and back button. Top row: time
-// (left) and battery, altitude and satellite count (top right corner, same
-// margins as the two bottom labels). A swipe from the right edge to the
-// left opens the statistics page (StatsPage).
+// (left) and battery, altitude, satellite count and accuracy (top right
+// corner, same margins as the two bottom labels); below them, while on
+// track with a fix, the next turn (turn symbol + distance, since 2.2.0);
+// bottom right above the distance the heart rate (heart icon + beats per
+// minute) while it is measured. A swipe from the right edge to the left
+// opens the statistics page (StatsPage).
+// Units of the labels (altitude, accuracy, distance to the next turn,
+// distance, scale): metric or feet/miles according to the settings
+// (main.qml: imperial, units.js).
 Item {
     id: page
 
     property int depth
     property var pop
+
+    // Imperial units (feet / miles) instead of m / km (since 1.9.0)
+    property bool imperial: false
 
     // Altitude (meters) from the GPS fix. altitudeCurrent is only true with
     // a reliable, recent fix that carries an altitude (HAL flag, see
@@ -46,6 +55,16 @@ Item {
     // evidence (main.qml); otherwise "--" in grey, like the SAT label.
     property real accuracy: NaN
     property bool accuracyCurrent: false
+
+    // Next turn ahead (2.2.0, user's wish): distance in metres to the
+    // next turn point of the track in the direction of travel (NaN = no
+    // turn ahead / not on track) and the kind of symbol that fits
+    // (turnalert.js kindOf: slightLeft, left, sharpLeft, slightRight,
+    // right, sharpRight). Shown with the symbol below the accuracy
+    // label -- only while navigating, with a current fix and on track
+    // (main.qml: updateTurnAhead; off the track the row disappears).
+    property real turnAheadM: NaN
+    property string turnKind: ""
 
     property var track: null
     property var viewCenter: null
@@ -80,6 +99,21 @@ Item {
     property real course: NaN
     readonly property color colorGreen: "#8aff5e"
     readonly property color colorGrey: "#9a9a9a"
+
+    // Heart rate (1.7.0): shown while the measurement is switched on in
+    // the settings (main.qml: hrVisible) -- in Play and in Pause. hrText is
+    // the beats per minute without unit, "--" until the first reading of
+    // the play phase, in Pause the last value. hrColor is grey (Pause, no
+    // current reading, below all zones) or the zone colour (58-68 % of
+    // HFmax blue, 69-78 % green, 79-88 % yellow, from 89 % red; main.qml:
+    // hrColor). The heart itself is RED ONLY WHILE THE SENSOR IS MEASURING
+    // (main.qml: hrHeartColor) -- continuous: the whole play phase, once a
+    // minute: only during the sampling windows -- and grey the rest of the
+    // time (user's wish, 13.12.).
+    property bool hrVisible: false
+    property string hrText: "--"
+    property color hrColor: "#9a9a9a"
+    property color hrHeartColor: "#9a9a9a"
 
     signal startRequested()
     signal pauseRequested()
@@ -212,7 +246,7 @@ Item {
         opacity: 0.9
         style: Text.Outline
         styleColor: "#000000"
-        text: isFinite(page.altitude) ? Math.round(page.altitude) + " m" : "--"
+        text: isFinite(page.altitude) ? Units.fmtAlt(page.imperial, page.altitude) : "--"
     }
 
     MountainIcon {
@@ -272,12 +306,56 @@ Item {
         color: page.positionColor
         style: Text.Outline
         styleColor: "#000000"
-        text: page.hasFix ? GPXJS.fmtDistM(page.distanceToTrack) : ""
+        text: page.hasFix ? Units.fmtDistM(page.imperial, page.distanceToTrack) : ""
+    }
+
+    // Heart rate (1.7.0) above the distance label, bottom right: a small
+    // heart (theme icon ios-heart; red while the sensor measures, grey
+    // otherwise) with the beats per minute to its right, without unit. Same
+    // right margin as the distance label below. Shown while the
+    // measurement is switched on -- in Pause with the last value in grey.
+    // Sizes: r3 l(6.5) for both; 1.8.0 (user's wish "a bit bigger") heart
+    // l(7.5), value l(7) -- the icon glyph has more padding than a digit,
+    // so it takes half a step more to look balanced.
+    Row {
+        id: hrRow
+        objectName: "hrRow"
+        visible: page.hrVisible
+        spacing: Dims.l(1)
+        anchors {
+            right: parent.right
+            bottom: distanceLabel.top
+            rightMargin: page.labelCornerMargin
+            bottomMargin: Dims.l(2)
+        }
+
+        Icon {
+            id: heartIcon
+            objectName: "heartIcon"
+            anchors.verticalCenter: parent.verticalCenter
+            name: "ios-heart"
+            width: Dims.l(7.5)
+            height: width
+            color: page.hrHeartColor
+        }
+
+        Label {
+            id: hrLabel
+            objectName: "hrLabel"
+            anchors.verticalCenter: parent.verticalCenter
+            font.pixelSize: Dims.l(7)
+            font.bold: true
+            color: page.hrColor
+            style: Text.Outline
+            styleColor: "#000000"
+            text: page.hrText
+        }
     }
 
     // Current view radius as scale reference (bottom left)
     Label {
         id: scaleLabel
+        objectName: "scaleLabel"
         anchors {
             left: parent.left
             bottom: parent.bottom
@@ -289,7 +367,7 @@ Item {
         opacity: 0.55
         style: Text.Outline
         styleColor: "#000000"
-        text: page.viewCenter ? GPXJS.fmtDist(page.viewRadius) : ""
+        text: page.viewCenter ? Units.fmtDist(page.imperial, page.viewRadius) : ""
     }
 
     // Satellite reception indicator (top right corner, below the altitude):
@@ -333,7 +411,51 @@ Item {
         style: Text.Outline
         styleColor: "#000000"
         text: (page.accuracyCurrent && isFinite(page.accuracy))
-              ? "± " + Math.round(page.accuracy) + " m" : "--"
+              ? Units.fmtAcc(page.imperial, page.accuracy) : "--"
+    }
+
+    // Next turn (2.2.0, user's wish): below the accuracy label, same
+    // font and size, right-aligned like the status block. The symbol
+    // (TurnIcon: the direction of travel as a vertical line, the turn
+    // branching off it -- slight, normal or sharp, left or right) with
+    // the distance to its right (units.js fmtAhead: whole metres up to
+    // 100 m, then in 10 m steps, then km). Without a turn ahead any more
+    // the finish flag with the distance to the goal (2.3.0). Green like
+    // the accuracy with a current fix -- the row only exists while on
+    // track with a fix: off the track (> 10 m), without reception (fix
+    // timeout, no evidence) and in Pause nothing is shown.
+    Row {
+        id: turnRow
+        objectName: "turnRow"
+        visible: page.navigating && page.fixReliable && isFinite(page.turnAheadM)
+        spacing: Dims.l(1)
+        anchors {
+            top: accuracyLabel.bottom
+            right: parent.right
+            topMargin: Dims.l(1)
+            rightMargin: page.labelCornerMargin
+        }
+
+        TurnIcon {
+            id: turnIcon
+            objectName: "turnIcon"
+            anchors.verticalCenter: parent.verticalCenter
+            kind: page.turnKind
+            color: turnLabel.color
+            fontPx: page.statusFontSize
+        }
+
+        Label {
+            id: turnLabel
+            objectName: "turnLabel"
+            anchors.verticalCenter: parent.verticalCenter
+            font.pixelSize: page.statusFontSize
+            color: page.colorGreen
+            opacity: 0.9
+            style: Text.Outline
+            styleColor: "#000000"
+            text: Units.fmtAhead(page.imperial, page.turnAheadM)
+        }
     }
 
     // Waiting for the first GPS fix

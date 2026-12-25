@@ -127,5 +127,89 @@
         <source>Save the changes?</source>
         <translation>Spara ändringarna?</translation>
     </message>
+    <message id="id-stat-ascent">
+        <source>Ascent</source>
+        <translation>Upp ↑</translation>
+    </message>
+    <message id="id-stat-descent">
+        <source>Descent</source>
+        <translation>Ned ↓</translation>
+    </message>
+    <message id="id-stat-avgspeed">
+        <source>Avg speed</source>
+        <translation>Snittfart</translation>
+    </message>
+    <message id="id-stat-avghr">
+        <source>Avg HR</source>
+        <translation>Snittpuls</translation>
+    </message>
+    <message id="id-stat-maxhr">
+        <source>Max HR</source>
+        <translation>Maxpuls</translation>
+    </message>
+    <message id="id-stat-calories">
+        <source>Calories</source>
+        <translation>Kalorier</translation>
+    </message>
+    <message id="id-title-app">
+        <source>GPXHike</source>
+        <translation>GPXHike</translation>
+    </message>
+    <message id="id-title-select">
+        <source>Track selection</source>
+        <translation>Val av spår</translation>
+    </message>
+    <message id="id-reverse">
+        <source>reverse</source>
+        <translation>reverse</translation>
+    </message>
+    <message id="id-record-track">
+        <source>Record track</source>
+        <translation>Spela in spår</translation>
+    </message>
+    <message id="id-delete-track-question">
+        <source>Delete track %1 from the watch?</source>
+        <translation>Radera spåret %1 från klockan?</translation>
+    </message>
+    <message id="id-delete-hike-track">
+        <source>This track belongs to the running hike - end the hike first</source>
+        <translation>Detta spår hör till den pågående vandringen - avsluta vandringen först</translation>
+    </message>
+    <message id="id-end-record-question">
+        <source>Do you want to end the recording now?</source>
+        <translation>Vill du avsluta inspelningen nu?</translation>
+    </message>
+    <message id="id-resume-record-question">
+        <source>Do you want to continue the recording %1?</source>
+        <translation>Vill du fortsätta inspelningen %1?</translation>
+    </message>
+    <message id="id-record-summary">
+        <source>Recording finished</source>
+        <translation>Inspelningen avslutad</translation>
+    </message>
+    <message id="id-record-save-error">
+        <source>The recording could not be saved</source>
+        <translation>Inspelningen kunde inte sparas</translation>
+    </message>
+    <message id="id-settings-pack">
+        <source>Backpack / gear weight</source>
+        <translation>Rygsäcks-/utrustningsvikt</translation>
+    </message>
+    <message id="id-settings-from-fitbase">
+        <source>Personal data from asteroid-fitbase</source>
+        <translation>Personuppgifter från asteroid-fitbase</translation>
+    </message>
+    <message id="id-settings-body-weight">
+        <source>Body weight</source>
+        <translation>Kroppsvikt</translation>
+    </message>
+    <message id="id-start-tour">
+        <source>Start tour</source>
+        <translation>Starta vandring</translation>
+    </message>
+    <message id="id-detail-distance">
+        <source>Total distance</source>
+        <translation>Total sträcka</translation>
+    </message>
 </context>
 </TS>

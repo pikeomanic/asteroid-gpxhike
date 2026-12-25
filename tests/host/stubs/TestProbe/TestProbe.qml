@@ -8,6 +8,7 @@ import Nemo.Mce
 QtObject {
     property var positionSource: null
     property var satelliteSource: null
+    property var hrSensor: null
     property int buzzCount: 0
     // BorderGestureArea stubs register here; the harness triggers the one
     // with acceptsLeft (the NavPage's swipe-to-stats area).
@@ -40,6 +41,9 @@ QtObject {
     // yields undefined. `altitudeValid` exists on the Position object only.
     // (Until 12.12. this stub wrongly carried it on the coordinate, which
     // hid an app bug that kept the height from ever showing.)
+    // The timestamp has whole seconds like the real plugin delivers them
+    // (QtPositioning: fromSecsSinceEpoch); `ageMs` negative = a stamp AHEAD
+    // of the system clock (the HAL's zone clock, fixstamp.js).
     function emitFix(lat, lon, ageMs, alt, altValid, acc, courseDeg, speedMps) {
         var src = positionSource
         if (!src)
@@ -56,7 +60,7 @@ QtObject {
                             "latitude": lat, "longitude": lon,
                             "altitude": a },
             "altitudeValid": altValid === undefined ? isFinite(a) : altValid,
-            "timestamp": new Date(Date.now() - (ageMs || 0)),
+            "timestamp": new Date(Math.floor((Date.now() - (ageMs || 0)) / 1000) * 1000),
             "horizontalAccuracy": acc === undefined ? 5 : acc,
             "direction": course,
             "directionValid": isFinite(course),
@@ -102,5 +106,12 @@ QtObject {
 
     function setDisplayOn(on) {
         MceSim.display.state = on ? 1 : 0
+    }
+
+    // Delivers a heart rate reading (bpm; 0 = no skin contact, as the
+    // sensor reports it when the watch is not worn). Returns false when
+    // the app has the sensor switched off: the real one is silent then.
+    function emitHr(bpm) {
+        return hrSensor ? hrSensor.emitReading(bpm) : false
     }
 }

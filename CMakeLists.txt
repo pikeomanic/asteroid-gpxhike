@@ -18,6 +18,12 @@ include(Asteroid6CMakeSettings)
 include(Asteroid6Translations)
 
 ecm_find_qmlmodule(QtPositioning 6.10)
+# Heart rate (1.7.0): the watch's PPG sensor as QtSensors' QHrmSensor,
+# created in C++ (main.cpp: gpxHrSensor) and handed to QML as a context
+# property -- NOT as a QML type (see main.cpp: destroying a started sensor
+# crashes, a context property object is never destroyed by the engine).
+# Library: find_package(Qt6 Sensors) in src/CMakeLists.txt, runtime
+# package qtsensors.
 
 add_subdirectory(src)
 

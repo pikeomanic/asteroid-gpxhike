@@ -6,6 +6,11 @@ import "../src/qml/fixevidence.js" as FE
 import "../src/qml/heading.js" as HD
 import "../src/qml/hike.js" as HK
 import "../src/qml/prefs.js" as PF
+import "../src/qml/hr.js" as HRR
+import "../src/qml/units.js" as UN
+import "../src/qml/turnalert.js" as TA
+import "../src/qml/fixstamp.js" as FS
+import "../src/qml/record.js" as RC
 
 // Logic test for gpx.js, offtrack.js and stats.js (GPX parsing, track geometry,
 // formatting, off-track alarm state machine, hike statistics).
@@ -251,26 +256,34 @@ Item {
         check("loop: start candidate's next is the first leg's next vertex",
               rStart.next && Math.abs(rStart.next.lat - 50.0009) < 1e-9 && Math.abs(rStart.next.lon - 8.0) < 1e-9)
 
-        // Hike statistics (stats.js)
+        // Hike statistics (stats.js): progress along the track, duration,
+        // remaining -- and since 1.9.0 the odometer over the GPS positions
+        // (walkedM, no longer the projected track position) and the
+        // ascent/descent walked (eleUp/eleDown, see below)
+        function stLatDeg(m) { return m / (Math.PI / 180 * 6371000) }
+        function stLonDeg(m, lat) { return m / (Math.PI / 180 * 6371000 * Math.cos((lat || 50) * Math.PI / 180)) }
         var s = ST.create()
         check("st: fresh -> not started", s.started === false && isNaN(ST.remaining(s, 1000)) && isNaN(ST.etaMs(s, 1000, 0)))
         ST.onProgress(s, 500)
         check("st: progress before the first on-track fix ignored", s.started === false && s.walkedM === 0)
         check("st: first on-track fix starts", ST.onTrack(s, 500, true, 1000000) === true && s.started === true
-              && s.progress === 500 && s.refProgress === 500 && s.playSinceMs === 1000000)
+              && s.progress === 500 && s.playSinceMs === 1000000)
         check("st: second on-track fix does not restart", ST.onTrack(s, 600, true, 1005000) === false && s.progress === 500)
         ST.onProgress(s, 512)
-        check("st: 12 m jitter below the dead band", s.walkedM === 0 && s.refProgress === 500 && s.progress === 512)
-        ST.onProgress(s, 520)
-        check("st: exactly 20 m counts", Math.abs(s.walkedM - 20) < 1e-9 && s.refProgress === 520)
+        check("st: the progress follows the projected position; no distance comes from it any more (1.9.0)",
+              s.progress === 512 && s.walkedM === 0)
         ST.onProgress(s, 470)
-        check("st: walking back counts too", Math.abs(s.walkedM - 70) < 1e-9 && s.refProgress === 470)
+        check("st: walking back moves the progress back", s.progress === 470 && s.walkedM === 0)
         ST.onProgress(s, NaN)
-        check("st: NaN progress ignored", s.progress === 470 && Math.abs(s.walkedM - 70) < 1e-9)
+        check("st: NaN progress ignored", s.progress === 470 && s.walkedM === 0)
         check("st: remaining counts from the start only (walked back before it)",
               ST.remaining(s, 1000) === 500, "" + ST.remaining(s, 1000))
         ST.onProgress(s, 520)
         check("st: remaining ahead = total - progress", ST.remaining(s, 1000) === 480)
+        check("st: remainingOrTotal (display): the whole track until the statistics start / without a position, NaN without a track",
+              ST.remainingOrTotal(ST.create(), 1000) === 1000 && isNaN(ST.remainingOrTotal(ST.create(), NaN))
+              && ST.remainingOrTotal(s, 1000) === 480
+              && ST.remainingOrTotal(ST.restore({ started: true, progress: null }), 500) === 500)
         check("st: elapsed while playing", ST.elapsed(s, 1300000) === 300000)
         ST.setPlaying(s, false, 1300000)
         check("st: pause accumulates", s.elapsedMs === 300000 && isNaN(s.playSinceMs) && ST.elapsed(s, 2000000) === 300000)
@@ -281,32 +294,136 @@ Item {
         ST.setPlaying(s, false, 1800000)
         check("st: elapsed = 500 s", s.elapsedMs === 500000)
         check("st: eta needs 50 m walked / 60 s elapsed", isNaN(ST.etaMs(ST.create(), 1000, 0)))
+        // 30 m east in 30 s, pause, then 70 m more: 100 m in 120 s of play
         var s2 = ST.create()
         ST.onTrack(s2, 0, true, 0)
+        ST.onPosition(s2, 50, 8, 5, 0)                             // anchor
+        ST.onPosition(s2, 50, 8 + stLonDeg(30), 5, 30000)          // 30 m, 1 m/s
         ST.onProgress(s2, 30)
         ST.setPlaying(s2, false, 30000)
-        check("st: eta NaN with too little walked", isNaN(ST.etaMs(s2, 1000, 30000)))
+        check("st: eta NaN with too little walked", isNaN(ST.etaMs(s2, 1000, 30000)) && Math.abs(s2.walkedM - 30) < 1e-9)
         ST.setPlaying(s2, true, 40000)
+        ST.onPosition(s2, 50, 8 + stLonDeg(30), 5, 40000)          // after the pause: anchor only
+        ST.onPosition(s2, 50, 8 + stLonDeg(55), 5, 55000)          // 25 m
+        ST.onPosition(s2, 50, 8 + stLonDeg(80), 5, 70000)          // 25 m
+        ST.onPosition(s2, 50, 8 + stLonDeg(100), 5, 82000)         // 20 m -> 100 m walked
         ST.onProgress(s2, 100)
         ST.setPlaying(s2, false, 130000)
         // 100 m in 120 s -> 1080 s for the remaining 900 m
-        check("st: eta from average speed", Math.abs(ST.etaMs(s2, 1000, 130000) - 1080000) < 1,
-              ST.etaMs(s2, 1000, 130000).toFixed(0))
-        // Persistence round trip (restored as paused)
-        var r = ST.restore(JSON.parse(JSON.stringify(ST.serialize(s))))
-        check("st: serialize/restore (incl. startAlong)", r.started === true && r.progress === 520 && r.refProgress === 520
-              && Math.abs(r.walkedM - 120) < 1e-9 && r.elapsedMs === 500000 && isNaN(r.playSinceMs)
-              && r.startAlong === 500 && ST.remaining(r, 1000) === 480)
+        check("st: eta from average speed (100 m in 120 s -> 1080 s for 900 m)",
+              Math.abs(ST.etaMs(s2, 1000, 130000) - 1080000) < 1 && Math.abs(s2.walkedM - 100) < 1e-9,
+              ST.etaMs(s2, 1000, 130000).toFixed(0) + " walked=" + s2.walkedM.toFixed(6))
+        // --- odometer over the GPS positions (1.9.0) -----------------------
+        check("odo: step needed: 8 m, with the accuracy up to 30 m (2.5 x)",
+              ST.odomStepM(NaN) === 8 && ST.odomStepM(0) === 8 && ST.odomStepM(2) === 8 && ST.odomStepM(20) === 30 && ST.odomStepM(50) === 30)
+        var od = ST.create()
+        check("odo: nothing before the statistics start", ST.onPosition(od, 50, 8, 3, 0) === 0 && od.walkedM === 0)
+        ST.onTrack(od, 0, true, 0)
+        check("odo: the first fix only anchors", ST.onPosition(od, 50, 8, 3, 0) === 0 && isFinite(od.anchorLat))
+        check("odo: 5 m of jitter under the 8 m step count nothing (anchor stays)",
+              ST.onPosition(od, 50, 8 + stLonDeg(5), 3, 1000) === 0 && od.walkedM === 0 && od.anchorMs === 0)
+        var counted = ST.onPosition(od, 50, 8 + stLonDeg(9), 3, 6000)
+        check("odo: 9 m from the anchor at 1.5 m/s count (9 m)", Math.abs(counted - 9) < 1e-9 && Math.abs(od.walkedM - 9) < 1e-9)
+        check("odo: standing (10 m drift in 50 s = 0.2 m/s) counts nothing and moves the anchor",
+              ST.onPosition(od, 50, 8 + stLonDeg(19), 3, 56000) === 0 && Math.abs(od.walkedM - 9) < 1e-6
+              && Math.abs(od.anchorLon - (8 + stLonDeg(19))) < 1e-12 && od.anchorMs === 56000)
+        check("odo: a GPS jump (30 m in 1 s = 30 m/s) counts nothing, measured from there",
+              ST.onPosition(od, 50, 8 + stLonDeg(49), 3, 57000) === 0 && Math.abs(od.walkedM - 9) < 1e-6)
+        check("odo: two fixes in the same millisecond: nothing counted, no NaN",
+              ST.onPosition(od, 50, 8 + stLonDeg(59), 3, 57000) === 0 && Math.abs(od.walkedM - 9) < 1e-6)
+        check("odo: coarse fix (20 m): the step is 30 m -- 12 m count nothing, 30 m do",
+              ST.onPosition(od, 50, 8 + stLonDeg(71), 20, 58000) === 0
+              && Math.abs(ST.onPosition(od, 50, 8 + stLonDeg(89), 20, 72000) - 30) < 1e-9
+              && Math.abs(od.walkedM - 39) < 1e-6, "walked=" + od.walkedM.toFixed(6))
+        var od5 = ST.create()
+        ST.onTrack(od5, 0, true, 0)
+        ST.onPosition(od5, 50.02, 8, 5, 100000)                           // anchor
+        check("odo: with 5 m accuracy the step is 12.5 m: 10 m count nothing, 13 m do",
+              ST.onPosition(od5, 50.02, 8 + stLonDeg(10, 50.02), 5, 110000) === 0
+              && Math.abs(ST.onPosition(od5, 50.02, 8 + stLonDeg(23, 50.02), 5, 120000) - 23) < 1e-9)
+        // 100 m east in 10 m steps and back: every step counts (200 m)
+        var sq = ST.create()
+        ST.onTrack(sq, 0, true, 0)
+        ST.onPosition(sq, 50, 8, 3, 0)
+        for (var oi = 1; oi <= 10; oi++)
+            ST.onPosition(sq, 50, 8 + stLonDeg(10 * oi), 3, oi * 6000)
+        for (var oj = 1; oj <= 10; oj++)
+            ST.onPosition(sq, 50, 8 + stLonDeg(100 - 10 * oj), 3, 60000 + oj * 6000)
+        check("odo: 100 m out and 100 m back = 200 m (the old dead-band odometer over the track position gave 100)",
+              Math.abs(sq.walkedM - 200) < 1e-9, "walked=" + sq.walkedM.toFixed(6))
+        ST.lostPosition(sq)
+        check("odo: after a phase without evidence the next fix only anchors (no bridge)",
+              ST.onPosition(sq, 50.01, 8, 3, 200000) === 0 && Math.abs(sq.walkedM - 200) < 1e-9)
+        ST.setPlaying(sq, false, 200000)
+        ST.setPlaying(sq, true, 3600000)
+        check("odo: after a pause the next fix only anchors (the position may be anywhere meanwhile)",
+              ST.onPosition(sq, 50.02, 8, 3, 3601000) === 0 && Math.abs(sq.walkedM - 200) < 1e-9
+              && Math.abs(ST.onPosition(sq, 50.02, 8 + stLonDeg(10, 50.02), 3, 3608000) - 10) < 1e-9)
+        // --- ascent/descent walked (1.9.0): threshold method over the
+        // elevation samples of the projected positions -----------------------
+        var el = ST.create()
+        check("ele walked: NaN without samples", isNaN(ST.elevationDone(el).up) && isNaN(ST.elevationDone(el).down))
+        ST.onTrack(el, 0, true, 0)
+        ST.onProgress(el, 0, 600)
+        check("ele walked: the first sample is the reference (0 / 0, no longer NaN)",
+              el.eleUp === 0 && el.eleDown === 0 && el.eleRef === 600 && el.eleLast === 600)
+        ST.onProgress(el, 20, 608); ST.onProgress(el, 40, 595); ST.onProgress(el, 60, 604)
+        check("ele walked: wobble under 10 m counts nothing; the rest to the last sample is applied",
+              el.eleUp === 0 && el.eleDown === 0 && ST.elevationDone(el).up === 4 && ST.elevationDone(el).down === 0)
+        ST.onProgress(el, 80, 615); ST.onProgress(el, 100, 610); ST.onProgress(el, 120, 600)
+        ST.onProgress(el, 140, 592); ST.onProgress(el, 160, 580); ST.onProgress(el, 180, 584)
+        var eDone = ST.elevationDone(el)
+        check("ele walked: +15 / -15 / -20 counted, +4 rest -> up 19 / down 35 (net -16 = 584 - 600)",
+              Math.abs(eDone.up - 19) < 1e-9 && Math.abs(eDone.down - 35) < 1e-9 && el.eleRef === 580 && el.eleLast === 584,
+              JSON.stringify(eDone))
+        ST.onProgress(el, 400, 700)
+        check("ele walked: a jump of the projected position (switchbacks) starts anew at the new level, nothing counted (the 4 m rest is gone with it)",
+              el.eleRef === 700 && el.eleLast === 700 && ST.elevationDone(el).up === 15 && ST.elevationDone(el).down === 35)
+        ST.onProgress(el, 420, NaN)
+        check("ele walked: no elevation data (track without <ele>, far from the track) -> reference dropped, figures kept",
+              isNaN(el.eleRef) && isNaN(el.eleLast) && ST.elevationDone(el).up === 15 && ST.elevationDone(el).down === 35)
+        ST.onProgress(el, 440, 690)
+        ST.onProgress(el, 460, 702)
+        check("ele walked: the next sample with data is the new reference, +12 afterwards counts",
+              el.eleRef === 702 && ST.elevationDone(el).up === 27 && ST.elevationDone(el).down === 35)
+        // up the hill (101 m over 100 m of track) and down again: 101 / 101
+        // (the section on the track between start and end would give 0 / 0)
+        var el2 = ST.create()
+        var walkSeg = [[]]
+        for (var wi = 0; wi <= 20; wi++)
+            walkSeg[0].push({ lat: 50, lon: 8 + stLonDeg(5 * wi), ele: 600 + 5.05 * wi })
+        var prof2 = GPXJS.elevationProfile(walkSeg, GPXJS.trackLengths(walkSeg))
+        ST.onTrack(el2, 0, true, 0)
+        for (var pi = 0; pi <= 20; pi++)
+            ST.onProgress(el2, 5 * pi, GPXJS.elevationAt(prof2, 5 * pi))
+        for (var pj = 20; pj >= 0; pj--)
+            ST.onProgress(el2, 5 * pj, GPXJS.elevationAt(prof2, 5 * pj))
+        var elDone2 = ST.elevationDone(el2)
+        check("ele walked: 101 m up (5.05 m per sample, above the 10 m threshold every second one) and the same way back down = up 101 / down 101, net 0",
+              Math.abs(elDone2.up - 101) < 1e-6 && Math.abs(elDone2.down - 101) < 1e-6, JSON.stringify(elDone2))
+        // Persistence: the figures are part of the record, NaN-safe
+        var elR = ST.restore(JSON.parse(JSON.stringify(ST.snapshot(el, 0))))
+        check("ele walked: serialize/restore keeps the figures and the reference",
+              Math.abs(elR.eleUp - 27) < 1e-9 && elR.eleDown === 35 && elR.eleRef === 702 && elR.eleLast === 702 && elR.progress === 460)
+        var elN = ST.restore({ started: true, progress: 100, eleUp: null, eleDown: null, eleRef: null, eleLast: null })
+        check("ele walked: null (JSON NaN) fields -> no figures", isNaN(elN.eleUp) && isNaN(ST.elevationDone(elN).down))
+        check("ele walked: a half record (up without down) -> no figures", isNaN(ST.restore({ started: true, eleUp: 40 }).eleUp))
+        // Persistence round trip of the whole state (restored as paused)
+        var r = ST.restore(JSON.parse(JSON.stringify(ST.serialize(sq))))
+        check("st: serialize/restore (incl. startAlong and walked; the anchor is not part of it)",
+              r.started === true && Math.abs(r.walkedM - 210) < 1e-9 && isNaN(r.playSinceMs) && r.startAlong === 0
+              && isNaN(r.anchorLat) && r.anchorMs === 0)
         check("st: startAlong defaults to the progress when missing", ST.restore({ started: true, progress: 300 }).startAlong === 300)
         check("st: restore of garbage -> fresh", ST.restore(null).started === false
               && ST.restore("x").started === false && ST.restore({ started: "yes" }).started === false
               && ST.restore({ started: true, walkedM: -5, elapsedMs: "a" }).walkedM === 0)
         ST.reset(s)
-        check("st: reset", s.started === false && s.walkedM === 0 && s.elapsedMs === 0)
-        check("st: fmtKm", ST.fmtKm(0) === "0.0 km" && ST.fmtKm(1234) === "1.2 km" && ST.fmtKm(12400) === "12.4 km"
-              && ST.fmtKm(NaN) === "")
+        check("st: reset", s.started === false && s.walkedM === 0 && s.elapsedMs === 0 && isNaN(s.eleUp))
         check("st: fmtDuration", ST.fmtDuration(0) === "0:00 h" && ST.fmtDuration(59000) === "0:00 h"
               && ST.fmtDuration(6300000) === "1:45 h" && ST.fmtDuration(36000000) === "10:00 h" && ST.fmtDuration(NaN) === "")
+        check("st: the formatters moved to units.js (1.9.0): stats.js has neither fmtKm/fmtKmh/fmtEle nor the dead band",
+              typeof ST.fmtKm === "undefined" && typeof ST.fmtKmh === "undefined" && typeof ST.fmtEle === "undefined"
+              && typeof ST.DEADBAND_M === "undefined")
 
         // --- hike.js: the hike (1.5.0) and its record ----------------------
         var T1 = 1700000000000
@@ -318,12 +435,16 @@ Item {
         // Record with statistics that are playing (running interval included by Stats.snapshot)
         var st = ST.create()
         ST.onTrack(st, 500, true, T1)
+        // 200 m east in four steps of 50 m every 20 s (the real odometer, 1.9.0)
+        ST.onPosition(st, 50.1, 8.2, 3, T1)
+        for (var hi = 1; hi <= 4; hi++)
+            ST.onPosition(st, 50.1, 8.2 + stLonDeg(50 * hi, 50.1), 3, T1 + hi * 20000)
         ST.onProgress(st, 700)
         var snap = ST.snapshot(st, T1 + 90000)
         var rec = HK.record(hk, snap, { lat: 50.1, lon: 8.2, accuracy: 3 }, 612.5, T1 + 90000)
         check("hk: record holds track, name, start, statistics, position, altitude",
               rec.trackPath === hk.path && rec.trackName === "Tour" && rec.startedMs === T1 && rec.savedAtMs === T1 + 90000
-              && rec.stats.walkedM === 200 && rec.stats.elapsedMs === 90000 && snap.started === true
+              && Math.abs(rec.stats.walkedM - 200) < 1e-6 && rec.stats.elapsedMs === 90000 && snap.started === true
               && rec.lastLat === 50.1 && rec.lastLon === 8.2 && rec.lastAltMsl === 612.5)
         check("st: snapshot adds the running play interval, serialize does not",
               ST.serialize(st).elapsedMs === 0 && ST.snapshot(st, T1 + 90000).elapsedMs === 90000 && st.elapsedMs === 0)
@@ -331,7 +452,7 @@ Item {
         var json = JSON.stringify(HK.record(hk, snap, null, NaN, T1))
         var back = HK.parse(json)
         check("hk: parse of a JSON record", back !== null && back.trackPath === hk.path && back.trackName === "Tour"
-              && back.stats.walkedM === 200 && back.lastLat !== back.lastLat && back.lastAltMsl !== back.lastAltMsl,
+              && Math.abs(back.stats.walkedM - 200) < 1e-6 && back.lastLat !== back.lastLat && back.lastAltMsl !== back.lastAltMsl,
               "lastLat=" + back.lastLat + " lastAltMsl=" + back.lastAltMsl)
         check("hk: parse normalises null (JSON NaN) to NaN, numbers survive",
               HK.parse('{"trackPath":"/a.gpx","startedMs":null,"lastLat":null,"lastAltMsl":12.5}').startedMs !== HK.parse('{"trackPath":"/a.gpx"}').startedMs
@@ -372,10 +493,12 @@ Item {
         var rnull = ST.restore({ started: true, progress: null, refProgress: null, walkedM: null, elapsedMs: null })
         check("st: restore handles null (JSON NaN) fields",
               rnull.started === true && (rnull.progress !== rnull.progress) && rnull.walkedM === 0 && rnull.elapsedMs === 0)
+        // Record of a version before 1.9.0: no elevation figures, the old
+        // dead-band odometer's refProgress is ignored
         var rok = ST.restore({ started: true, progress: 700, startAlong: 500, refProgress: 700, walkedM: 200, elapsedMs: 90000 })
-        check("st: restore round trip keeps the values",
-              rok.progress === 700 && rok.startAlong === 500 && rok.refProgress === 700 && rok.walkedM === 200
-              && rok.elapsedMs === 90000 && isNaN(rok.playSinceMs))
+        check("st: restore round trip keeps the values; a record before 1.9.0 has no elevation figures",
+              rok.progress === 700 && rok.startAlong === 500 && rok.walkedM === 200
+              && rok.elapsedMs === 90000 && isNaN(rok.playSinceMs) && isNaN(rok.eleUp) && rok.refProgress === undefined)
 
         // --- prefs.js: the user's settings (1.6.0) -------------------------
         var pd = PF.defaults()
@@ -408,7 +531,9 @@ Item {
         check("pf: parse sanitizes", PF.parse('{\"unit\":\"imperial\",\"age\":500}').age === PF.AGE_MAX)
         var pt = { unit: "metric", hr: false, hrMode: "perMinute", sex: "male", age: 40, weight: 75 }
         PF.applyTo(pt, ps)
-        check("pf: applyTo writes every field into a target", JSON.stringify(pt) === JSON.stringify(ps))
+        pt.hrMax = PF.hrMaxFor(pt.age)      // derived, not a form field
+        check("pf: applyTo writes every form field into a target",
+              JSON.stringify(pt) === JSON.stringify(ps), JSON.stringify(pt))
         check("pf: differs in every single field",
               !PF.differs(pd, PF.copy(pd)) && PF.differs(pd, PF.sanitize({ unit: "imperial" }))
               && PF.differs(pd, PF.sanitize({ hr: true })) && PF.differs(pd, PF.sanitize({ hrMode: "continuous" }))
@@ -417,6 +542,161 @@ Item {
         check("pf: differs against nothing = different", PF.differs(null, pd) && PF.differs(pd, null))
         check("pf: constants", PF.AGE_MIN === 10 && PF.AGE_MAX === 100 && PF.WEIGHT_MIN === 20 && PF.WEIGHT_MAX === 200
               && PF.UNIT_METRIC === "metric" && PF.UNIT_IMPERIAL === "imperial")
+
+        // --- prefs.js: maximum heart rate and zones (1.7.0) --------------
+        check("pf: HFmax = 208 - 0.7 x age (Tanaka), whole bpm",
+              PF.hrMaxFor(40) === 180 && PF.hrMaxFor(10) === 201 && PF.hrMaxFor(100) === 138
+              && PF.hrMaxFor(30) === 187 && PF.hrMaxFor(61) === 165 && PF.hrMaxFor(70) === 159,
+              "" + PF.hrMaxFor(40) + " " + PF.hrMaxFor(61) + " " + PF.hrMaxFor(70))
+        check("pf: the settings carry HFmax (default age 40 -> 180), the copy too",
+              pd.hrMax === 180 && pc.hrMax === 180 && PF.copy(pd).hrMax === 180)
+        var p50 = PF.sanitize({ age: 50 })
+        check("pf: sanitize recalculates HFmax from the age (50 -> 173)", p50.age === 50 && p50.hrMax === 173,
+              "" + p50.hrMax)
+        check("pf: a clamped or default age takes the matching HFmax",
+              PF.sanitize({ age: 500 }).hrMax === 138 && PF.sanitize({ age: "x" }).hrMax === 180)
+        check("pf: saved settings get a (correct) HFmax on loading -- parse sanitizes",
+              PF.parse('{"age":30}').hrMax === 187 && PF.parse('{"age":30,"hrMax":999}').hrMax === 187
+              && JSON.stringify(PF.parse(PF.serialize(ps))) === JSON.stringify(ps) && ps.hrMax === 165)
+        // Zones in whole percent of HFmax 180 (age 40): 58-68 blue, 69-78
+        // green, 79-88 yellow, from 89 red; the percentage is rounded
+        check("pf: blue from a rounded 58 % (103 bpm = 57.2 % grey, 104 bpm = 57.8 %)",
+              PF.zone(103, 180) === "grey" && PF.zone(104, 180) === "blue" && PF.zone(90, 180) === "grey")
+        check("pf: blue up to a rounded 68 %, green from 69 %",
+              PF.zone(123, 180) === "blue" && PF.zone(124, 180) === "green" && PF.zone(130, 180) === "green")
+        check("pf: green up to a rounded 78 %, yellow from 79 %",
+              PF.zone(141, 180) === "green" && PF.zone(142, 180) === "yellow" && PF.zone(150, 180) === "yellow")
+        check("pf: yellow up to a rounded 88 %, red from 89 %",
+              PF.zone(159, 180) === "yellow" && PF.zone(160, 180) === "red" && PF.zone(180, 180) === "red")
+        // ... and for another age: HFmax 159 (70 years)
+        check("pf: the zones follow HFmax (70 years -> 159)",
+              PF.zone(91, 159) === "grey" && PF.zone(92, 159) === "blue" && PF.zone(108, 159) === "blue"
+              && PF.zone(110, 159) === "green" && PF.zone(130, 159) === "yellow" && PF.zone(142, 159) === "red")
+        check("pf: without a reading or without HFmax grey; above HFmax stays red",
+              PF.zone(0, 180) === "grey" && PF.zone(NaN, 180) === "grey" && PF.zone(-50, 180) === "grey"
+              && PF.zone(100, 0) === "grey" && PF.zone(100, NaN) === "grey" && PF.zone(250, 180) === "red")
+
+        // --- hr.js: heart rate course of a hike (1.7.0) ------------------
+        // Minutes are counted from the epoch: t0 is a minute start
+        var MIN = 60000
+        var t0 = Math.floor(1700000000000 / MIN) * MIN
+        function inMin(m, s) { return t0 + m * MIN + (s || 0) * 1000 }
+        var hs = HRR.create()
+        check("hr: a fresh record has no minutes and nothing accumulated",
+              HRR.count(hs) === 0 && hs.acc === null && isNaN(HRR.latest(hs)) && isNaN(HRR.avg(hs))
+              && isNaN(HRR.max(hs)) && isNaN(HRR.min(hs)) && hs.mode === HRR.MODE_PER_MINUTE)
+        HRR.setMode(hs, HRR.MODE_CONTINUOUS)
+        check("hr: the rate is switchable", hs.mode === HRR.MODE_CONTINUOUS)
+        var r1 = HRR.onReading(hs, 100, inMin(5, 10))
+        check("hr: continuous: readings are accumulated, nothing stored within the minute",
+              r1 === 0 && HRR.count(hs) === 0 && hs.acc.n === 1 && hs.acc.sum === 100 && hs.acc.t === inMin(5))
+        HRR.onReading(hs, 110, inMin(5, 20))
+        HRR.onReading(hs, 0, inMin(5, 30))                // not worn: no value
+        HRR.onReading(hs, -5, inMin(5, 31))               // garbage
+        HRR.onReading(hs, 300, inMin(5, 32))              // artifact above 250 bpm
+        check("hr: continuous: readings without a value and artifacts never count",
+              hs.acc.n === 2 && hs.acc.sum === 210)
+        r1 = HRR.onReading(hs, 120, inMin(6, 1))          // first reading of the next minute
+        check("hr: continuous: the first reading of a new minute stores the average of the one before",
+              r1 === 105 && HRR.count(hs) === 1 && hs.samples[0].t === inMin(5)
+              && hs.samples[0].bpm === 105 && hs.samples[0].n === 2
+              && hs.acc.t === inMin(6) && hs.acc.n === 1, JSON.stringify(hs.samples))
+        HRR.onReading(hs, 140, inMin(6, 30))
+        r1 = HRR.flush(hs)
+        check("hr: continuous: flush (pause, saving) keeps the partial minute",
+              r1 === 130 && HRR.count(hs) === 2 && hs.samples[1].t === inMin(6)
+              && hs.samples[1].bpm === 130 && hs.samples[1].n === 2 && hs.acc === null)
+        check("hr: flush without an accumulated minute does nothing", HRR.flush(hs) === 0 && HRR.count(hs) === 2)
+        // The play phase goes on within that minute (resume right after a
+        // pause, or the 5-minute save): merged by the number of readings
+        HRR.onReading(hs, 150, inMin(6, 45))
+        r1 = HRR.onReading(hs, 150, inMin(7, 1))
+        check("hr: continuous: readings after a flush within the same minute are merged (weighted)",
+              r1 === 137 && HRR.count(hs) === 2 && hs.samples[1].bpm === 137 && hs.samples[1].n === 3,
+              "" + r1 + " " + hs.samples[1].bpm + "/" + hs.samples[1].n)
+        // Sensor silent for two minutes (not worn): those minutes are skipped
+        HRR.onReading(hs, 100, inMin(10, 5))
+        r1 = HRR.onReading(hs, 100, inMin(11, 5))
+        check("hr: continuous: minutes without a reading are skipped",
+              r1 === 100 && HRR.count(hs) === 4 && hs.samples[2].t === inMin(7) && hs.samples[2].bpm === 150
+              && hs.samples[3].t === inMin(10), JSON.stringify(hs.samples))
+        check("hr: latest/avg/max/min over the stored minutes",
+              HRR.latest(hs) === 100 && HRR.max(hs) === 150 && HRR.min(hs) === 100
+              && Math.abs(HRR.avg(hs) - (105 + 137 + 150 + 100) / 4) < 1e-9, "" + HRR.avg(hs))
+
+        // Once a minute
+        var hp = HRR.create()
+        r1 = HRR.storeSample(hp, 100, inMin(3, 2))
+        check("hr: once a minute: the measurement is stored directly, for its minute",
+              r1 === 100 && HRR.count(hp) === 1 && hp.samples[0].t === inMin(3)
+              && hp.samples[0].bpm === 100 && hp.samples[0].n === 1)
+        r1 = HRR.storeSample(hp, 104, inMin(3, 40))       // second measurement in the same minute
+        check("hr: once a minute: a second measurement of the minute is averaged in",
+              r1 === 102 && HRR.count(hp) === 1 && hp.samples[0].n === 2, "" + r1)
+        r1 = HRR.storeSample(hp, 0, inMin(4, 2))
+        check("hr: once a minute: a reading without a value is rejected", r1 === 0 && HRR.count(hp) === 1)
+        r1 = HRR.storeSample(hp, 999, inMin(4, 2))
+        check("hr: once a minute: an artifact is rejected", r1 === 0 && HRR.count(hp) === 1)
+        r1 = HRR.storeSample(hp, 120.4, inMin(4, 59.9))
+        check("hr: once a minute: values are whole bpm, snapped to the minute start",
+              r1 === 120 && HRR.count(hp) === 2 && hp.samples[1].t === inMin(4) && hp.samples[1].bpm === 120)
+        // Switching the rate during a hike
+        var hm = HRR.create()
+        HRR.setMode(hm, HRR.MODE_CONTINUOUS)
+        HRR.onReading(hm, 100, inMin(1, 5))
+        HRR.onReading(hm, 102, inMin(1, 6))
+        HRR.setMode(hm, HRR.MODE_PER_MINUTE)
+        check("hr: switching the rate stores the minute collected so far",
+              hm.mode === HRR.MODE_PER_MINUTE && HRR.count(hm) === 1 && hm.samples[0].bpm === 101 && hm.acc === null)
+        HRR.setMode(hm, HRR.MODE_PER_MINUTE)
+        check("hr: setting the same rate again changes nothing", HRR.count(hm) === 1)
+        HRR.setMode(hm, "nonsense")
+        check("hr: an unknown rate falls back to once a minute", hm.mode === HRR.MODE_PER_MINUTE)
+        HRR.setMode(hm, HRR.MODE_CONTINUOUS)
+        check("hr: ... and continuous is accepted", hm.mode === HRR.MODE_CONTINUOUS)
+
+        // Persistence: inside the hike record as JSON
+        var hser = HRR.serialize(hs)
+        check("hr: serialize: plain object with mode and samples; the partial minute is flushed",
+              hser.mode === HRR.MODE_CONTINUOUS && Array.isArray(hser.samples) && hser.samples.length === 5
+              && hser.samples[4].t === inMin(11) && hser.samples[4].bpm === 100 && hs.acc === null)
+        var hback = HRR.restore(JSON.parse(JSON.stringify(hser)))
+        check("hr: restore: the JSON round trip keeps mode, minutes, values and weights",
+              hback.mode === HRR.MODE_CONTINUOUS && hback.acc === null && HRR.count(hback) === 5
+              && JSON.stringify(hback.samples) === JSON.stringify(hs.samples), JSON.stringify(hback.samples))
+        check("hr: restore of nothing or garbage -> a fresh record",
+              HRR.count(HRR.restore(null)) === 0 && HRR.count(HRR.restore(undefined)) === 0
+              && HRR.count(HRR.restore("x")) === 0 && HRR.count(HRR.restore({})) === 0
+              && HRR.count(HRR.restore({ "samples": "no" })) === 0 && HRR.restore({}).mode === HRR.MODE_PER_MINUTE)
+        var hbad = HRR.restore({ "mode": "sometimes", "samples": [
+            null, 5, { "t": "x", "bpm": 90 }, { "t": -5, "bpm": 90 }, { "t": inMin(2), "bpm": 0 },
+            { "t": inMin(2) + 500, "bpm": 400 }, { "t": inMin(3) + 999, "bpm": 130.4 },
+            { "t": inMin(1), "bpm": 110 }, { "t": inMin(3), "bpm": 150, "n": 3 },
+            { "t": inMin(4), "bpm": 90, "n": 0 } ] })
+        check("hr: restore drops invalid samples and an unknown mode, rounds, snaps to minute starts, merges, sorts",
+              hbad.mode === HRR.MODE_PER_MINUTE && HRR.count(hbad) === 3
+              && hbad.samples[0].t === inMin(1) && hbad.samples[0].bpm === 110 && hbad.samples[0].n === 1
+              && hbad.samples[1].t === inMin(3) && hbad.samples[1].bpm === 145 && hbad.samples[1].n === 4
+              && hbad.samples[2].t === inMin(4) && hbad.samples[2].bpm === 90 && hbad.samples[2].n === 1,
+              JSON.stringify(hbad.samples))
+        check("hr: latest/avg/max/min of the restored record",
+              HRR.latest(hbad) === 90 && HRR.max(hbad) === 145 && HRR.min(hbad) === 90
+              && Math.abs(HRR.avg(hbad) - (110 + 145 + 90) / 3) < 1e-9)
+        check("hr: a value is current for 15 s (continuous) resp. 150 s (once a minute)",
+              HRR.isFresh(1000, 16000, HRR.MODE_CONTINUOUS) && !HRR.isFresh(1000, 16001, HRR.MODE_CONTINUOUS)
+              && HRR.isFresh(1000, 151000, HRR.MODE_PER_MINUTE) && !HRR.isFresh(1000, 151001, HRR.MODE_PER_MINUTE)
+              && !HRR.isFresh(0, 5000, HRR.MODE_CONTINUOUS) && !HRR.isFresh(NaN, 5000, HRR.MODE_PER_MINUTE)
+              && HRR.MINUTE_MS === 60000 && HRR.MAX_BPM === 250)
+
+        // --- hike.js: the heart rate course travels with the record ------
+        var hhk = HK.begin({ "path": "/tmp/t.gpx", "fileName": "t" }, 1000)
+        var hrec = HK.parse(JSON.stringify(HK.record(hhk, { "started": false }, null, NaN, 2000, HRR.serialize(hs))))
+        check("hk: the record carries the heart rate course through the QSettings (JSON)",
+              hrec !== null && hrec.hr.mode === HRR.MODE_CONTINUOUS && HRR.count(HRR.restore(hrec.hr)) === 5
+              && HRR.restore(hrec.hr).samples[1].bpm === 137)
+        var hrecOld = HK.parse(JSON.stringify(HK.record(hhk, { "started": false }, null, NaN, 2000)))
+        check("hk: records without a heart rate course (<= 1.6.0) parse unchanged -> an empty course",
+              hrecOld !== null && hrecOld.hr === undefined && HRR.count(HRR.restore(hrecOld.hr)) === 0)
 
         // --- pointAhead: walking along the track from a nearest point ------
         // (the map moves the direction arrow ahead with it). At the equator
@@ -745,6 +1025,649 @@ Item {
               HD.display(10, 10.4) === 10 && HD.display(10, 10.9) === 10 && HD.display(10, 11) === 11
               && HD.display(10, 9) === 9 && HD.display(359, 0.5) === 0.5 && isNaN(HD.display(10, NaN)) && HD.display(NaN, 5) === 5)
 
+        // --- gpx.js: elevation (<ele>) of the track points (1.8.0) --------
+        var gpxEle = '<gpx version="1.1" creator="test">' +
+            '<trk><name>Ele</name><trkseg>' +
+            '<trkpt lat="50.0000" lon="8.0000"><ele>600</ele></trkpt>' +
+            '<trkpt lat="50.0005" lon="8.0000"><ele> 630.5 </ele></trkpt>' +
+            '<trkpt lat="50.0010" lon="8.0000"/>' +
+            '</trkseg><trkseg>' +
+            '<trkpt lat="50.0000" lon="8.0005"><ele>abc</ele></trkpt>' +
+            '<trkpt lat="50.0000" lon="8.0010"><ele>620</ele></trkpt>' +
+            '</trkseg></trk>' +
+            '<rte><rtept lat="51" lon="9"><ele>100.5</ele></rtept></rte></gpx>'
+        var tE = GPXJS.parseGpx(gpxEle)
+        check("ele: parse: <ele> of trkpt, with surrounding whitespace",
+              tE && tE.segments[0][0].ele === 600 && tE.segments[0][1].ele === 630.5)
+        check("ele: parse: self-closing point and garbage <ele> -> NaN; the geometry is unaffected",
+              tE && tE.pointCount === 6 && isNaN(tE.segments[0][2].ele) && isNaN(tE.segments[1][0].ele)
+              && tE.segments[0][2].lat === 50.001 && tE.segments[1][0].lon === 8.0005)
+        check("ele: parse: rtept carries <ele> too", tE && tE.segments[2][0].ele === 100.5)
+        check("ele: parse: points of a track without <ele> -> NaN (nothing added to the counts)",
+              isNaN(t.segments[0][0].ele) && t.pointCount === 5)
+        var t2e = GPXJS.parseGpx('<gpx><trk><trkpt lat="1" lon="2"/><trkpt lat="1.001" lon="2"/></trk></gpx>')
+        check("ele: parse: the naked fallback still works with self-closing points", t2e && t2e.pointCount === 2)
+
+        // Profile and ascent/descent: a line at the equator (10 m per point)
+        function eleProfile(eles) {
+            var seg = []
+            for (var i = 0; i < eles.length; i++)
+                seg.push({ lat: 0, lon: m2deg(10 * i), ele: eles[i] })
+            return GPXJS.elevationProfile([seg], GPXJS.trackLengths([seg]))
+        }
+        var prof = eleProfile([100, 105, 120, 118, 95, NaN, 100])
+        check("ele: profile: one entry per vertex, along in metres, NaN without <ele>",
+              prof.length === 7 && prof[0].along === 0 && Math.abs(prof[3].along - 30) < 1e-6
+              && prof[2].ele === 120 && isNaN(prof[5].ele))
+        check("ele: elevationAt: vertices, interpolated on a leg, clamped at both ends",
+              GPXJS.elevationAt(prof, 0) === 100 && GPXJS.elevationAt(prof, 20) === 120
+              && Math.abs(GPXJS.elevationAt(prof, 15) - 112.5) < 1e-9 && Math.abs(GPXJS.elevationAt(prof, 35) - 106.5) < 1e-9
+              && GPXJS.elevationAt(prof, -5) === 100 && GPXJS.elevationAt(prof, 999) === 100)
+        check("ele: elevationAt: NaN without data on the leg, without a profile, without a position",
+              isNaN(GPXJS.elevationAt(prof, 45)) && isNaN(GPXJS.elevationAt(prof, 55))
+              && isNaN(GPXJS.elevationAt(null, 5)) && isNaN(GPXJS.elevationAt([], 5)) && isNaN(GPXJS.elevationAt(prof, NaN)))
+        var eAll = GPXJS.elevationFrom(prof)
+        check("ele: whole track, threshold 10: +20 (100->120, the 5 m step ignored) +5 at the end, -25 (120->95): up 25 / down 25 = net 0",
+              eAll.up === 25 && eAll.down === 25, JSON.stringify(eAll))
+        var eMid = GPXJS.elevationFrom(prof, 15)
+        check("ele: from 15 m (112.5): down 17.5 (to 95), up 5 (to 100) = net -12.5", eMid.up === 5 && eMid.down === 17.5, JSON.stringify(eMid))
+        var eSec = GPXJS.elevationFrom(prof, 15, 10, 35)
+        check("ele: section 15..35 m (112.5 -> 106.5): only the net rest counts (down 6)",
+              eSec.up === 0 && Math.abs(eSec.down - 6) < 1e-9, JSON.stringify(eSec))
+        var eNone = GPXJS.elevationFrom(prof, 45, 10, 55)
+        check("ele: section without elevation data -> NaN", isNaN(eNone.up) && isNaN(eNone.down))
+        var eEnd = GPXJS.elevationFrom(prof, 55)
+        check("ele: from a point without data: the first value is the reference (100 -> 100: 0/0)", eEnd.up === 0 && eEnd.down === 0)
+        var eNoneAll = GPXJS.elevationFrom(eleProfile([NaN, NaN]), 0)
+        check("ele: track without any <ele> -> NaN; no profile -> NaN",
+              isNaN(eNoneAll.up) && isNaN(eNoneAll.down)
+              && isNaN(GPXJS.elevationFrom(null, 0).up) && isNaN(GPXJS.elevationFrom([], 0).down))
+        var eClamp = GPXJS.elevationFrom(prof, -500, 10, 999)
+        check("ele: from/to are clamped to the track (whole track here)", eClamp.up === 25 && eClamp.down === 25)
+        var eRev = GPXJS.elevationFrom(prof, 30, 10, 10)
+        check("ele: to before from -> an empty section (0/0)", eRev.up === 0 && eRev.down === 0)
+        // GPS noise: +-3 m wobble on a flat stretch -- the threshold keeps it at 0,
+        // the plain sum (threshold 0) makes 12 m of it
+        var noise = eleProfile([100, 103, 100, 103, 100])
+        var eNoise = GPXJS.elevationFrom(noise)
+        var ePlain = GPXJS.elevationFrom(noise, 0, 0)
+        check("ele: +-3 m noise on flat ground: 0/0 with the threshold, 6/6 without",
+              eNoise.up === 0 && eNoise.down === 0 && ePlain.up === 6 && ePlain.down === 6,
+              JSON.stringify(eNoise) + " " + JSON.stringify(ePlain))
+        // Several segments: the gap between them is a leg (as in trackLengths)
+        var gapEle = [[{ lat: 0, lon: 0, ele: 10 }, { lat: 0, lon: m2deg(10), ele: 20 }],
+                      [{ lat: 0, lon: m2deg(20), ele: 5 }, { lat: 0, lon: m2deg(30), ele: 15 }]]
+        var gapProf = GPXJS.elevationProfile(gapEle, GPXJS.trackLengths(gapEle))
+        var eGap = GPXJS.elevationFrom(gapProf, 0, 10)
+        check("ele: a gap between segments counts as a leg (10 -> 20 -> 5 -> 15: up 20 / down 15, net +5)",
+              gapProf.length === 4 && Math.abs(gapProf[2].along - 20) < 1e-6
+              && Math.abs(GPXJS.elevationAt(gapProf, 15) - 12.5) < 1e-9 && eGap.up === 20 && eGap.down === 15,
+              JSON.stringify(eGap))
+        check("ele: default threshold 10 m (user's choice)", GPXJS.ELE_THRESHOLD_M === 10
+              && GPXJS.elevationFrom(prof, 0, undefined).up === 25)
+        // --- stats.js: average speed (1.8.0) from the distance really walked
+        var spS = ST.create()
+        check("st: speed NaN before the statistics start", isNaN(ST.speedKmh(spS, 1000)))
+        ST.onTrack(spS, 0, true, 0)
+        check("st: speed NaN without elapsed time", isNaN(ST.speedKmh(spS, 0)))
+        ST.onPosition(spS, 50, 8, 5, 0)                                  // anchor
+        for (var si = 1; si <= 4; si++)
+            ST.onPosition(spS, 50, 8 + stLonDeg(25 * si), 5, si * 30000) // 100 m in 120 s
+        ST.onProgress(spS, 100)
+        check("st: speed 100 m in 120 s = 3.0 km/h", Math.abs(ST.speedKmh(spS, 120000) - 3) < 1e-9)
+        ST.setPlaying(spS, false, 120000)
+        ST.setPlaying(spS, true, 1000000)
+        check("st: speed excludes pauses (same 3.0 km/h right after resuming 15 min later)",
+              Math.abs(ST.speedKmh(spS, 1000000) - 3) < 1e-9 && Math.abs(ST.speedKmh(spS, 1020000) - 100 * 3600 / 140000) < 1e-9)
+
+        // --- units.js (1.9.0): m / km or feet / miles ---------------------
+        check("units: metric strings unchanged (what the app showed up to 1.8.0)",
+              UN.fmtKm(false, 0) === "0.0 km" && UN.fmtKm(false, 1234) === "1.2 km" && UN.fmtKm(false, 12400) === "12.4 km" && UN.fmtKm(false, NaN) === ""
+              && UN.fmtDist(false, 70) === "70 m" && UN.fmtDist(false, 68.2) === "70 m" && UN.fmtDist(false, 1567.8) === "1.57 km"
+              && UN.fmtDist(false, 12345) === "12 km" && UN.fmtDist(false, NaN) === ""
+              && UN.fmtDistM(false, 12.4) === "12 m" && UN.fmtDistM(false, 1567.8) === "1.57 km" && UN.fmtDistM(false, NaN) === ""
+              && UN.fmtEle(false, 320) === "320 m" && UN.fmtEle(false, 95.5) === "96 m" && UN.fmtEle(false, 0) === "0 m" && UN.fmtEle(false, NaN) === ""
+              && UN.fmtAlt(false, 600) === "600 m" && UN.fmtAcc(false, 5) === "± 5 m" && UN.fmtAcc(false, NaN) === ""
+              && UN.fmtSpeed(false, 3) === "3.0 km/h" && UN.fmtSpeed(false, 2.571) === "2.6 km/h" && UN.fmtSpeed(false, NaN) === ""
+              && UN.zoomNearM(false) === 50 && UN.zoomFarM(false) === 500)
+        check("units: walked / to go in feet below 1000 ft, then miles with two decimals, whole miles from 10 mi",
+              UN.fmtKm(true, 0) === "0 ft" && UN.fmtKm(true, 100) === "328 ft" && UN.fmtKm(true, 304) === "997 ft"
+              && UN.fmtKm(true, 305) === "0.19 mi" && UN.fmtKm(true, 2345) === "1.46 mi" && UN.fmtKm(true, 12345) === "7.67 mi"
+              && UN.fmtKm(true, 16093.44) === "10 mi" && UN.fmtKm(true, 18500) === "11 mi" && UN.fmtKm(true, NaN) === "",
+              UN.fmtKm(true, 305) + " " + UN.fmtKm(true, 2345) + " " + UN.fmtKm(true, 12345))
+        check("units: scale label: feet in a 10 ft raster up to a mile, miles with one decimal up to 10 mi, whole above",
+              UN.fmtDist(true, 50) === "160 ft" && UN.fmtDist(true, 500) === "1640 ft" && UN.fmtDist(true, 45.72) === "150 ft"
+              && UN.fmtDist(true, 457.2) === "1500 ft" && UN.fmtDist(true, 1609.344) === "1.0 mi" && UN.fmtDist(true, 2000) === "1.2 mi"
+              && UN.fmtDist(true, 25000) === "16 mi" && UN.fmtDist(true, NaN) === "",
+              UN.fmtDist(true, 50) + " " + UN.fmtDist(true, 45.72) + " " + UN.fmtDist(true, 457.2))
+        check("units: distance to the track, altitude, ascent/descent and accuracy in whole feet; speed in mph",
+              UN.fmtDistM(true, 12) === "39 ft" && UN.fmtDistM(true, 1000) === "3280 ft" && UN.fmtDistM(true, NaN) === ""
+              && UN.fmtAlt(true, 600) === "1969 ft" && UN.fmtEle(true, 70) === "230 ft" && UN.fmtEle(true, 100) === "328 ft"
+              && UN.fmtEle(true, NaN) === "" && UN.fmtAcc(true, 5) === "± 16 ft" && UN.fmtAcc(true, NaN) === ""
+              && UN.fmtSpeed(true, 3) === "1.9 mph" && UN.fmtSpeed(true, 5) === "3.1 mph" && UN.fmtSpeed(true, NaN) === "",
+              UN.fmtAlt(true, 600) + " " + UN.fmtAcc(true, 5) + " " + UN.fmtSpeed(true, 3))
+        check("units: zoom levels 150 ft / 1500 ft correspond roughly to 50 m / 500 m",
+              Math.abs(UN.zoomNearM(true) - 45.72) < 1e-9 && Math.abs(UN.zoomFarM(true) - 457.2) < 1e-9
+              && UN.zoomNearM(true) < 50 && UN.zoomFarM(true) < 500 && UN.FT_PER_M === 1 / 0.3048)
+        // Distance to the next turn (2.2.0)
+        check("units: distance to the next turn -- whole metres to 100 m, 10 m steps to 1 km, then km with one decimal",
+              UN.fmtAhead(false, 0) === "0 m" && UN.fmtAhead(false, 12.4) === "12 m" && UN.fmtAhead(false, 99.9) === "100 m"
+              && UN.fmtAhead(false, 104) === "100 m" && UN.fmtAhead(false, 106) === "110 m" && UN.fmtAhead(false, 346) === "350 m"
+              && UN.fmtAhead(false, 999) === "1000 m" && UN.fmtAhead(false, 1000) === "1.0 km" && UN.fmtAhead(false, 1234) === "1.2 km"
+              && UN.fmtAhead(false, 12345) === "12.3 km" && UN.fmtAhead(false, NaN) === "",
+              UN.fmtAhead(false, 12.4) + " " + UN.fmtAhead(false, 346) + " " + UN.fmtAhead(false, 1234))
+        check("units: distance to the next turn in feet / miles -- whole feet to 300 ft, 10 ft steps to 1000 ft, then miles like to go",
+              UN.fmtAhead(true, 0) === "0 ft" && UN.fmtAhead(true, 55.6) === "182 ft" && UN.fmtAhead(true, 91.44) === "300 ft"
+              && UN.fmtAhead(true, 100) === "330 ft" && UN.fmtAhead(true, 200) === "660 ft" && UN.fmtAhead(true, 250) === "820 ft"
+              && UN.fmtAhead(true, 1500) === "0.93 mi" && UN.fmtAhead(true, 1609.344) === "1.00 mi" && UN.fmtAhead(true, 20000) === "12 mi"
+              && UN.fmtAhead(true, NaN) === "",
+              UN.fmtAhead(true, 55.6) + " " + UN.fmtAhead(true, 200) + " " + UN.fmtAhead(true, 1500))
+
+        // --- turnalert.js (1.9.0): turn points of a track -----------------
+        function taGeo(n, e) {
+            return { "lat": 50.0 + n / (Math.PI / 180 * 6371000),
+                     "lon": 8.0 + e / (Math.PI / 180 * 6371000 * Math.cos(50 * Math.PI / 180)) }
+        }
+        // A one-segment track from metre offsets (north, east)
+        function taPath(pts) {
+            var seg = []
+            for (var i = 0; i < pts.length; i++)
+                seg.push(taGeo(pts[i][0], pts[i][1]))
+            return [seg]
+        }
+        // L: 100 m north, 90 deg right, 100 m east (a point every 10 m)
+        var lPts = []
+        for (var li = 0; li <= 10; li++) lPts.push([10 * li, 0])
+        for (var lj = 1; lj <= 10; lj++) lPts.push([100, 10 * lj])
+        var lTrack = taPath(lPts)
+        var lTurns = TA.findTurns(lTrack, GPXJS.trackLengths(lTrack))
+        check("turn: L-shaped track -> one turn at 100 m, ~90 deg to the right, armed",
+              lTurns.length === 1 && Math.abs(lTurns[0].along - 100) < 1e-6 && Math.abs(lTurns[0].angle - 90) < 1
+              && lTurns[0].dir === 1 && lTurns[0].armed === true, JSON.stringify(lTurns))
+        // Zigzag: 10 m legs alternating +/- 45 deg around north (a narrow,
+        // winding path) -> the main direction stays: no turn
+        var zPts = [[0, 0]], zn = 0, ze = 0
+        for (var zi = 1; zi <= 30; zi++) {
+            var zag = (zi % 2 === 0) ? 1 : -1
+            zn += 10 * Math.cos(45 * Math.PI / 180); ze += zag * 10 * Math.sin(45 * Math.PI / 180)
+            zPts.push([zn, ze])
+        }
+        var zTrack = taPath(zPts)
+        check("turn: a winding nature path (10 m zigzags of 45 deg) has no turn (chords over 30 m cancel out)",
+              TA.findTurns(zTrack, GPXJS.trackLengths(zTrack)).length === 0,
+              JSON.stringify(TA.findTurns(zTrack, GPXJS.trackLengths(zTrack))))
+        // Gentle curve: 5 deg per 10 m over 20 legs (100 deg in total) -> no
+        // single marked change
+        var cPts = [[0, 0]], cn = 0, ce = 0, cb = 0
+        for (var ci = 1; ci <= 20; ci++) {
+            cb += 5 * Math.PI / 180
+            cn += 10 * Math.cos(cb); ce += 10 * Math.sin(cb)
+            cPts.push([cn, ce])
+        }
+        var cTrack = taPath(cPts)
+        check("turn: a gentle curve (5 deg per 10 m) has no turn",
+              TA.findTurns(cTrack, GPXJS.trackLengths(cTrack)).length === 0,
+              JSON.stringify(TA.findTurns(cTrack, GPXJS.trackLengths(cTrack))))
+        // Bend of 60 deg within 10 m -> one turn
+        var bPts = []
+        for (var bi = 0; bi <= 15; bi++) bPts.push([10 * bi, 0])
+        var bn = 150, be = 0
+        for (var bj = 1; bj <= 15; bj++) {
+            bn += 10 * Math.cos(60 * Math.PI / 180); be += 10 * Math.sin(60 * Math.PI / 180)
+            bPts.push([bn, be])
+        }
+        var bTurns = TA.findTurns(taPath(bPts), GPXJS.trackLengths(taPath(bPts)))
+        check("turn: a bend of 60 deg -> one turn of ~60 deg",
+              bTurns.length === 1 && Math.abs(bTurns[0].angle - 60) < 6 && Math.abs(bTurns[0].along - 150) < 11,
+              JSON.stringify(bTurns))
+
+        // Switchback: 100 m north, tight hairpin, 100 m south 6 m east -> one turn
+        var hPts = []
+        for (var hi2 = 0; hi2 <= 10; hi2++) hPts.push([10 * hi2, 0])
+        hPts.push([103, 3]); hPts.push([100, 6])
+        for (var hj = 9; hj >= 0; hj--) hPts.push([10 * hj, 6])
+        var hTurns = TA.findTurns(taPath(hPts), GPXJS.trackLengths(taPath(hPts)))
+        check("turn: a switchback (hairpin) -> one turn of more than 150 deg at the apex",
+              hTurns.length === 1 && hTurns[0].angle > 150 && hTurns[0].along > 95 && hTurns[0].along < 112,
+              JSON.stringify(hTurns))
+        // Staircase: north 60, east 60, north 60 -> two corners 60 m apart (60 m and 120 m)
+        var jPts = []
+        for (var ji = 0; ji <= 6; ji++) jPts.push([10 * ji, 0])
+        for (var jj = 1; jj <= 6; jj++) jPts.push([60, 10 * jj])
+        for (var jk = 1; jk <= 6; jk++) jPts.push([60 + 10 * jk, 60])
+        var jTurns = TA.findTurns(taPath(jPts), GPXJS.trackLengths(taPath(jPts)))
+        check("turn: two junctions 60 m apart -> two turn points (60 m right, 120 m left)",
+              jTurns.length === 2 && Math.abs(jTurns[0].along - 60) < 1e-3 && Math.abs(jTurns[1].along - 120) < 1e-3
+              && jTurns[0].dir === 1 && jTurns[1].dir === -1,
+              JSON.stringify(jTurns))
+        // Z-shaped jog: corners 15 m apart (right, left, right again within
+        // 30 m) -> ONE decision: the 30 m chords see one ~45 deg change
+        var kTrack = taPath([[0, 0], [30, 0], [60, 0], [60, 15], [75, 15], [75, 45], [75, 90]])
+        var kTurns = TA.findTurns(kTrack, GPXJS.trackLengths(kTrack))
+        check("turn: corners 15 m apart count as one decision (one turn point, ~45 deg)",
+              kTurns.length === 1 && kTurns[0].along >= 60 && kTurns[0].along <= 90 && Math.abs(kTurns[0].angle - 45) < 1,
+              JSON.stringify(kTurns))
+        // Turns within 30 m of the start or the end are not reported
+        var eTrack = taPath([[0, 0], [10, 0], [20, 0], [20, 10], [20, 20], [20, 30], [20, 40], [20, 50], [30, 50]])
+        check("turn: no turn within 30 m of the start or the end",
+              TA.findTurns(eTrack, GPXJS.trackLengths(eTrack)).length === 0,
+              JSON.stringify(TA.findTurns(eTrack, GPXJS.trackLengths(eTrack))))
+        // Sparse track (a planning tool's three points) -> one turn at the corner
+        var sTrack = taPath([[0, 0], [100, 0], [100, 100]])
+        var sTurns = TA.findTurns(sTrack, GPXJS.trackLengths(sTrack))
+        check("turn: a sparse track (three points) -> one turn at the corner (100 m)",
+              sTurns.length === 1 && Math.abs(sTurns[0].along - 100) < 1e-6 && Math.abs(sTurns[0].angle - 90) < 1,
+              JSON.stringify(sTurns))
+        var twoTrack = taPath([[0, 0], [10, 0]])
+        check("turn: too short tracks / nothing -> no turns",
+              TA.findTurns(twoTrack, GPXJS.trackLengths(twoTrack)).length === 0
+              && TA.create(null, null).turns.length === 0 && TA.create().turns.length === 0)
+
+        // --- turnalert.js: the alert rule on the L track (turn at 100 m) --
+        var ta = TA.create(lTrack, GPXJS.trackLengths(lTrack))
+        check("turn alert: nothing without a position; the first fix only sets the reference",
+              TA.onFix(ta, NaN, true) === null && TA.onFix(ta, 80, true) === null && ta.turns[0].armed === true)
+        check("turn alert: 12.1 m before the junction nothing (further than 12 m ahead, 2.2.0: alert 10-15 m before)",
+              TA.onFix(ta, 85, true) === null && TA.onFix(ta, 87.9, true) === null && ta.turns[0].armed === true)
+        var hit = TA.onFix(ta, 88.2, true)
+        check("turn alert: 11.8 m before the junction -> the turn point is returned once, then disarmed",
+              hit === ta.turns[0] && Math.abs(hit.along - 100) < 1e-3 && ta.turns[0].armed === false && ta.dir === 1)
+        check("turn alert: no second alert at the same junction (standing there, passing it)",
+              TA.onFix(ta, 89, true) === null && TA.onFix(ta, 100, true) === null && TA.onFix(ta, 101, true) === null)
+        check("turn alert: re-armed only more than 40 m away (30 m past it: still off)",
+              TA.onFix(ta, 130, true) === null && ta.turns[0].armed === false)
+        check("turn alert: 41 m past it re-armed, no alert (not reached)",
+              TA.onFix(ta, 141, true) === null && ta.turns[0].armed === true)
+        check("turn alert: walking back: 12.5 m before the junction nothing, 4 m before the alert (direction -1)",
+              TA.onFix(ta, 120, true) === null && TA.onFix(ta, 112.5, true) === null
+              && TA.onFix(ta, 104, true) === ta.turns[0] && ta.dir === -1 && ta.turns[0].armed === false)
+        TA.reanchor(ta)
+        check("turn alert: after reanchor (pause / restart) the next fix only sets the reference; disarmed stays disarmed",
+              TA.onFix(ta, 104, true) === null && TA.onFix(ta, 96, true) === null && ta.turns[0].armed === false)
+        check("turn alert: away more than 40 m without crossing it -> armed; coming back -> alert again",
+              TA.onFix(ta, 130, true) === null && ta.turns[0].armed === false      // crossed nothing: stays off
+              && TA.onFix(ta, 141, true) === null && ta.turns[0].armed === true
+              && TA.onFix(ta, 104, true) === ta.turns[0] && ta.dir === -1)
+        // Passed between two fixes (display off: a fix every 10 s = 12-15 m)
+        var tb = TA.create(lTrack, GPXJS.trackLengths(lTrack))
+        TA.onFix(tb, 80, true)
+        check("turn alert: passed between two fixes (80 -> 115 m) -> alert (a little late, but it comes)",
+              TA.onFix(tb, 115, true) === tb.turns[0] && tb.turns[0].armed === false)
+        // ... and with the display off (a fix every 12 m) the 12 m window
+        // already catches the junction with the fix before it
+        var tf = TA.create(lTrack, GPXJS.trackLengths(lTrack))
+        TA.onFix(tf, 68, true)
+        check("turn alert: display off (a fix every 12 m): 68 -> 80 m nothing, 80 -> 92 m alerts at the fix 8 m before",
+              TA.onFix(tf, 80, true) === null && TA.onFix(tf, 92, true) === tf.turns[0] && tf.turns[0].armed === false)
+        // Jump of the projected position: nothing bridges it
+        var tc = TA.create(lTrack, GPXJS.trackLengths(lTrack))
+        TA.onFix(tc, 20, true)
+        check("turn alert: a jump of the projection (20 -> 160 m) -> no alert, still armed",
+              TA.onFix(tc, 160, true) === null && tc.turns[0].armed === true)
+        // Off the track: no alert, and back on the track the next fix is the reference
+        var td = TA.create(lTrack, GPXJS.trackLengths(lTrack))
+        TA.onFix(td, 80, true)
+        check("turn alert: off the track nothing (12 m beside)",
+              TA.onFix(td, 96, false) === null && td.turns[0].armed === true)
+        check("turn alert: back on track right at the junction: the first fix is the reference, the next one alerts (the junction is reached)",
+              TA.onFix(td, 97, true) === null && TA.onFix(td, 100, true) === td.turns[0] && td.turns[0].armed === false)
+        check("turn alert: walking on from there (no further turn in the L) -> nothing",
+              TA.onFix(td, 120, true) === null && TA.onFix(td, 140, true) === null)
+        // Creeping up to 12 m before the junction
+        var te = TA.create(lTrack, GPXJS.trackLengths(lTrack))
+        TA.onFix(te, 86, true)
+        check("turn alert: creeping (0.5 m steps): 12.1 m before nothing, 11.7 m before the alert, 11 m before nothing more",
+              TA.onFix(te, 87.9, true) === null && TA.onFix(te, 88.3, true) === te.turns[0]
+              && TA.onFix(te, 89.0, true) === null)
+        check("turn alert: constants (45 deg, 30 m sustained, 12 m ahead since 2.2.0, 40 m re-arm, 5 m passed, 67.5 / 135 deg symbol classes)",
+              TA.TURN_DEG === 45 && TA.SUSTAIN_M === 30 && TA.AHEAD_M === 12 && TA.REARM_M === 40
+              && TA.PASSED_M === 5 && TA.SLIGHT_MAX_DEG === 67.5 && TA.SHARP_MIN_DEG === 135)
+
+        // --- turnalert.js: the next-turn display (2.2.0) ----------------------
+        var jTrack = taPath(jPts)                            // turns at 60 m (right) and 120 m (left)
+        var tn = TA.create(jTrack, GPXJS.trackLengths(jTrack))
+        check("next turn: nothing without a position or off the track",
+              TA.nextTurn(tn, NaN, true) === null && TA.nextTurn(tn, 20, false) === null)
+        check("next turn: walking forward from 20 m (direction of travel = track order by default): the turn at 60 m is 40 m ahead",
+              tn.dir === 1 && TA.nextTurn(tn, 20, true) === tn.turns[0] && Math.abs(TA.distanceAhead(tn, 20, tn.turns[0]) - 40) < 1e-6)
+        tn.turns[0].armed = false
+        check("next turn: 1 m before the first turn it is still the one ahead; the armed state does not matter",
+              TA.nextTurn(tn, 59, true) === tn.turns[0] && Math.abs(TA.distanceAhead(tn, 59, tn.turns[0]) - 1) < 1e-6)
+        check("next turn: at the junction 0 m; up to 5 m past it the same turn with 0 m (no flicker on GPS jitter at the junction)",
+              TA.nextTurn(tn, 60, true) === tn.turns[0] && TA.distanceAhead(tn, 60, tn.turns[0]) === 0
+              && TA.nextTurn(tn, 64.9, true) === tn.turns[0] && TA.distanceAhead(tn, 64.9, tn.turns[0]) === 0)
+        check("next turn: 5 m past it the following turn (120 m) is next",
+              TA.nextTurn(tn, 65.1, true) === tn.turns[1] && Math.abs(TA.distanceAhead(tn, 65.1, tn.turns[1]) - 54.9) < 1e-3)
+        check("next turn: up to 5 m past the last turn it is still shown with 0 m, beyond it nothing",
+              TA.nextTurn(tn, 124.9, true) === tn.turns[1] && TA.distanceAhead(tn, 124.9, tn.turns[1]) === 0
+              && TA.nextTurn(tn, 125.1, true) === null && TA.nextTurn(tn, 200, true) === null)
+        // Walking back: two fixes set the direction of travel (onFix), then
+        // "ahead" is towards the start
+        TA.onFix(tn, 150, true)
+        TA.onFix(tn, 140, true)
+        check("next turn: walking back from 140 m: the turn at 120 m is 20 m ahead (the one at 60 m is behind)",
+              tn.dir === -1 && TA.nextTurn(tn, 140, true) === tn.turns[1] && Math.abs(TA.distanceAhead(tn, 140, tn.turns[1]) - 20) < 1e-3
+              && TA.nextTurn(tn, 121, true) === tn.turns[1] && Math.abs(TA.distanceAhead(tn, 121, tn.turns[1]) - 1) < 1e-3)
+        check("next turn: walking back: 0 m at the junction and up to 5 m beyond it, then the turn at 60 m",
+              TA.nextTurn(tn, 120, true) === tn.turns[1] && TA.distanceAhead(tn, 120, tn.turns[1]) < 1e-3
+              && TA.nextTurn(tn, 115.1, true) === tn.turns[1] && TA.distanceAhead(tn, 115.1, tn.turns[1]) < 1e-3
+              && TA.nextTurn(tn, 114.9, true) === tn.turns[0] && Math.abs(TA.distanceAhead(tn, 114.9, tn.turns[0]) - 54.9) < 1e-3)
+        check("next turn: walking back: the turn at 60 m is shown with 0 m up to 5 m beyond it, then nothing",
+              TA.nextTurn(tn, 60, true) === tn.turns[0] && TA.distanceAhead(tn, 60, tn.turns[0]) < 1e-3
+              && TA.nextTurn(tn, 55.1, true) === tn.turns[0] && TA.distanceAhead(tn, 55.1, tn.turns[0]) < 1e-3
+              && TA.nextTurn(tn, 54.9, true) === null && TA.nextTurn(tn, NaN, true) === null)
+        check("next turn: a track without turns -> nothing",
+              TA.nextTurn(TA.create(zTrack, GPXJS.trackLengths(zTrack)), 10, true) === null
+              && TA.nextTurn(TA.create(), 10, true) === null)
+        check("turn symbol: six kinds by angle and side (slight below 67.5 deg, normal below 135, sharp from 135)",
+              TA.kindOf(45, -1) === "slightLeft" && TA.kindOf(67.4, -1) === "slightLeft" && TA.kindOf(67.5, -1) === "left"
+              && TA.kindOf(90, -1) === "left" && TA.kindOf(134.9, -1) === "left" && TA.kindOf(135, -1) === "sharpLeft"
+              && TA.kindOf(162, -1) === "sharpLeft" && TA.kindOf(180, -1) === "sharpLeft"
+              && TA.kindOf(45, 1) === "slightRight" && TA.kindOf(90, 1) === "right" && TA.kindOf(120, 1) === "right"
+              && TA.kindOf(135, 1) === "sharpRight" && TA.kindOf(162, 1) === "sharpRight",
+              TA.kindOf(45, -1) + " " + TA.kindOf(90, -1) + " " + TA.kindOf(162, -1) + " " + TA.kindOf(162, 1))
+        check("turn symbol: the L track's 90 deg turn is 'right' in track order and 'left' walking back (dir -1 mirrors the side)",
+              TA.kindOf(lTurns[0].angle, lTurns[0].dir * 1) === "right" && TA.kindOf(lTurns[0].angle, lTurns[0].dir * -1) === "left"
+              && TA.kindOf(hTurns[0].angle, hTurns[0].dir) === "sharpRight" && TA.kindOf(jTurns[1].angle, jTurns[1].dir) === "left",
+              TA.kindOf(hTurns[0].angle, hTurns[0].dir) + " " + TA.kindOf(jTurns[1].angle, jTurns[1].dir))
+
+        // --- turnalert.js: the finish flag and reversed tracks (2.3.0) --------
+        var jTotal = GPXJS.trackLengths(jTrack).total
+        var fn = TA.create(jTrack, GPXJS.trackLengths(jTrack))      // fresh: walking forward
+        check("finish flag: the symbol's name; walking forward the goal is total - along, 0 at the end and beyond it",
+              TA.FINISH === "finish" && fn.dir === 1 && Math.abs(TA.goalAhead(fn, 125.1, jTotal) - (jTotal - 125.1)) < 1e-6
+              && TA.goalAhead(fn, jTotal, jTotal) === 0 && TA.goalAhead(fn, jTotal + 50, jTotal) === 0,
+              TA.FINISH + " " + TA.goalAhead(fn, 125.1, jTotal).toFixed(3))
+        check("finish flag: walking back (dir -1 since the fixes above) the goal in that direction is the start: along metres, 0 at the start",
+              tn.dir === -1 && Math.abs(TA.goalAhead(tn, 140, jTotal) - 140) < 1e-6 && TA.goalAhead(tn, 0, jTotal) === 0
+              && TA.goalAhead(tn, -3, jTotal) === 0)
+        check("finish flag: NaN without a position or a track",
+              isNaN(TA.goalAhead(tn, NaN, jTotal)) && isNaN(TA.goalAhead(tn, 10, NaN)))
+        // The track turned around when it is loaded (2.0.0 reverse mode): a
+        // hiker walking it "forward" (dir +1) meets the old second turn first,
+        // now at total - 120 m and on the other side, and the goal is the old
+        // start
+        var rTrack = GPXJS.reverseTrack({ segments: jTrack, name: "J", fileName: "J", path: "/j.gpx",
+                                          waypoints: [], pointCount: jTrack[0].length })
+        var rn = TA.create(rTrack.segments, GPXJS.trackLengths(rTrack.segments))
+        var rTotal = GPXJS.trackLengths(rTrack.segments).total
+        check("reverse mode: on the reversed track (dir +1 = the way it is walked) the turn that was 'left' at 120 m lies ahead at total - 120 m as 'right'; goal = total - along",
+              rn.turns.length === 2 && rn.dir === 1
+              && Math.abs(rn.turns[0].along - (jTotal - 120)) < 0.01 && Math.abs(rTotal - jTotal) < 1e-6
+              && TA.kindOf(rn.turns[0].angle, rn.turns[0].dir * rn.dir) === "right"
+              && TA.nextTurn(rn, 20, true) === rn.turns[0]
+              && Math.abs(TA.distanceAhead(rn, 20, rn.turns[0]) - (jTotal - 140)) < 0.01
+              && Math.abs(TA.goalAhead(rn, 20, rTotal) - (jTotal - 20)) < 1e-6,
+              (rn.turns[0] ? rn.turns[0].along.toFixed(2) + " " + TA.kindOf(rn.turns[0].angle, rn.turns[0].dir * rn.dir) : "no turn"))
+        check("reverse mode: between the two turns the old first turn (60 m, right) is next -- now 'left' at total - 60 m; past it nothing is ahead -> finish flag",
+              TA.nextTurn(rn, jTotal - 100, true) === rn.turns[1]
+              && Math.abs(TA.distanceAhead(rn, jTotal - 100, rn.turns[1]) - 40) < 0.01
+              && Math.abs(rn.turns[1].along - (jTotal - 60)) < 0.01
+              && TA.kindOf(rn.turns[1].angle, rn.turns[1].dir * rn.dir) === "left"
+              && TA.nextTurn(rn, jTotal - 54, true) === null)
+
+        // --- fixstamp.js: stale fix rule with the HAL's clock (2.3.0) -----------
+        var nowMs = 1700000000000, MA = 120000, aheadMs = nowMs + 3608000
+        check("fix stamp: a timestamp more than 2 min ahead of the system clock is 'foreign' (HAL zone clock), one in step is not; old is not foreign",
+              FS.foreign(aheadMs, nowMs, MA) === true && FS.foreign(nowMs + MA, nowMs, MA) === false
+              && FS.foreign(nowMs, nowMs, MA) === false && FS.foreign(nowMs - MA - 1, nowMs, MA) === false
+              && FS.foreign(NaN, nowMs, MA) === false)
+        check("fix stamp: without a timestamp nothing is judged; the first fix is taken (also one 1 h ahead -- it is fresh all the same)",
+              FS.reason(NaN, nowMs, null, 1, 1, MA) === "" && FS.reason(nowMs - 1000, nowMs, null, 1, 1, MA) === ""
+              && FS.reason(aheadMs, nowMs, null, 1, 1, MA) === "" && FS.reason(nowMs, nowMs, { ts: 0 }, 1, 1, MA) === "")
+        check("fix stamp: older than 2 min is dropped ('old'), whatever the last fix was",
+              FS.reason(nowMs - MA - 1, nowMs, null, 1, 1, MA) === "old"
+              && FS.reason(nowMs - MA - 1, nowMs, { ts: aheadMs, lat: 5, lon: 5, foreign: true }, 1, 1, MA) === "old")
+        var lastS = { ts: nowMs - 1000, lat: 1, lon: 1, foreign: false }
+        check("fix stamp: on the system's clock an older timestamp than the last accepted fix is out of order ('older'); a verbatim repeat of the same second is 'repeat'; a new position in the same second is fine; newer is fine",
+              FS.reason(nowMs - 2000, nowMs, lastS, 1, 1, MA) === "older"
+              && FS.reason(nowMs - 1000, nowMs, lastS, 1, 1, MA) === "repeat"
+              && FS.reason(nowMs - 1000, nowMs, lastS, 1.00001, 1, MA) === ""
+              && FS.reason(nowMs, nowMs, lastS, 1, 1, MA) === "")
+        var lastF = { ts: aheadMs, lat: 5, lon: 5, foreign: true }
+        check("fix stamp: all fixes 1 h ahead (HAL clock): ordering works on that clock -- newer taken, older dropped, a verbatim repeat dropped",
+              FS.reason(aheadMs + 1000, nowMs, lastF, 5, 5, MA) === ""
+              && FS.reason(aheadMs - 1000, nowMs, lastF, 5, 5, MA) === "older"
+              && FS.reason(aheadMs, nowMs, lastF, 5, 5, MA) === "repeat"
+              && FS.reason(aheadMs, nowMs, lastF, 5.1, 5, MA) === "")
+        check("fix stamp: the stamps change their clock (the last one 1 h ahead, this one on the system's): fresh by the system clock -> taken and re-anchored, although 'older' by stamp (until 2.2.0 dropped for an hour)",
+              FS.reason(nowMs, nowMs, lastF, 5, 5, MA) === "" && FS.reason(nowMs - 3000, nowMs, lastF, 5, 5, MA) === ""
+              && FS.reason(nowMs - MA - 1, nowMs, lastF, 5, 5, MA) === "old")
+        check("fix stamp: the other way round (the last one on the system's clock, this one 1 h ahead): newer by stamp -> taken",
+              FS.reason(aheadMs, nowMs, lastS, 5, 5, MA) === "")
+
+        // --- hr.js: weighted average and calories (1.8.0) -----------------
+        var hrw = HRR.create()
+        check("hr: weighted average NaN without minutes", isNaN(HRR.avgWeighted(hrw)))
+        HRR.storeSample(hrw, 100, inMin(1))
+        HRR.storeSample(hrw, 140, inMin(2))
+        check("hr: weighted average = plain average when every minute weighs the same (once a minute)",
+              HRR.avgWeighted(hrw) === 120 && HRR.avg(hrw) === 120)
+        var hc = HRR.create()
+        HRR.setMode(hc, HRR.MODE_CONTINUOUS)
+        HRR.onReading(hc, 100, inMin(1, 0))
+        HRR.onReading(hc, 102, inMin(1, 10))
+        HRR.onReading(hc, 104, inMin(1, 20))     // minute 1: average 102, 3 readings
+        HRR.onReading(hc, 150, inMin(2, 0))      // stores minute 1
+        HRR.flush(hc)                            // stores minute 2 (150, 1 reading: partial)
+        check("hr: weighted average weighs the minutes by their readings (102 x 3, 150 x 1 -> 114; plain 126)",
+              HRR.count(hc) === 2 && HRR.avgWeighted(hc) === 114 && HRR.avg(hc) === 126)
+        // Keytel et al. 2005 without VO2max (kJ/min): male -55.0969 + 0.6309 HR +
+        // 0.1988 kg + 0.2017 a; female -20.4022 + 0.4472 HR - 0.1263 kg + 0.07471 a;
+        // kcal = kJ / 4.184. Male 75 kg 40 y at 120 bpm: 43.5891 kJ -> 10.42 kcal;
+        // female 60 kg 40 y at 120 bpm: 28.6722 kJ -> 6.85 kcal
+        check("hr: Keytel male 75 kg 40 years at 120 bpm = 43.59 kJ/min = 10.42 kcal/min",
+              Math.abs(HRR.kcalPerMinute(120, "male", 75, 40) - 43.5891 / 4.184) < 1e-9)
+        check("hr: Keytel female 60 kg 40 years at 120 bpm = 28.67 kJ/min = 6.85 kcal/min",
+              Math.abs(HRR.kcalPerMinute(120, "female", 60, 40) - 28.6722 / 4.184) < 1e-9)
+        check("hr: Keytel: more pulse, more burn; male weight raises, female weight lowers; age raises",
+              HRR.kcalPerMinute(150, "male", 75, 40) > HRR.kcalPerMinute(100, "male", 75, 40)
+              && HRR.kcalPerMinute(120, "male", 90, 40) > HRR.kcalPerMinute(120, "male", 75, 40)
+              && HRR.kcalPerMinute(120, "female", 90, 40) < HRR.kcalPerMinute(120, "female", 60, 40)
+              && HRR.kcalPerMinute(120, "male", 75, 60) > HRR.kcalPerMinute(120, "male", 75, 40)
+              && HRR.kcalPerMinute(120, "female", 60, 60) > HRR.kcalPerMinute(120, "female", 60, 40))
+        check("hr: Keytel never negative, nothing without a value / body data / above the artifact limit",
+              HRR.kcalPerMinute(60, "male", 50, 20) === 0 && HRR.kcalPerMinute(0, "male", 75, 40) === 0
+              && HRR.kcalPerMinute(NaN, "female", 60, 40) === 0 && HRR.kcalPerMinute(300, "male", 75, 40) === 0
+              && HRR.kcalPerMinute(120, "male", 0, 40) === 0 && HRR.kcalPerMinute(120, "male", 75, NaN) === 0)
+        // hc: 102 and 150 bpm, male 75 kg 40 years -> 7.70 + 14.95 = 22.65 kcal for the two minutes
+        check("hr: kcal of a record = one minute per stored value (102 + 150 bpm -> 22.65 kcal), 0 without minutes",
+              Math.abs(HRR.kcal(hc, "male", 75, 40) - 22.65) < 0.01
+              && Math.abs(HRR.kcal(hc, "male", 75, 40)
+                          - (HRR.kcalPerMinute(102, "male", 75, 40) + HRR.kcalPerMinute(150, "male", 75, 40))) < 1e-9
+              && HRR.kcal(HRR.create(), "male", 75, 40) === 0, "" + HRR.kcal(hc, "male", 75, 40))
+        check("hr: constants", HRR.KJ_PER_KCAL === 4.184 && HRR.SEX_FEMALE === "female")
+
+        // --- hr.js: TRIMP (Banister, fitbase's formula) and hrCourse (2.0.0)
+        // 30 min, average 120, resting 60, max 180: dHR = 0.5 ->
+        // 30 x 0.5 x 0.64 x e^(1.92 x 0.5) = 25.07 -> 25 (male),
+        // e^(1.67 x 0.5) = 22.13 -> 22 (female)
+        check("trimp: fitbase's formula (30 min, 120 bpm, rest 60, max 180 -> 25 male / 22 female)",
+              HRR.trimp(30, 120, 60, 180, false) === 25 && HRR.trimp(30, 120, 60, 180, true) === 22
+              && HRR.trimp(30, 120, 60, 180, false) === Math.round(30 * 0.5 * 0.64 * Math.exp(1.92 * 0.5)))
+        check("trimp: dHR clamped to [0, 1]; NaN without usable heart rates",
+              HRR.trimp(60, 50, 60, 180, false) === 0
+              && HRR.trimp(60, 200, 60, 180, false) === Math.round(60 * 0.64 * Math.exp(1.92))
+              && isNaN(HRR.trimp(0, 140, 60, 180, false)) && isNaN(HRR.trimp(30, 0, 60, 180, false))
+              && isNaN(HRR.trimp(30, 140, 0, 180, false)) && isNaN(HRR.trimp(30, 140, 180, 180, false)))
+        check("trimp: default resting heart rate 60 (without fitbase's table)", HRR.DEFAULT_REST_BPM === 60)
+        var hcs = HRR.create()
+        HRR.storeSample(hcs, 100, inMin(10, 30))
+        HRR.storeSample(hcs, 130, inMin(11, 0))
+        var course = HRR.hrCourse(hcs, inMin(10, 40))
+        check("hrCourse: t in seconds since the start, a sample from before the start clamped to 0",
+              course.length === 2 && course[0].t === 0 && course[0].bpm === 100
+              && course[1].t === 20 && course[1].bpm === 130 && HRR.hrCourse(hcs, NaN).length === 0,
+              JSON.stringify(course))
+
+        // --- gpx.js reverseTrack (2.0.0): the track the other way round ---
+        var rt = GPXJS.reverseTrack(t)
+        check("reverse: segments in reverse order, points reversed, the old goal is the start",
+              rt !== t && rt.segments.length === 2 && rt.segments[0].length === 2 && rt.segments[1].length === 3
+              && rt.segments[0][0].lon === 8.0010 && rt.segments[0][1].lon === 8.0005 && rt.segments[0][0].lat === 50.0
+              && rt.segments[1][0].lat === 50.0010 && rt.segments[1][2].lat === 50.0
+              && rt.pointCount === 5 && rt.name === "Test Track")
+        check("reverse: the original is untouched (copies of the points)",
+              t.segments[0][0].lat === 50.0 && t.segments[1][1].lon === 8.0010 && t.segments[0][0] !== rt.segments[1][2])
+        var rl = GPXJS.trackLengths(rt.segments)
+        check("reverse: total length unchanged (the connector is the same line)",
+              Math.abs(rl.total - GPXJS.trackLengths(t.segments).total) < 1e-6)
+        var rr = GPXJS.nearestOnTrack(rt.segments, 50.0, 8.0010, rl)
+        check("reverse: the old goal lies at 0 m along now, the next track point lies west",
+              rr && rr.dist < 1e-6 && Math.abs(rr.along) < 1e-6 && rr.next && rr.next.lon < 8.0010)
+        var re = GPXJS.reverseTrack(rt)
+        check("reverse: twice reversed = the original geometry",
+              re.segments[0][0].lat === t.segments[0][0].lat && re.segments[0][2].lon === t.segments[0][2].lon
+              && re.segments[1][1].lon === t.segments[1][1].lon && re.pointCount === 5)
+        var et = GPXJS.parseGpx('<trk><trkseg><trkpt lat="1" lon="2"><ele>600</ele></trkpt><trkpt lat="1.1" lon="2.1"></trkpt></trkseg></trk>')
+        var er = GPXJS.reverseTrack(et)
+        check("reverse: <ele> kept, NaN without one; waypoints taken over; null stays null",
+              er.segments[0][1].ele === 600 && isNaN(er.segments[0][0].ele)
+              && er.waypoints === et.waypoints && GPXJS.reverseTrack(null) === null)
+
+        // --- hike.js: the reverse flag belongs to the hike (2.0.0) --------
+        var hr1 = HK.begin({ path: "/x/y.gpx", fileName: "y" }, 1000, true)
+        check("hike: begin takes the reverse flag (false by default)",
+              hr1.reverse === true && HK.begin({ path: "/x/y.gpx", fileName: "y" }, 1000).reverse === false
+              && HK.create().reverse === false)
+        var hrec = HK.parse(JSON.stringify(HK.record(hr1, ST.create(), null, NaN, 2000)))
+        check("hike: the record carries the flag (round trip); records without it say false",
+              hrec.reverse === true && HK.parse(HK.record(hr1, ST.create(), null, NaN, 2000)).reverse === true
+              && HK.parse({ trackPath: "/a.gpx", trackName: "a" }).reverse === false
+              && HK.parse(JSON.stringify({ trackPath: "/a.gpx", reverse: "yes" })).reverse === false)
+        check("hike: fromRecord keeps the direction",
+              HK.fromRecord(hrec, 0).reverse === true && HK.fromRecord(HK.parse({ trackPath: "/a.gpx" }), 0).reverse === false)
+
+        // --- prefs.js: backpack / gear weight (2.0.0) ----------------------
+        check("prefs: backpack weight default 10 kg, 0..40, in copy/applyTo/serialisation",
+              PF.defaults().packKg === 10 && PF.PACK_MIN === 0 && PF.PACK_MAX === 40
+              && PF.copy(PF.defaults()).packKg === 10 && PF.parse('{"packKg":99}').packKg === 40
+              && PF.parse('{"packKg":-5}').packKg === 0 && PF.parse('{"packKg":12.6}').packKg === 13
+              && PF.parse('{"packKg":"x"}').packKg === 10 && PF.parse('{}').packKg === 10
+              && JSON.parse(PF.serialize({ packKg: 7 })).packKg === 7)
+        var pt = {}
+        PF.applyTo(pt, PF.sanitize({ packKg: 3 }))
+        check("prefs: applyTo writes the backpack weight; it makes the settings differ (Save button)",
+              pt.packKg === 3 && PF.differs(PF.defaults(), PF.sanitize({ packKg: 12 })) === true)
+        check("prefs: totalWeight = fitbase body weight + pack (with fitbase), the settings' weight + gear without",
+              PF.totalWeight(PF.sanitize({ packKg: 10, weight: 80 }), 75) === 85
+              && PF.totalWeight(PF.sanitize({ packKg: 0 }), 75) === 75
+              && PF.totalWeight(PF.sanitize({ packKg: 10, weight: 80 }), 0) === 80
+              && PF.totalWeight(PF.sanitize({ packKg: 10, weight: 80 }), NaN) === 80)
+        check("prefs: clampAge / clampWeight like fitbase (10..100 default 40, 20..200 default 75)",
+              PF.clampAge(55) === 55 && PF.clampAge(5) === 10 && PF.clampAge(101) === 100 && PF.clampAge("x") === 40
+              && PF.clampWeight(75) === 75 && PF.clampWeight(10) === 20 && PF.clampWeight(300) === 200
+              && PF.clampWeight(null) === 75)
+        check("prefs: settings saved before 2.0.0 (no packKg) load with 10 kg",
+              PF.parse('{"unit":"metric","hr":true}').packKg === 10)
+
+        // --- record.js: recording a track (2.0.0) ---------------------------
+        var t0r = new Date(2026, 11, 22, 13, 5, 42).getTime()
+        check("record: file name after the start, local time (yyyy-MM-dd_HHmmss)",
+              RC.fileNameFor(t0r) === "2026-12-22_130542"
+              && RC.fileNameFor(new Date(2026, 0, 5, 7, 8, 9).getTime()) === "2026-01-05_070809")
+        var rc = RC.begin("/home/ceres/gpx", t0r)
+        check("record: begin -> ongoing, named after the start, the first point opens a segment",
+              rc.ongoing === true && rc.name === "2026-12-22_130542" && rc.dir === "/home/ceres/gpx"
+              && rc.startedMs === t0r && rc.segs.length === 0 && rc.needSeg === true && RC.pointCount(rc) === 0)
+        var rlat = 50.0, rlon = 8.0, rms = t0r
+        var rLat5 = 5 / 111195                    // 5 m north
+        check("record: the first fix is recorded at once (with altitude)",
+              RC.onFix(rc, rlat, rlon, 600, rms) === true && RC.pointCount(rc) === 1
+              && rc.segs.length === 1 && rc.segs[0][0].ele === 600)
+        rlat += rLat5 / 10
+        rms += 2000                              // 0.5 m
+        check("record: 0.5 m from the last point -> nothing (MIN_M = 4 m)",
+              RC.onFix(rc, rlat, rlon, 601, rms) === false && RC.pointCount(rc) === 1)
+        rlat += rLat5 * 4
+        rms += 2000                              // 4.5 m in all
+        check("record: moved 4.5 m -> a point (altitude and time of the fix)",
+              RC.onFix(rc, rlat, rlon, 601.5, rms) === true && RC.pointCount(rc) === 2
+              && rc.segs[0][1].ele === 601.5 && rc.segs[0][1].ms === rms)
+        rlat += rLat5
+        rms += 1000                              // 5 m in 1 s
+        RC.onFix(rc, rlat, rlon, NaN, rms)
+        check("record: without altitude ele is NaN (no <ele> later)", RC.pointCount(rc) === 3 && isNaN(rc.segs[0][2].ele))
+        rms += 30000
+        check("record: standing still: nothing after 30 s",
+              RC.onFix(rc, rlat, rlon, 600, rms) === false && RC.pointCount(rc) === 3)
+        rms += 31000
+        check("record: standing still: a point after 61 s (the break shows in the file)",
+              RC.onFix(rc, rlat, rlon, 600, rms) === true && RC.pointCount(rc) === 4 && rc.segs[0][3].lat === rlat)
+        var rJump = RC.onFix(rc, rlat + 100 / 111195, rlon, 600, rms + 1000)
+        check("record: a GPS jump (100 m/s) is not recorded and starts a new segment",
+              rJump === false && RC.pointCount(rc) === 4 && rc.needSeg === true && isNaN(rc.lastLat))
+        check("record: the next fix after the jump opens <trkseg> 2",
+              RC.onFix(rc, rlat + 100 / 111195, rlon, 600, rms + 2000) === true
+              && rc.segs.length === 2 && RC.pointCount(rc) === 5)
+        RC.lostFix(rc)
+        check("record: lostFix (reception, pause): the next point starts another segment",
+              RC.onFix(rc, rlat + 100 / 111195 + rLat5 * 2, rlon, 600, rms + 3000) === true
+              && rc.segs.length === 3 && RC.pointCount(rc) === 6)
+        var rcOff = RC.create()
+        check("record: nothing recorded when not ongoing or with numbers missing",
+              RC.onFix(rcOff, 50, 8, 600, t0r) === false && RC.onFix(rc, NaN, 8, 600, rms) === false
+              && RC.onFix(rc, 50, NaN, 600, rms) === false && RC.onFix(rc, 50, 8, 600, NaN) === false
+              && RC.pointCount(rc) === 6)
+        check("record: lastPointMs = time of the last point; extent = first to last point as the crow flies (25.5 + 100 + 10 m)",
+              RC.lastPointMs(rc) === rms + 3000 && isNaN(RC.lastPointMs(rcOff))
+              && Math.abs(RC.extentM(rc) - 135.5) < 0.5 && isNaN(RC.extentM(rcOff)))
+
+        var rGpx = RC.toGpx(rc, "asteroid-gpxhike")
+        check("gpx: header, metadata (name, start time), one <trkseg> per play phase, <ele> only with altitude",
+              /^<\?xml version="1.0" encoding="UTF-8"\?>\n<gpx version="1.1" creator="asteroid-gpxhike" xmlns="http:\/\/www.topografix.com\/GPX\/1\/1"/.test(rGpx)
+              && rGpx.indexOf('<name>2026-12-22_130542</name>') > 0
+              && (rGpx.match(/<trkseg>/g) || []).length === 3 && (rGpx.match(/<trkpt /g) || []).length === 6
+              && (rGpx.match(/<ele>/g) || []).length === 5
+              && rGpx.indexOf('<time>' + new Date(t0r).toISOString() + '</time>') > 0 && rGpx.endsWith('</gpx>\n'))
+        var rpt = rc.segs[0][1]
+        check("gpx: coordinates with six decimals, altitude with one, ISO time with milliseconds",
+              rGpx.indexOf('<trkpt lat="' + rpt.lat.toFixed(6) + '" lon="' + rpt.lon.toFixed(6) + '"><ele>601.5</ele><time>'
+                           + new Date(rpt.ms).toISOString() + '</time></trkpt>') > 0)
+        var rParsed = GPXJS.parseGpx(rGpx)
+        check("gpx: the app's own parser reads the recording (3 segments, 6 points, elevations) -- a recorded track can be walked later",
+              rParsed !== null && rParsed.segments.length === 3 && rParsed.pointCount === 6
+              && rParsed.name === "2026-12-22_130542" && rParsed.segments[0][1].ele === 601.5 && isNaN(rParsed.segments[0][2].ele))
+        var rcEsc = RC.begin("/d", t0r)
+        rcEsc.name = "a<b>&c"
+        check("gpx: name and creator are escaped",
+              RC.toGpx(rcEsc, "x & y <z>").indexOf("<name>a&lt;b&gt;&amp;c</name>") > 0
+              && RC.toGpx(rcEsc, "x & y <z>").indexOf('creator="x &amp; y &lt;z&gt;"') > 0)
+        check("record: fmtClock m:ss / h:mm:ss, nothing without a value",
+              RC.fmtClock(0) === "0:00" && RC.fmtClock(725000) === "12:05" && RC.fmtClock(3942000) === "1:05:42"
+              && RC.fmtClock(NaN) === "" && RC.fmtClock(-5) === "")
+        var rStats = ST.create()
+        ST.onTrack(rStats, 0, false, 0)
+        rStats.walkedM = 1234.5
+        rStats.elapsedMs = 65000
+        var rHr = HRR.create()
+        HRR.storeSample(rHr, 120, t0r)
+        var rRec = RC.parse(JSON.stringify(RC.record(rc, ST.snapshot(rStats, t0r + 70000), { lat: 50.1, lon: 8.1 }, 600.5,
+                                                       t0r + 100000, HRR.serialize(rHr))))
+        check("record: record/parse round trip (points, statistics, position, altitude, heart rate course)",
+              rRec !== null && rRec.name === "2026-12-22_130542" && rRec.dir === "/home/ceres/gpx" && rRec.startedMs === t0r
+              && rRec.segs.length === 3 && isNaN(rRec.segs[0][2].ele)
+              && rRec.stats.walkedM === 1234.5 && rRec.stats.elapsedMs === 65000 && rRec.lastLat === 50.1
+              && rRec.lastAltMsl === 600.5 && rRec.hr.samples.length === 1 && RC.pointCount(RC.fromRecord(rRec)) === 6)
+        var rNoPos = RC.parse(JSON.stringify(RC.record(rc, ST.snapshot(rStats, 0), null, NaN, t0r)))
+        check("record: without position/altitude: NaN (JSON null is not 0); without hr no field",
+              isNaN(rNoPos.lastLat) && isNaN(rNoPos.lastLon) && isNaN(rNoPos.lastAltMsl) && rNoPos.hr === undefined)
+        var rFrom = RC.fromRecord(rRec)
+        check("record: fromRecord: ongoing, paused (the next point opens a segment, nothing bridges)",
+              rFrom.ongoing === true && rFrom.needSeg === true && rFrom.segs === rRec.segs
+              && rFrom.name === rRec.name && isNaN(rFrom.lastLat))
+        var rDirty = RC.parse(JSON.stringify({ startedMs: t0r, name: "../evil/../x", dir: "/d", segs: [
+            [ { lat: 50, lon: 8, ele: null, ms: 1 }, { lat: "n", lon: 8, ms: 2 }, { lat: 50, lon: 8, ms: -1 }, "junk" ],
+            [], "no", [ { lat: 50.1, lon: 8.1, ele: 600, ms: 3 } ] ], stats: "x", lastAltMsl: "y" }))
+        check("record: parse validates -- bad points and empty segments dropped, name without path characters, startedMs required",
+              rDirty && rDirty.segs.length === 2 && rDirty.segs[0].length === 1 && rDirty.segs[1][0].ele === 600
+              && isNaN(rDirty.segs[0][0].ele) && rDirty.name === "..evil..x" && rDirty.stats === null
+              && isNaN(rDirty.lastAltMsl)
+              && RC.parse("") === null && RC.parse("{") === null && RC.parse({ dir: "/d" }) === null
+              && RC.parse({ startedMs: "x", name: "a" }) === null
+              && RC.parse(JSON.stringify({ startedMs: t0r, name: "" })).name === RC.fileNameFor(t0r))
+        check("record: constants (4 m step, a point per minute when standing, 7 m/s jump limit)",
+              RC.MIN_M === 4 && RC.STILL_MS === 60000 && RC.MAX_SPEED_MPS === 7)
         console.log(failures === 0 ? "ALL TESTS PASSED" : failures + " TESTS FAILED")
         Qt.quit()
     }
