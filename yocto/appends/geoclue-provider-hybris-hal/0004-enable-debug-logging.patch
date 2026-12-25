@@ -1,4 +1,4 @@
-From: asteroid-gpxhike maintenance <gpxhike@localhost>
+From: Heino Schneider <Pikeomanic@users.noreply.github.com>
 Subject: [PATCH 4/4] Make provider debug logging opt-in (GEOCLUE_HYBRIS_DEBUG=1)
 
 The debug categories log the complete NMEA stream at 1-2 Hz into the journal.

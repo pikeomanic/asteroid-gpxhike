@@ -2,7 +2,7 @@ SUMMARY = "GPX track navigation app for AsteroidOS"
 DESCRIPTION = "Follow a preloaded GPX track while hiking: shows the track \
 relative to the current GPS position with automatic scaling and the \
 distance to the nearest point on the track."
-LICENSE = "GPL-3.0-only"
+LICENSE = "GPL-3.0-or-later"
 LIC_FILES_CHKSUM = "file://LICENSE;md5=84dcc94da3adb52b53ae4fa38fe49e5d"
 
 PV = "2.3.0"

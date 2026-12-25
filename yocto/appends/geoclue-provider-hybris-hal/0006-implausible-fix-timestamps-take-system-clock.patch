@@ -1,4 +1,4 @@
-From: asteroid-gpxhike maintenance <gpxhike@localhost>
+From: Heino Schneider <Pikeomanic@users.noreply.github.com>
 Subject: [PATCH 6/6] Implausible fix timestamps: take the system clock
 
 The HAL stamps a fix with mktime() on the NMEA UTC fields in the process zone

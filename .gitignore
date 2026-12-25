@@ -2,3 +2,5 @@ build/
 build-*/
 *.ipk
 *.user
+oe-logs
+oe-workdir

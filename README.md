@@ -3,6 +3,14 @@
 Wander-Navigation entlang eines GPX-Tracks für **AsteroidOS** (Qt6-Nightlies,
 getestet für Polar M600 / „pike").
 
+*English:* GPX track navigation for AsteroidOS smartwatches (Qt 6 nightlies,
+tested on the Polar M600 / “pike”): follow a preloaded GPX track with
+automatic scaling, off-track alarm, turn alerts, track recording, heart rate
+and statistics — offline, nothing is uploaded. This README is in German; the
+English change log is in `CHANGELOG.md`, the Yocto build files and the patches
+for the GPS stack in `yocto/`. License: GPL-3.0-or-later, see “Lizenz” at the
+end of this file.
+
 ## Funktionsumfang
 
 * **Titelleiste, Detailseite, Aufzeichnen** (Titelleiste/Aufzeichnen seit
@@ -1125,6 +1133,27 @@ Im Dist-Ordner liegen App und Provider passend zusammen.
 
 ## Lizenz
 
-GPL-3.0-or-later, siehe `LICENSE`. Basiert auf dem
+**GPL-3.0-or-later** — dieselbe Lizenz wie
+[asteroid-skedaddle](https://github.com/beroset/asteroid-skedaddle). Der
+vollständige Lizenztext steht in `LICENSE`; die Quelltexte tragen den Header
+„entweder Version 3 der GPL oder jede spätere Version”.
+Copyright (C) 2026 Heino Schneider.
+
+Die App basiert auf dem
 [asteroid-helloworld](https://github.com/AsteroidOS/asteroid-helloworld)
--Template und den qml-asteroid-Komponenten.
+-Template (Copyright (C) 2019 Florent Revest, GPL-3.0-or-later) und benutzt
+zur Laufzeit die Komponenten von
+[qml-asteroid](https://github.com/AsteroidOS/qml-asteroid) (LGPL-2.1).
+
+**Patches:** Die Änderungen an Fremdprojekten unter `yocto/appends/` (und
+ihre Duplikate in `gps-fixes/`) stehen unter der Lizenz des jeweiligen
+Zielprojekts — eine Änderung kann nicht freier sein als der Code, den sie
+ändert. Copyright der Änderungen: (C) 2026 Heino Schneider.
+
+| Dateien unter `yocto/appends/` | Zielprojekt | Lizenz |
+|---|---|---|
+| `asteroid-launcher/0001-compositor-do-not-close-gesture-overriding-apps.patch` | [asteroid-launcher](https://github.com/AsteroidOS/asteroid-launcher) — `src/qml/compositor/compositor.qml`, Copyright (C) 2015 Florent Revest | BSD-3-Clause |
+| `geoclue-provider-hybris-hal/0001 … 0006*.patch`, `geoclue-providers-hybris.service`, `geoclue-hybris-gpsperms.service`, `99-geoclue-gps.rules` | [geoclue-providers-hybris](https://github.com/mer-hybris/geoclue-providers-hybris) | LGPL-2.1-or-later |
+| `geoclue-provider-hybris-hal/mtk-gps-epo`, `mtk-gps-epo.service`, `mtk-gps-epo.timer` | angelehnt an `mooneye-gps` aus [AsteroidOS/meta-smartwatch, PR #382](https://github.com/AsteroidOS/meta-smartwatch/pull/382) (ScanuNicco) | MIT |
+| `qtpositioning-geoclue/0001-satellite-always-broadcast.patch` | [qtpositioning-geoclue](https://github.com/beroset/qtpositioning-geoclue) — Copyright (C) 2016 Jolla Ltd, Aaron McCarthy | LGPL-3.0-only |
+| `recipes/asteroid-gpxhike/asteroid-gpxhike_git.bb`, `*.bbappend` | dieses Projekt | GPL-3.0-or-later |

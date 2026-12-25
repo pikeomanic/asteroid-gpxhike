@@ -1,4 +1,4 @@
-From: asteroid-gpxhike maintenance <gpxhike@localhost>
+From: Heino Schneider <Pikeomanic@users.noreply.github.com>
 Subject: [PATCH 1/2] hal: tolerate setgroups() failure on unprivileged platforms
 
 The HAL location backend rewrites its supplementary process groups and

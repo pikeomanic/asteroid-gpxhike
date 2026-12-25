@@ -1,4 +1,4 @@
-From: asteroid-gpxhike maintenance <gpxhike@localhost>
+From: Heino Schneider <Pikeomanic@users.noreply.github.com>
 Subject: [PATCH 2/3] Regain root only around the HAL initialization
 
 With the suid bit installed, the effective root privileges are dropped

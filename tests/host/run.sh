@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (C) 2026 Heino Schneider <Pikeomanic@users.noreply.github.com> -- GPL-3.0-or-later, see LICENSE in the repository root.
+#
 # Host smoke test for the real QML UI of asteroid-gpxhike (no watch needed).
 #
 # Copies src/qml into a temporary directory, replaces the type-level enum

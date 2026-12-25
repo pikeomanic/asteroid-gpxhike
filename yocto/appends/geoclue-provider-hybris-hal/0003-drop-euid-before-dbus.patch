@@ -1,4 +1,4 @@
-From: asteroid-gpxhike maintenance <gpxhike@localhost>
+From: Heino Schneider <Pikeomanic@users.noreply.github.com>
 Subject: [PATCH 3/3] Drop effective root privileges before connecting D-Bus
 
 On AsteroidOS the D-Bus session connection cannot be established as root;

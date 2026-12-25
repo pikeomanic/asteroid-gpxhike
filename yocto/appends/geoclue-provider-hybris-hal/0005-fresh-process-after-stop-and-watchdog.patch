@@ -1,4 +1,4 @@
-From: asteroid-gpxhike maintenance <gpxhike@localhost>
+From: Heino Schneider <Pikeomanic@users.noreply.github.com>
 Subject: [PATCH 5/5] Fresh process after every positioning stop + main loop watchdog
 
 On the MTK GPS HAL of the Polar M600 (pike) gps_state_stop() can block the
