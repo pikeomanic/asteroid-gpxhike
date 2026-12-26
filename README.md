@@ -551,6 +551,10 @@ adb push meine-wanderung.gpx /home/ceres/gpx/
 Unterstützt werden `<trkpt>` (in `<trkseg>`-Segmenten), `<rtept>`-Routen und
 `<wpt>`-Wegpunkte; mehrere Segmente werden als getrennte Linien gezeichnet.
 
+Todo: Derzeit bekomme ich weder BT noch WLAN auf der Pike aktiviert. Es soll in einem der nächsten nightlys aber möglich werden.
+Dann Überlegungen anstellen, wie ggf. über eine Brücke zum Smartphone oder einen einfachen FTP oder E-Mail Client der
+Upload von GPX-Dateien benutzerfreundlicher gestaltet werden kann.
+
 ## Wichtig: GPS-Voraussetzungen
 
 Das offizielle pike-Nightly enthält die GPS-Kette **nicht** im Image
