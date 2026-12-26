@@ -11,6 +11,9 @@ English change log is in `CHANGELOG.md`, the Yocto build files and the patches
 for the GPS stack in `yocto/`. License: GPL-3.0-or-later, see “Lizenz” at the
 end of this file.
 
+Concept, curation and test by human, coding and documentation 99,9% LLM
+Hiking 100% by human. Get outside and have fun!
+
 ## Funktionsumfang
 
 * **Titelleiste, Detailseite, Aufzeichnen** (Titelleiste/Aufzeichnen seit
